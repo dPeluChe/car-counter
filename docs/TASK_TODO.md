@@ -2,17 +2,20 @@
 
 Única lista de pendientes. Lo ya comprobado está en [VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.md); lo completado, por mes, en [TASK_COMPLETED/](TASK_COMPLETED/). Pruebas manuales: [MANUAL_VALIDATION.md](GUIDES/MANUAL_VALIDATION.md).
 
-**Foco:** detección de autos, continuidad de IDs y rutas para una presentación verificable. Una tarea no se cierra porque exista un script ni porque se conserve el mismo total de cruces. Las tareas sin `added:` son heredadas, de fecha desconocida.
+**Foco del ciclo del 2026-12-18.** Integrar el seguimiento desde un acceso hasta las salidas de la glorieta. Empezar con ligeros del oeste y hacer visible cada pérdida. La primera entrega debe reproducir los recorridos desde el proyecto, sin scripts temporales ni correcciones manuales. Las tareas sin `added:` son heredadas, de fecha desconocida.
 
 ## Orden del ciclo
 
 | Orden | Tarea | Resultado necesario |
 |---|---|---|
-| Previo | TODO-040 | Mismo video/perfil/SAHI en preview y ejecución; contrato de color corregido en [TODO-039](TASK_COMPLETED/2610.md) |
-| 1 | TODO-028 | Referencia humana y procedencia de imágenes/eventos |
-| 2 | TODO-032 | Medición y mejora de detección de autos |
-| 3 | TODO-030 | Continuidad de identidad y errores por evento |
-| 4 | TODO-031 | Perfil de rutas completas y video de evidencia |
+| Previo | TODO-040 | Verificar el mismo video, perfil, ROI y SAHI en vista previa y ejecución |
+| 1 | TODO-041 → TODO-042 | Reproducir la muestra fija, exportar sus observaciones y generar el video con OpenCV |
+| 2 | TODO-043 con TODO-033 y TODO-031 | Calibrar accesos y comparar zonas sobre trayectorias idénticas |
+| 3 | TODO-044 con TODO-030 | Proponer continuaciones y evaluar la recuperación sin duplicar recorridos |
+| 4 | TODO-045 | Revisar incidencias y rastrear cada decisión hasta el cuadro original |
+| En paralelo desde el inicio | TODO-028 | Preparar la referencia humana independiente y reservar un segundo tramo |
+| Antes de aceptar | TODO-030 y TODO-031 | Medir identidad y origen/destino y entregar el paquete de revisión |
+| Según errores observados | TODO-032 | Medir omisiones del detector y probar cambios aislados con referencia humana |
 | Condicional P0 | TODO-029 | Geometría coherente cuando se mueve la cámara |
 | En paralelo con pruebas humanas | TODO-033 | Configurador utilizable y parámetros persistentes |
 | Después de TODO-033 | TODO-037 | Rediseño del flujo de configurador y wizard (fase B) |
@@ -21,7 +24,81 @@
 | Operación opcional | TODO-034 | Cron activado y verificado desde entorno permitido |
 | Opcional | TODO-036 | Replay y control de cámara desde el wizard |
 
-Grupos, conteo origen/destino, tramo y propuesta de aceptación (±20 %): [COUNTING_SCOPE.md](GUIDES/COUNTING_SCOPE.md). La aceptación se confirma con la primera referencia humana.
+La [propuesta de aceptación del aforo](GUIDES/COUNTING_SCOPE.md#criterio-de-aceptación-propuesta) se confirma con la primera referencia humana. La cobertura de destinos y la continuidad de identidad se miden aparte. Se difieren la separación de frontend y API, el procesamiento remoto, el cambio de modelo y la identificación por color hasta tener esta comparación.
+
+## Prueba de regresión del acceso oeste
+
+El prototipo usó YOLOv8l VisDrone, ByteTrack, filtros y contador del proyecto. La selección, el registro por cuadro, el video y la auditoría se ejecutaron fuera de la aplicación. El segundo perfil se calibró viendo el mismo tramo. **38/42 (90.5 %) mide cobertura de salida en una muestra seleccionada por entrada.** Queda pendiente medir vehículos omitidos, intercambios de identidad y destinos erróneos con referencia independiente.
+
+| Comprobación sobre las mismas observaciones | Perfil inicial | Perfil ajustado |
+|---|---:|---:|
+| Ligeros de referencia | 42 | 42 |
+| Derecha superior | 11 | 19 |
+| Derecha inferior | 8 | 8 |
+| Norte | 9 | 9 |
+| Diagonal izquierda | 2 | 2 |
+| Con destino / sin destino | 30 / 12 | 38 / 4 |
+
+El único cambio fue ampliar la cobertura de un carril en la salida superior derecha. De los 38 con destino, 15 tienen observación en cada cuadro, 14 presentan huecos máximos de 1 a 9 cuadros y 9 de 10 a 18. Hay 54 huecos en el conjunto de 42. Los cuatro cortes conservan el estado de incompletos aunque exista un candidato.
+
+**Material local de prueba.** En `output/validacion-42-Ie8Sjs/`, abrir `informe.md` y `recorridos-42.mp4`. El paquete `datos-42.zip` incluye perfiles, observaciones, comparativa, correspondencias, eventos y recortes. La caché `detecciones.sqlite` y el video original son insumos separados. Quien trabaje desde otro equipo necesita acceso privado a estos archivos. Mantener datos, videos, pesos y cachés fuera de Git. Usar ejemplos sintéticos en las pruebas versionadas.
+
+## TODO-041 · Reproducir y exportar recorridos por cuadro `added: 2026-12-18`
+
+**P0 · Primera entrega.** Partir de `main.py`, `carcounter/detection_cache.py`, `carcounter/track_events.py` y `carcounter/export.py`. El registro de cambios de estado de `TrackObservationLog` no contiene todas las posiciones.
+
+- [ ] Separar ventana de admisión y tiempo adicional de seguimiento. Elegir acceso, sentido, grupo y tramo. Admitir una vez por entrada confirmada, con orden estable para cruces simultáneos. Conservar a quienes aún circulan al cerrar la admisión y excluir nuevas llegadas del informe de la muestra. Distinguir presente al inicio, pérdida y fin del video.
+- [ ] Conservar dos modos de evaluación. Para la regresión, fijar los 42 por `correspondencias.csv` y comprobar el cruce por cuadro y posición si cambian los IDs. Para uso normal, seleccionar todas las entradas automáticamente sin depender de esa lista ni conocer el destino. Reportar faltantes, adicionales y empates sin forzar el total.
+- [ ] Exportar opcionalmente las observaciones a medida que se procesan, en coordenadas originales. Incluir corrida, cuadro relativo y `source_frame`, tiempo, ID del tracker, número de muestra, centro, caja, clase y grupo. Conservar también IDs fuera de la muestra para buscar continuaciones. Mantener compatibles los CSV actuales y calcular por separado el resumen por recorrido, sus huecos y el motivo de término.
+- [ ] Registrar versiones, firmas de video/modelo, perfil efectivo, FPS, límites del tramo y opciones. Repetir con `--replay-detections`, `--start-frame 5396` y `--max-frames 4500` sobre el original, con un minuto de admisión y unos 90 s adicionales. Verificar `source_frame = frame + 5395`. La prueba usó `imgsz=896`, confianza 0.10, SAHI apagado y `cross_class_nms_iou=0.7`. Rechazar cachés incompatibles.
+- [ ] Automatizar la comparación de dos niveles. Primero reproducir el contador desde `observaciones.csv` con las filas originales desde su inicio y ambos perfiles. Después correr el tracker desde la caché completa y explicar cualquier diferencia por vehículo. Distinguir ambos resultados de una inferencia nueva.
+
+**Cierre técnico.** Un comando documentado por modo, sin depender de archivos temporales. Sobre observaciones fijas, cotejar por vehículo, destino y cuadro con `salidas-base.json` y `salidas-ajustadas.json`. Probar empates, bordes temporales y repetición determinista. Separar los eventos de todo el video de los de la muestra.
+
+## TODO-042 · Video de recorridos con OpenCV `added: 2026-12-18`
+
+**P0 · Depende de TODO-041.** Extender el dibujo de `carcounter/drawing.py` y la ejecución desde `main.py`. Compartir la lectura de resultados con el wizard de TODO-037.
+
+- [ ] Ofrecer una opción de render en la corrida y otra para regenerar el video desde observaciones, eventos y video original sin volver a inferir. Permitir ejecución sin ventana. Mantener el render actual disponible.
+- [ ] Dibujar un punto o círculo numerado, estela reciente y color estable por recorrido. El color solo identifica visualmente la trayectoria. Permitir mostrar cajas, zonas o imagen limpia para contrastar. Respetar BGR/RGB, escala, recorte y desplazamiento de la ROI.
+- [ ] Mostrar acceso, cuadro, tiempo original, lista por orden de entrada, estado y destino. Separar en tránsito, salida registrada, interrupción y fin del tramo. Interrumpir el trazo durante una ausencia, marcar con X el último punto perdido y distinguir una asociación propuesta de una aceptada.
+- [ ] Conservar velocidad y sincronía al reducir cuadros de presentación. Reportar inicio del render y equivalencia con el original. Verificar legibilidad con autos juntos, cancelación, archivo reproducible y diagnóstico cuando falle la escritura.
+
+**Cierre técnico.** El panel final concuerda por vehículo con CSV y JSON. Activar o desactivar el dibujo deja idénticos los eventos. En la regresión ajustada se ven los 42, incluidas las cuatro interrupciones, sin posiciones inventadas.
+
+## TODO-043 · Calibrar la cobertura por carril `added: 2026-12-18`
+
+**P0 · Usa TODO-041 y los controles de TODO-033.** Ampliar `setup_panels/step2_zones.py` y `carcounter/geometry_validation.py` sobre las validaciones existentes de TODO-031.
+
+- [ ] Permitir planear un origen con una o varias salidas, o varios orígenes hacia una salida. Guardar exclusiones, sentido, accesos y destinos del análisis. Mantener visible el anillo necesario para conservar identidad. Filtrar rutas en el reporte sin eliminar el tránsito necesario para seguirlas.
+- [ ] Superponer en la vista de calibración trayectorias y últimos puntos sin destino sobre varios cuadros. Avisar de carriles omitidos, salida prematura, zonas en sentido contrario y puntos fuera de cobertura. Mostrar el motivo y el cuadro para inspección. Si la cámara desplaza la geometría, aplicar el diagnóstico de TODO-029.
+- [ ] Editar una copia del perfil, guardar, reabrir y comparar los eventos antes/después por recorrido con las mismas observaciones. Exigir confirmación para aplicar cambios. Si cambia la ROI o la inferencia, invalidar la comparación que requiera otra caché.
+
+**Cierre técnico.** Reproducir los ocho destinos adicionales sin perder ni cambiar los otros 30 destinos. Comparar también sus cuadros de salida, que pueden variar. Probar carril adyacente en sentido contrario, vehículo que solo circula por el anillo y cruce parcial. Ninguno debe sumar una salida indebida.
+
+## TODO-044 · Evaluar y recuperar fragmentos de identidad `added: 2026-12-18`
+
+**P0 · Extiende TODO-030 después de fijar la geometría.** En `carcounter/track_review.py`, `find_id_switch_candidates` solo busca inicios posteriores al último cuadro y hasta 10 cuadros después por defecto. Los cuatro casos observados quedan fuera de esa búsqueda.
+
+- [ ] Diferenciar hueco con el mismo ID, dos IDs simultáneos, fragmento posterior, cambio de vehículo bajo el mismo ID, salida fuera del polígono y fin del tramo. Usar el registro de `carcounter/tracking.py` junto con las observaciones y conservar la causa desconocida cuando falte evidencia.
+- [ ] Evaluar por separado solapamientos y ausencias. Como referencia experimental, la búsqueda exploró inicios desde 15 cuadros antes hasta 50 después, al menos 20 observaciones del candidato y distancia menor de 15 px a la proyección de los últimos 20 cuadros. Hacer configurables las ventanas según FPS y escala. Medir sensibilidad antes de elegir valores por defecto.
+- [ ] Comparar posición proyectada, velocidad, dirección, tamaño, grupo y carril. En solapamientos contrastar cajas y trayectorias simultáneas. Evaluar flujo óptico local de OpenCV y apariencia como señales adicionales. Registrar desacuerdo o falta de textura y evitar que el color o el flujo decidan solos.
+- [ ] Resolver competencia uno a uno, impedir ciclos, reutilización de fragmentos y mezcla de trayectorias incompatibles. Si varias opciones son plausibles, enviar a revisión. Guardar IDs originales, candidato, evidencia, alternativas y motivo de aceptación o rechazo.
+- [ ] Empezar en modo diagnóstico sin tocar el aforo. Implementar la recuperación como opción desactivable, con ID de recorrido separado de los IDs originales. Reprocesar las observaciones asociadas en orden, resolver cuadros solapados una sola vez y preservar origen y reglas de permanencia. Conservar resultados originales y derivados. Una sugerencia pendiente nunca suma una ruta.
+- [ ] Probar los autos 14, 17 y 36 con inicio del candidato 1, 8 y 1 cuadros antes del corte, y el 30 con inicio 41 cuadros después. En el 20, comprobar que un hueco de 18 cuadros con el mismo ID y desacuerdo de flujo de unos 20 px genera aviso. Añadir negativos con fila detenida, autos similares, cambio de carril, doble candidato y destino ya contado.
+
+**Cierre técnico.** Comparar sin recuperación, solo sugerencias y recuperación habilitada sobre la misma caché. Las dos primeras variantes conservan exactamente el aforo. Medir enlaces correctos, falsos y ambiguos, pérdidas y duplicados. Mantener la recuperación automática apagada por defecto hasta validar sus efectos en el tramo reservado. Encontrar cuatro candidatos no acredita cuatro recuperaciones.
+
+## TODO-045 · Auditoría de recorridos y entrega para revisión `added: 2026-12-18`
+
+**P0 · Integra TODO-042 a TODO-044.** Ampliar `scripts/review_incomplete_tracks.py` y conectar la revisión con los resultados del flujo actual. El rediseño general sigue en TODO-037.
+
+- [ ] Abrir una corrida y filtrar por acceso, carril, destino, número, ID y causa. Incluir casos con destino pero con huecos o indicios de intercambio. Ordenar por riesgo y permitir inspeccionar también recorridos sin alertas.
+- [ ] Mostrar antes, durante y después en video limpio y con marcas. Poder ir al cuadro original, comparar candidatos e identificar el hueco más largo. Exportar recortes y reporte por recorrido. Contrastar con `cortes.csv`, `huecos-42.csv` y `comparativa-42.csv`.
+- [ ] Guardar decisiones humanas por separado con revisor, fecha, motivo, versión de corrida y opción de deshacer. Reabrir sin perder decisiones ni sobrescribir los datos de origen. Solo el revisor humano puede marcar `reviewed=true`. Mantener independiente la referencia ciega de TODO-028.
+- [ ] Entregar instrucciones reproducibles, versiones, perfiles, resultados base y candidato, diferencias por auto, MP4, incidencias abiertas y ejemplos de errores. Ejecutar `env/bin/python -m pytest -q`, pruebas de escritorio y replay sobre la misma caché. Verificar compatibilidad con líneas, direcciones, zonas, grupos EPS y exportaciones anteriores.
+
+**Cierre para revisión.** Otra persona puede reproducir la corrida, ubicar cada incidente y reconciliar panel, eventos y matriz origen/destino. Documentar aparte resultados de regresión, validación humana y limitaciones pendientes. La aceptación de exactitud corresponde a TODO-028, TODO-030 y TODO-031.
 
 ## Auditoría de código y video: 2026-10-30
 
@@ -29,7 +106,7 @@ Grupos, conteo origen/destino, tramo y propuesta de aceptación (±20 %): [COUNT
 
 Se conserva la arquitectura detector → tracker → eventos/OD. [SAHI](https://arxiv.org/abs/2202.06934) es pertinente para objetos pequeños; [ByteTrack](https://arxiv.org/abs/2110.06864) aprovecha cajas débiles para mantener identidad. Esos artículos no validan nuestros pesos ni videos. BoT-SORT aquí rechaza ReID y su compensación no transforma zonas. El zoom de pantalla no cambia la inferencia; recortar conserva escala pero no recupera detalle perdido.
 
-Orden de trabajo: corregir integración y perfiles; preparar referencia humana diversa; comparar detección; medir continuidad y rutas completas. Entrenar pesos o cambiar captura solo si los errores medidos lo justifican. No priorizar dashboards, infraestructura ni GPU antes de esa medición.
+El [orden del ciclo vigente](#orden-del-ciclo) incorpora la prueba posterior del acceso oeste. Entrenar pesos o cambiar captura solo si los errores medidos lo justifican.
 
 ## TODO-040: Coherencia de video, perfil y activación de SAHI `added: 2026-10-30`
 
@@ -51,6 +128,8 @@ Muestreo temporal, manifiesto de procedencia y protección de anotaciones implem
 El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [avance 2026-10-31](TASK_COMPLETED/2610.md). La conversión de polígonos requiere revisión humana en el editor.
 - [ ] Seleccionar escenas con autos pequeños, tráfico denso, oclusiones, bordes de ROI, fondo sin autos y vehículos estacionados; incluir más de un tramo.
 - [ ] Separar tramos usados para ajustar parámetros de los usados para aceptar el cambio; evitar usar imágenes casi iguales como validación independiente.
+- [ ] Reservar otro minuto de admisión fuera de los 4500 cuadros ya analizados, con margen posterior suficiente para seguir las salidas. Fijar antes del ensayo el tramo, perfil, geometría, modelo, tracker, reglas de asociación y tolerancias. Si se recalibra con ese material, reservar un tramo nuevo para aceptar.
+- [ ] Sobre el original sin marcas, asignar una clave humana por auto y anotar acceso, carril, cuadro de entrada, puntos de control dentro del anillo, salida y cuadro final. Incluir omitidos, autos sobre el borde inicial y salidas posteriores al minuto. Separar casos indeterminables y explicar su tratamiento en los denominadores. Evaluar motos y pesados aparte del ensayo de ligeros.
 - [ ] Corregir todas las cajas/clases del alcance en LabelMe u otro editor compatible; añadir también autos omitidos. Registrar revisor, fecha y alcance antes de marcar `flags.reviewed=true`.
 - [ ] Contar eventos humanos independientemente del overlay: frame, ruta/sentido, clase y casos incompletos; no copiar eventos predichos a la referencia.
 - [ ] Acordar márgenes al inicio/final del tramo y el trato de vehículos que ya están dentro del encuadre.
@@ -130,6 +209,7 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 - [x] Exportar `source_frame` en eventos y campos `*_source_frame` en tracks; conservar los frames relativos para compatibilidad.
 - [ ] Comparar ByteTrack y BoT-SORT sobre una caché común; variar un parámetro por experimento y registrar parámetros efectivos. `with_reid=true` no está soportado en el wrapper actual.
 - [ ] Añadir referencia de identidad física por auto para casos ambiguos; el evaluador actual solo empareja ruta/clase/tiempo, no valida identidad.
+- [ ] Comparar las variantes de TODO-044 con la misma referencia, emparejando entradas uno a uno sin usar el destino para decidir la pareja. Medir fragmentaciones, intercambios, uniones erróneas, duplicados y rutas correctas por identidad. Inspeccionar desacuerdos aunque los totales por salida coincidan.
 - [ ] Distinguir con evidencia duplicación, falso positivo, clase errónea y desfase temporal; no llamar duplicado a toda predicción sin pareja.
 - [ ] Revisar el fallback de clase `car` de SORT cuando no hay asociación con una detección; definir y probar tratamiento de clase desconocida.
 - [ ] Acordar tratamiento de repetición de una misma ruta, vuelta completa y reingreso antes de ampliar el conteo actual por ID.
@@ -138,7 +218,7 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 
 ## TODO-031: Rutas completas para la presentación `added: 2026-09-14`
 
-**Prioridad:** P0. **Estado:** geometría de demo parcial; rutas completas sin validar. **Depende de:** TODO-028, TODO-030 y TODO-029 si la cámara desplaza el encuadre.
+**Prioridad:** P0. **Estado:** hay un prototipo local con recorridos desde el oeste. Persisten la integración de TODO-041 a TODO-045 y la validación humana. **Depende de:** TODO-028, TODO-030 y TODO-029 si la cámara desplaza el encuadre.
 
 **Objetivo:** contar origen y destino de autos que completan el trayecto visible, sin confundir un cruce de línea con una ruta completa.
 
@@ -152,6 +232,8 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 - [x] Probar sintéticamente A→B, salida sin permanencia suficiente y trayectoria incompleta; falta contrastar con video revisado.
 - [x] Entradas y salidas por acceso mediante `zone_roles`, editor en configurador y pruebas de retorno entre polígonos distintos del mismo acceso.
 - [ ] Comparar eventos y matriz origen/destino contra revisión humana del mismo video y tramo.
+- [ ] Reportar por separado entradas detectadas sobre entradas humanas, destinos registrados sobre entradas seleccionadas y recorridos correctos de principio a fin sobre recorridos humanos evaluables. Mostrar numeradores, denominadores, FP/FN y casos sin resolver por ruta y grupo. Aplicar el criterio de aforo acordado y documentar por separado los límites aceptables de identidad antes del ensayo.
+- [ ] Repetir la evaluación en el minuto reservado con perfil congelado. Entregar al review la comparación por vehículo de la base y la variante, fallos abiertos y recomendación de mantener, desactivar o ampliar la recuperación. Condicionar la expansión a más accesos a esta revisión.
 - [x] Matriz origen/destino por grupo EPS en CSV (`--output-od-group-csv`, `od_by_group.csv` en el wizard), derivada de los mismos eventos que `routes_by_group` ([avance](TASK_COMPLETED/2610.md)).
 - [ ] Entregar video, JSON con eventos, CSV de tracks/OD y reporte de rutas revisadas, sin presentar IDs como autos.
 
