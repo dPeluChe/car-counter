@@ -1,6 +1,6 @@
 # Estado verificado del flujo
 
-Revisión: 2026-09-15. Fuentes: código local, suite de pruebas y artefactos indicados. Implementado no significa validado en producción.
+Revisión: 2026-12-18. Fuentes: código local, suite de pruebas y artefactos indicados. Implementado no significa validado en producción.
 
 Actualización 2026-10-30: contrato BGR/RGB corregido en SAHI, con invalidación de sus cachés anteriores y cuatro regresiones nuevas (399 pruebas aprobadas). Replay sin SAHI: eventos y CSV idénticos. Comparación real de tres frames y límites en [TODO-039](../TASK_COMPLETED/2610.md). Los resultados SAHI de septiembre corresponden al preprocesamiento anterior; no acreditan precisión del flujo corregido.
 
@@ -9,6 +9,8 @@ Segunda actualización 2026-10-30: `make run`/`run-full` conservan el video del 
 Actualización 2026-10-31: extractor con muestreo temporal por defecto, manifiesto de procedencia y rechazo de carpetas no vacías. 431 pruebas aprobadas. En el clip de referencia conserva 30/30 muestras frente a 1/30 con pHash opcional. El tiempo exportado es nominal por FPS, no PTS. La revisión humana de imágenes y rutas sigue pendiente; procedimiento en [DETECTION_VALIDATION.md](DETECTION_VALIDATION.md).
 
 Segunda actualización 2026-10-31: la lectura LabelMe rechaza formas incompatibles y cajas inválidas con archivo/forma identificables, en vez de omitir objetos silenciosamente. Mantiene referencias explícitamente vacías y etiquetas originales. Suite completa: 461 pruebas aprobadas. No acredita nueva precisión humana.
+
+Actualización 2026-12-18: seguimiento automático de recorridos por acceso integrado en `main.py`, con exportación de observaciones, replay de observaciones fijas y comparación contra la muestra oeste. La regresión local reprodujo 30/30 eventos con el perfil inicial y 38/38 con el ajustado; la corrida automática desde caché emparejó 42/42 entradas y 38 salidas exactas. Son mediciones sobre caché, no validación humana. Detalles en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md) y [el informe fechado](../RESEARCH/ACCESS_JOURNEY_REGRESSION_2026_12_18.md).
 
 ## Capacidades y evidencia
 
@@ -24,6 +26,7 @@ Segunda actualización 2026-10-31: la lectura LabelMe rechaza formas incompatibl
 | Cámara | ORB/RANSAC opcional; detiene si hay deriva excesiva o estimación no fiable. `segment_video.py` divide el video en tramos estables | Tramo estable de 60 frames aprobado; otra ejecución detenida en frame 228. Tramos de `glorieta_normal.mp4` medidos con 10 px ([detalle](COUNTING_SCOPE.md#tramos-de-cámara-estable)). No estabiliza video ni geometría |
 | Replay | Caché SQLite de cajas previas a filtros/tracking, firma y cierre completo | Comparaciones de eventos y trayectorias. Evita inferencia; sus FPS no son FPS del detector |
 | Wizard | `python -m carcounter` elige video, modelo y perfil, abre el configurador como subproceso, valida el perfil con `AppConfig.validate()` antes de correr y deja carpeta por corrida (video, JSON, tracks, OD, log) | Prueba dinámica con ventanas ocultas y subproceso simulado; los subprocesos se lanzan con `start_new_session=True` y "Cancelar" cierra el grupo. Sin validar en escritorio; no expone todavía las opciones de corrida de `main.py` (TODO-036) |
+| Recorridos por acceso | Admisión automática por zona/grupo, numeración estable, observaciones por cuadro, resumen de huecos/término y comparación uno a uno contra muestra fija | Regresión oeste sobre caché: 42/42 entradas, 38/38 salidas exactas y cuatro sin salida en ambos lados; admisión automática 6-57 cuadros antes del cruce físico anotado. No es exactitud humana ni una unión de fragmentos |
 | Automatización | Instalador de cron y consulta de cuota | Pruebas simuladas de condiciones. Cron no instalado; consulta real bloqueada al iniciar estado local de Codex |
 
 ## Caso reproducible local
@@ -61,7 +64,7 @@ Los máximos estimados de deriva fueron 7.8113 px en el normal y 85.2845 px en e
 
 ## Validación automática y límites
 
-La última ejecución de `env/bin/python -m pytest -q` (2026-09-15, con `fastapi`, `httpx` y `libsql-experimental` instalados en `env/`) aprobó 395 pruebas sin omisiones. Sin esas dependencias se omiten las de DB/API. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
+La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 548 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
 
 No hay porcentaje de precisión humana confirmado, nueva calibración de todas las entradas/salidas, estabilización automática, entrenamiento de pesos, benchmark de ONNX/TensorRT ni despliegue verificado. Sus criterios están en el backlog.
 

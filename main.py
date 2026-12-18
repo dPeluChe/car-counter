@@ -28,6 +28,11 @@ from carcounter.app_config import AppConfig
 from carcounter.constants import resolve_vehicle_classes
 from carcounter.device import detect_device
 from carcounter.drawing import DensityHeatmap, format_time
+from carcounter.journey_runtime import (
+    add_journey_arguments, build_journey_monitor, finish_journey_outputs,
+    journey_requested, journey_run_seed, new_journey_run_id, prepare_journey_frame_plan,
+    validate_journey_args,
+)
 from carcounter.logging_config import get_logger, setup_logging
 from carcounter.paths import paths
 from carcounter.profiler import Profiler
@@ -83,6 +88,7 @@ def build_parser():
     parser.add_argument("--log-level", default="INFO",
                         choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
                         help="Nivel de logging (default: INFO)")
+    add_journey_arguments(parser)
     return parser
 
 
@@ -107,12 +113,18 @@ def main():
         for error in config_errors:
             log.error("Perfil inválido: %s", error)
         raise SystemExit(1)
+    journey_errors = validate_journey_args(args, cfg)
+    if journey_errors:
+        for error in journey_errors:
+            log.error("Seguimiento por acceso inválido: %s", error)
+        raise SystemExit(1)
     device, device_desc = detect_device(args.device)
 
     if args.max_frames is not None and args.max_frames < 1:
         raise SystemExit("--max-frames debe ser positivo")
     if args.start_frame < 1:
         raise SystemExit("--start-frame debe ser 1 o mayor")
+    prepare_journey_frame_plan(args)
     if args.replay_detections:
         model_yolo = rfdetr_model = sahi_model = sahi_predict_fn = None
         detector_backend = args.detector
@@ -202,6 +214,11 @@ def main():
     }
     if cache_writer is not None or cache_reader is not None:
         cfg["run_metadata"]["cache_signature"] = signature
+    journey_run_id = new_journey_run_id(journey_run_seed(args, cfg)) if journey_requested(args) else None
+    journey_monitor = build_journey_monitor(
+        args, cfg, start_frame=args.start_frame, fps=vid_fps, run_id=journey_run_id)
+    if journey_monitor is not None:
+        cfg["run_metadata"]["run_id"] = journey_run_id
     detect_state = {
         "profiler": profiler,
         "fn_kwargs": dict(
@@ -274,6 +291,8 @@ def main():
 
             if track_log:
                 track_log.update(frame_count, tracked_boxes)
+            if journey_monitor:
+                journey_monitor.update(frame_count, tracked_boxes, counter)
             if writer:
                 profiler.start("writing")
                 writer.write(frame)
@@ -331,6 +350,8 @@ def main():
 
     if track_log:
         track_log.close()
+    if journey_monitor:
+        journey_monitor.close()
     if writer:
         writer.release()
     cap.release()
@@ -349,6 +370,9 @@ def main():
         cfg["run_metadata"]["camera_check"] = camera_summary
     cfg["run_metadata"]["processed_duration_seconds"] = round(frame_count / vid_fps, 3) if vid_fps > 0 else None
     cfg["run_metadata"]["processed_frames"] = frame_count
+    finish_journey_outputs(
+        args, journey_monitor, final_frame=frame_count,
+        counting_events=counter.counting_events, run_metadata=cfg["run_metadata"])
     export_results(
         args, cfg, counter,
         frame_count=frame_count, total_frames=total_frames, duration=duration,

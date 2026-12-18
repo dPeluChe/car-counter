@@ -36,7 +36,7 @@ env/bin/python main.py --help                                        # todos los
 env/bin/python -m carcounter                                         # wizard: modelo, video, lanzamiento
 ```
 
-Repetir pruebas sin inferencia, ajustar tracker y vigilar la cámara: [DETECTION_TUNING.md](docs/GUIDES/DETECTION_TUNING.md).
+Repetir pruebas sin inferencia, ajustar tracker y vigilar la cámara: [DETECTION_TUNING.md](docs/GUIDES/DETECTION_TUNING.md). Numerar recorridos por acceso y repetir la regresión oeste: [ACCESS_JOURNEY_REGRESSION.md](docs/GUIDES/ACCESS_JOURNEY_REGRESSION.md).
 
 La demo aérea necesita los archivos locales `assets/glorieta_test1min.mp4` y `models/yolo/yolov8l-visdrone.pt`, y usa [aerial_counting.example.json](docs/GUIDES/aerial_counting.example.json).
 
@@ -69,6 +69,9 @@ carcounter/
   geometry.py            polígonos, IoU, NMS, cruce de línea
   export.py              JSON, CSV, matriz OD, benchmark
   validation.py          pHash, LabelMe, métricas contra ground truth
+  journeys.py            admisión automática, observaciones y resumen por recorrido
+  journey_replay.py      reproducción del contador desde observaciones fijas
+  journey_compare.py     comparación cuadro/posición contra la muestra fija
   app_config.py          configuración tipada con validación
   app.py, app_steps/     wizard GUI (python -m carcounter)
   models.py, ui_models.py  catálogo y descarga de modelos
