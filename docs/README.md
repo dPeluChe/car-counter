@@ -25,6 +25,7 @@ Estado real de lo comprobado: [GUIDES/VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.m
 | Medir cajas contra anotaciones LabelMe | [DETECTION_VALIDATION.md](GUIDES/DETECTION_VALIDATION.md) |
 | Medir eventos y rutas contra conteo humano | [ROUTE_VALIDATION.md](GUIDES/ROUTE_VALIDATION.md) |
 | Dibujar zonas origen/destino en una glorieta | [ROUNDABOUT_GUIDE.md](GUIDES/ROUNDABOUT_GUIDE.md) |
+| Numerar recorridos por acceso y repetir la regresión oeste | [ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_JOURNEY_REGRESSION.md) |
 | Activar el cron de revisión con Codex | [RECURRING_CODE_REVIEW_CRON.md](GUIDES/RECURRING_CODE_REVIEW_CRON.md) |
 
 Perfiles y plantillas de ejemplo: `GUIDES/aerial_counting.example.json` (Makefile `run-aerial`), `GUIDES/events_truth.example.json` (referencia humana de eventos) y `GUIDES/route_truth.example.json` (totales por ruta).

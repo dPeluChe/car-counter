@@ -1,0 +1,162 @@
+"""Integración CLI del seguimiento de recorridos por acceso."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+from importlib.metadata import PackageNotFoundError, version
+import json
+from pathlib import Path
+import platform
+from uuid import uuid4
+
+from carcounter.constants import CLASS_GROUPS
+from carcounter.journeys import AccessJourneyMonitor
+
+
+def add_journey_arguments(parser):
+    group = parser.add_argument_group("seguimiento por acceso")
+    group.add_argument("--journey-access", default=None,
+                       help="Acceso de entrada a numerar; sin esta opción se admiten todas las entradas")
+    group.add_argument("--journey-entry-zone", action="append", default=None,
+                       help="Limitar la admisión a una zona entry; repetible. Define el sentido/carril medido")
+    group.add_argument("--journey-group", choices=sorted(CLASS_GROUPS), default=None,
+                       help="Grupo EPS admitido en la muestra")
+    group.add_argument("--journey-admission-frames", type=int, default=None,
+                       help="Último cuadro relativo en que se admiten entradas")
+    group.add_argument("--journey-followup-frames", type=int, default=None,
+                       help="Cuadros posteriores exigidos para seguir salidas; sin --max-frames se suman a la admisión")
+    group.add_argument("--output-journey-observations-csv", default=None,
+                       help="Observaciones por cuadro de todos los IDs, en coordenadas originales")
+    group.add_argument("--output-journeys-csv", default=None,
+                       help="Resumen por recorrido: huecos, destino y motivo de término")
+    group.add_argument("--output-journey-events-json", default=None,
+                       help="Paquete JSON con selección, eventos y recorridos de la muestra")
+
+
+def validate_journey_args(args, cfg):
+    errors = []
+    for name in ("journey_admission_frames", "journey_followup_frames"):
+        value = getattr(args, name)
+        if value is not None and value < 1:
+            errors.append(f"--{name.replace('_', '-')} debe ser positivo")
+    outputs = (args.output_journeys_csv or args.output_journey_events_json)
+    if outputs and not cfg["raw_config"].get("zone_roles"):
+        errors.append("Los reportes de recorridos requieren zone_roles en el perfil")
+    if args.journey_access and not cfg["raw_config"].get("zone_roles"):
+        errors.append("--journey-access requiere zone_roles en el perfil")
+    return errors
+
+
+def prepare_journey_frame_plan(args):
+    """Aplica o exige los cuadros de seguimiento posterior a la admisión."""
+    admission = args.journey_admission_frames
+    followup = args.journey_followup_frames
+    if followup is not None and admission is None:
+        raise SystemExit("--journey-followup-frames requiere --journey-admission-frames")
+    if admission is None or followup is None:
+        return
+    required = admission + followup
+    if args.max_frames is None:
+        args.max_frames = required
+    elif args.max_frames < required:
+        raise SystemExit(
+            "--max-frames debe cubrir admisión + seguimiento "
+            f"({admission} + {followup} = {required})"
+        )
+
+
+def new_journey_run_id(seed=None):
+    """ID de corrida; con seed es determinista para repetir byte por byte."""
+    if seed is not None:
+        canonical = json.dumps(seed, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+        return f"run-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:12]}"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"run-{stamp}-{uuid4().hex[:8]}"
+
+
+def runtime_versions():
+    versions = {"python_version": platform.python_version()}
+    for package, key in (("opencv-python", "opencv_version"), ("numpy", "numpy_version"),
+                         ("scipy", "scipy_version"), ("ultralytics", "ultralytics_version")):
+        try:
+            versions[key] = version(package)
+        except PackageNotFoundError:
+            pass
+    return versions
+
+
+def journey_run_seed(args, cfg):
+    """Entradas que definen una corrida reproducible de recorridos."""
+    from carcounter.detection_cache import file_digest
+    metadata = cfg["run_metadata"]
+    signature = metadata.get("cache_signature") or {}
+    model_sha256 = signature.get("model_sha256")
+    model_path = Path(cfg["model_path"]) if cfg.get("model_path") else None
+    if model_sha256 is None and model_path is not None and model_path.is_file():
+        model_sha256 = file_digest(model_path)
+    return {
+        "config_snapshot": cfg["raw_config"],
+        "video_sha256": metadata.get("video_sha256"),
+        "model_sha256": model_sha256 or cfg.get("model_path"),
+        "detector": metadata.get("detector"), "rfdetr_variant": args.rfdetr_variant,
+        "device": metadata.get("device"), "no_sahi": args.no_sahi,
+        "tracker": metadata.get("tracker"), "tracker_parameters": metadata.get("tracker_parameters"),
+        "effective_conf": metadata.get("effective_conf"), "imgsz": metadata.get("imgsz"),
+        "detection_source": metadata.get("detection_source"), "software": runtime_versions(),
+        "source_fps": metadata.get("source_fps"), "start_frame": args.start_frame,
+        "max_frames": args.max_frames,
+        "journey": {
+            "access": args.journey_access, "entry_zones": args.journey_entry_zone,
+            "group": args.journey_group, "admission_frames": args.journey_admission_frames,
+            "followup_frames": args.journey_followup_frames,
+        },
+    }
+
+
+def journey_requested(args):
+    return any((
+        args.journey_access, args.journey_entry_zone, args.journey_group,
+        args.journey_admission_frames, args.output_journey_observations_csv,
+        args.output_journeys_csv, args.output_journey_events_json,
+    ))
+
+
+def build_journey_monitor(args, cfg, *, start_frame, fps, run_id=None):
+    if not journey_requested(args):
+        return None
+    try:
+        return AccessJourneyMonitor(
+            zone_roles=cfg["raw_config"].get("zone_roles", {}),
+            access=args.journey_access,
+            entry_zones=args.journey_entry_zone,
+            group=args.journey_group,
+            admission_end_frame=args.journey_admission_frames,
+            followup_frames=args.journey_followup_frames,
+            start_frame=start_frame,
+            fps=fps,
+            run_id=run_id or new_journey_run_id(),
+            observation_path=args.output_journey_observations_csv,
+        )
+    except ValueError as error:
+        raise SystemExit(f"Seguimiento por acceso inválido: {error}") from error
+
+
+def register_runtime_versions(run_metadata):
+    run_metadata.update(runtime_versions())
+
+
+def finish_journey_outputs(args, monitor, *, final_frame, counting_events, run_metadata):
+    if monitor is None:
+        return None
+    result = monitor.finish(final_frame, counting_events)
+    register_runtime_versions(run_metadata)
+    run_metadata["journey_sample"] = {
+        **result["selection"],
+        "totals": result["totals"],
+    }
+    if args.output_journeys_csv:
+        monitor.write_summary_csv(args.output_journeys_csv)
+    if args.output_journey_events_json:
+        monitor.write_package_json(args.output_journey_events_json, run_metadata)
+    return result
