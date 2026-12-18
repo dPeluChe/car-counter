@@ -139,6 +139,7 @@ def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None):
     counter = VehicleCounter(
         zones, [], min_origin_frames=settings.get("min_origin_frames", 3),
         min_dest_frames=settings.get("min_dest_frames", 3), frame_size=frame_size,
+        directions=config.get("directions"),
         zone_roles=config.get("zone_roles") if config.get("counting_mode", "zones") == "zones" else None,
     )
     counter.frame_offset = frame_offset

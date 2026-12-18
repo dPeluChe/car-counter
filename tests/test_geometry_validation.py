@@ -154,3 +154,23 @@ def test_wizard_blocks_a_bad_profile_and_summarises_warnings(tmp_path):
     partial = dict(bad, settings={"inference_roi": [0, 0, 450, 300]})
     assert dict(profile_rows(partial))["Avisos"].startswith("Zona 'B' sale de la ROI")
     assert "Avisos" not in dict(profile_rows(dict(bad, settings={})))
+
+
+def test_zone_direction_must_reference_an_existing_vector():
+    roles = {"A": {"role": "entry", "access": "Oeste"},
+             "B": {"role": "exit", "access": "Este", "direction": "sale_este"}}
+    errors = config(zones=ZONES, zone_roles=roles).validate()
+    assert any("sale_este" in error and "vector no existe" in error for error in errors)
+    valid = config(zones=ZONES, zone_roles=roles,
+                   directions={"sale_este": [[0, 0], [10, 0]]}).validate()
+    assert not any("vector no existe" in error for error in valid)
+
+
+def test_transit_overlap_is_a_warning_not_an_ambiguous_counting_error():
+    zones = {"A": box(0, 0, 50, 50), "B": box(100, 100, 200, 200), "T": box(100, 100, 200, 200)}
+    roles = {"A": {"role": "entry", "access": "Oeste"},
+             "B": {"role": "exit", "access": "Este"},
+             "T": {"role": "transit", "access": ""}}
+    errors, warnings = config(zones=zones, zone_roles=roles).geometry_findings()
+    assert errors == []
+    assert any("prioridad sobre el tránsito" in warning for warning in warnings)

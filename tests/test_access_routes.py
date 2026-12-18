@@ -61,6 +61,55 @@ def test_gap_resets_unconfirmed_exit():
     assert instance.counting_events[0]["frame"] == 9
 
 
+def directional_counter():
+    zones = {
+        "west_in": np.array([[0, 0], [10, 0], [10, 10], [0, 10]]),
+        "ring": np.array([[15, 0], [35, 0], [35, 10], [15, 10]]),
+        "east_out": np.array([[40, 0], [60, 0], [60, 10], [40, 10]]),
+    }
+    roles = {
+        "west_in": {"role": "entry", "access": "Oeste"},
+        "ring": {"role": "transit", "access": ""},
+        "east_out": {"role": "exit", "access": "Este", "direction": "hacia_este"},
+    }
+    return VehicleCounter(zones, [], min_origin_frames=2, min_dest_frames=2, frame_size=(100, 20),
+                          directions={"hacia_este": [[0, 0], [10, 0]]}, zone_roles=roles)
+
+
+def test_reverse_lane_does_not_count_as_exit_when_direction_is_calibrated():
+    instance = directional_counter()
+    observe(instance, [(1, 5), (2, 5), (3, 20), (4, 60), (5, 55), (6, 50)])
+    assert not instance.counting_events
+
+
+def test_forward_lane_still_counts_with_same_directional_zone():
+    instance = directional_counter()
+    observe(instance, [(1, 5), (2, 5), (3, 20), (4, 45), (5, 50)])
+    assert instance.routes_matrix == {"Oeste → Este": 1}
+
+
+def test_transit_overlap_does_not_hide_entry_or_exit_zones():
+    template = directional_counter()
+    zones = {name: points.copy() for name, points in template.zones_np.items()}
+    zones["ring"] = np.array([[15, 0], [65, 0], [65, 10], [15, 10]])
+    instance = VehicleCounter(zones, [], min_origin_frames=2, min_dest_frames=2, frame_size=(100, 20),
+                              directions=template.directions, zone_roles=template.zone_roles)
+    assert instance.get_zone_for_point(45, 5) == "east_out"
+    assert instance.get_zone_for_point(20, 5) == "ring"
+    instance._zone_masks = None
+    assert instance.get_zone_for_point(45, 5) == "east_out"
+
+
+def test_ring_only_and_partial_crossing_do_not_count():
+    instance = directional_counter()
+    observe(instance, [(1, 5), (2, 5), (3, 20), (4, 25), (5, 30), (6, 20)])
+    assert not instance.counting_events
+
+    partial = directional_counter()
+    observe(partial, [(1, 5), (2, 5), (3, 20), (4, 45), (5, 25)])
+    assert not partial.counting_events
+
+
 def test_roles_roundtrip_and_incomplete_mapping_rejected():
     instance = counter()
     config = dict(zones={name: points.tolist() for name, points in instance.zones_np.items()},

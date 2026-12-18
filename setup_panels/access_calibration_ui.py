@@ -1,0 +1,288 @@
+"""Carga y comparación de recorridos guardados para calibrar accesos."""
+
+import json
+import os
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from carcounter.access_calibration import compare_access_profiles, coverage_incidents
+from carcounter.app_config import AppConfig
+from carcounter.config_io import load_config, save_config
+from carcounter.journey_render import journeys_by_number, load_journey_package
+from carcounter.journey_replay import read_observation_rows
+
+
+def build_access_calibration_controls(parent, app):
+    """Botones compactos del Paso 2 para cargar, inspeccionar y comparar."""
+    frame = tk.Frame(parent, bg="#181825")
+    frame.pack(fill="x", pady=4)
+    tk.Frame(frame, bg="#313244", height=1).pack(fill="x", pady=4)
+    tk.Button(frame, text="Cargar recorridos para calibrar",
+              command=lambda: load_access_calibration(app)).pack(fill="x", pady=2)
+    app.calibration_status_label = tk.Label(frame, text="Sin recorridos de calibración",
+                                            bg="#181825", fg="#A6ADC8", anchor="w", justify="left")
+    app.calibration_status_label.pack(fill="x")
+    row = tk.Frame(frame, bg="#181825")
+    row.pack(fill="x", pady=2)
+    app.btn_calib_next = tk.Button(row, text="Siguiente X", width=10,
+                                   command=lambda: show_next_incident(app), state="disabled")
+    app.btn_calib_next.pack(side="left", fill="x", expand=True)
+    app.btn_calib_compare = tk.Button(row, text="Comparar", width=9,
+                                      command=lambda: compare_calibration_profiles(app), state="disabled")
+    app.btn_calib_compare.pack(side="left", fill="x", expand=True, padx=2)
+    app.btn_calib_clear = tk.Button(row, text="Limpiar", width=8,
+                                    command=lambda: clear_access_calibration(app), state="disabled")
+    app.btn_calib_clear.pack(side="left", fill="x", expand=True)
+    return frame
+
+
+def _update_controls(app):
+    calibration = getattr(app, "access_calibration", None)
+    enabled = "normal" if calibration else "disabled"
+    for name in ("btn_calib_next", "btn_calib_compare", "btn_calib_clear"):
+        if hasattr(app, name):
+            getattr(app, name).config(state=enabled)
+    if hasattr(app, "calibration_status_label"):
+        if calibration:
+            count = len(calibration.get("incidents", []))
+            text = f"{os.path.basename(calibration['package_path'])}: {count} incidencias"
+        else:
+            text = "Sin recorridos de calibración"
+        app.calibration_status_label.config(text=text)
+
+
+def _geometry_key(config):
+    return json.dumps({
+        "zones": config.get("zones", {}), "zone_roles": config.get("zone_roles", {}),
+        "directions": config.get("directions", {}),
+        "min_dest_frames": (config.get("settings") or {}).get("min_dest_frames"),
+    }, sort_keys=True, default=list)
+
+
+def refresh_calibration_incidents(app):
+    """Re-calcula incidencias solo cuando cambia la geometría relevante."""
+    calibration = getattr(app, "access_calibration", None)
+    if not calibration:
+        return []
+    config = app._build_current_config()
+    key = _geometry_key(config)
+    if calibration.get("incidents_key") != key:
+        calibration["incidents"] = coverage_incidents(
+            calibration["rows"], calibration["journeys"], config)
+        calibration["incidents_key"] = key
+        _update_controls(app)
+    return calibration["incidents"]
+
+
+def calibration_window_rows(calibration, current_frame, window):
+    """Filtra una sola vez por cuadro absoluto para no recorrer 900k filas por redraw."""
+    index = calibration.get("rows_by_display_frame")
+    if index is None:
+        index = {}
+        for row in calibration["rows"]:
+            if row.get("journey_number") in (None, "") or row.get("kind", "original") != "original":
+                continue
+            frame = int(row.get("source_frame") or row["frame"])
+            index.setdefault(frame, []).append(row)
+        calibration["rows_by_display_frame"] = index
+    first = max(1, int(current_frame) - int(window) + 1)
+    return [row for frame in range(first, int(current_frame) + 1) for row in index.get(frame, [])]
+
+
+def _validate_run_match(package, rows):
+    package_run = ((package.get("run") or {}).get("run_id"))
+    row_runs = {row.get("run_id") for row in rows if row.get("run_id")}
+    if package_run and row_runs and row_runs != {package_run}:
+        raise ValueError(f"El paquete es {package_run}, pero las observaciones son {sorted(row_runs)}")
+
+
+def load_access_calibration(app):
+    package_path = filedialog.askopenfilename(
+        title="Seleccionar recorridos.json", filetypes=[("Recorridos", "*.json"), ("Todos", "*.*")])
+    if not package_path:
+        return
+    observations_path = Path(package_path).with_name("observaciones.csv")
+    if not observations_path.exists():
+        selected = filedialog.askopenfilename(
+            title="Seleccionar observaciones.csv", filetypes=[("Observaciones", "*.csv"), ("Todos", "*.*")])
+        if not selected:
+            return
+        observations_path = Path(selected)
+    config = app._build_current_config()
+    generation = getattr(app, "_calibration_load_generation", 0) + 1
+    app._calibration_load_generation = generation
+    app._calibration_load_result = None
+    app.status_var.set("Cargando observaciones de calibración…")
+
+    def worker():
+        try:
+            package = load_journey_package(package_path)
+            rows = read_observation_rows(observations_path)
+            _validate_run_match(package, rows)
+            journeys = journeys_by_number(package)
+            incidents = coverage_incidents(rows, journeys, config)
+            result = {"package": package, "rows": rows, "journeys": journeys, "incidents": incidents}
+            app._calibration_load_result = (generation, "ok", result)
+        except (OSError, ValueError, KeyError) as error:
+            app._calibration_load_result = (generation, "error", str(error))
+
+    threading.Thread(target=worker, daemon=True).start()
+    app.after(100, lambda: _finish_access_calibration_load(
+        app, generation, package_path, str(observations_path), config))
+
+
+def _finish_access_calibration_load(app, generation, package_path, observations_path, config):
+    result = getattr(app, "_calibration_load_result", None)
+    if generation != getattr(app, "_calibration_load_generation", 0):
+        return
+    if result is None:
+        app.after(100, lambda: _finish_access_calibration_load(
+            app, generation, package_path, observations_path, config))
+        return
+    _generation, status, payload = result
+    if status == "error":
+        messagebox.showerror("Calibración por recorridos", payload)
+        return
+    app.access_calibration = {
+        "package_path": package_path, "observations_path": observations_path,
+        "package": payload["package"], "rows": payload["rows"], "journeys": payload["journeys"],
+        "incidents": payload["incidents"], "incidents_key": _geometry_key(config), "index": -1,
+    }
+    _update_controls(app)
+    incidents = payload["incidents"]
+    app.status_var.set(
+        f"Calibración cargada: {len(payload['journeys'])} recorridos, {len(incidents)} incidencias")
+    if incidents:
+        show_next_incident(app)
+    else:
+        app._redraw_zones()
+        messagebox.showinfo("Calibración por recorridos",
+                            "No se detectaron incidencias de cobertura en los recorridos sin salida.")
+
+
+def show_next_incident(app):
+    calibration = getattr(app, "access_calibration", None)
+    if not calibration:
+        return
+    incidents = refresh_calibration_incidents(app)
+    if not incidents:
+        app.status_var.set("No hay incidencias de cobertura con la geometría actual")
+        app._redraw_zones()
+        return
+    calibration["index"] = (calibration.get("index", -1) + 1) % len(incidents)
+    incident = incidents[calibration["index"]]
+    frame = int(incident.get("source_frame") or incident["frame"]) - 1
+    app._load_frame_at(frame)
+    app.status_var.set(
+        f"Incidencia {calibration['index'] + 1}/{len(incidents)}: recorrido #{incident['journey_number']} "
+        f"{incident['reason']} en cuadro {frame + 1}")
+
+
+def clear_access_calibration(app):
+    app.access_calibration = None
+    _update_controls(app)
+    app._redraw_zones()
+    app.status_var.set("Capa de calibración limpiada")
+
+
+def _comparison_text(report, incidents=None):
+    totals = report["totals"]
+    invalid = ", ".join(report["invalidated_by"]) if report["invalidated_by"] else "no"
+    incident_lines = ""
+    if incidents:
+        incident_lines = "\nIncidencias de cobertura con la geometría actual:\n" + "\n".join(
+            f"#{item['journey_number']} {item['reason']} cuadro {item.get('source_frame') or item['frame']} "
+            f"distancia {item['distance_to_exit_px']} px"
+            for item in incidents[:12])
+        if len(incidents) > 12:
+            incident_lines += f"\n… y {len(incidents) - 12} más"
+        incident_lines += "\n"
+    return (
+        f"Válida: {'sí' if report['valid'] else 'no'} (cambios de inferencia: {invalid})\n"
+        f"Eventos antes → después: {report['events_before']} → {report['events_after']}\n"
+        f"Exactos: {totals['matches']}\n"
+        f"Salidas ganadas: {totals['unexpected_actual']}  {report['unexpected_actual']}\n"
+        f"Salidas perdidas: {totals['missing_actual']}  {report['missing_actual']}\n"
+        f"Cambios de destino: {totals['destination_mismatches']}\n"
+        f"Cambios solo de cuadro: {totals['frame_mismatches']}  "
+        f"{[row['journey_number'] for row in report['frame_mismatches']]}\n"
+        f"Empates o eventos múltiples: {totals['ties']}\n"
+        f"{incident_lines}\n"
+        "Los cambios de cuadro se reportan porque la salida puede ocurrir antes o después; "
+        "no cuentan como pérdida si el destino se conserva."
+    )
+
+
+
+def _save_calibrated_copy(app, after, rows, frame_size, parent):
+    initial = Path(app._output_config)
+    suggested = initial.with_name(f"{initial.stem}-calibrado.json")
+    path = filedialog.asksaveasfilename(
+        title="Guardar copia calibrada", initialfile=suggested.name, initialdir=str(initial.parent),
+        defaultextension=".json", filetypes=[("Perfil", "*.json")], parent=parent)
+    if not path:
+        return
+    if not messagebox.askyesno(
+            "Aplicar cambios en copia",
+            "Se guardará una copia calibrada del perfil. El perfil original no se sobrescribirá.\n"
+            "¿Aplicar los cambios en esa copia?", parent=parent):
+        return
+    try:
+        save_config(path, after)
+        reopened = load_config(path)
+        errors = AppConfig.from_dict(reopened).validate()
+        roundtrip = compare_access_profiles(after, reopened, rows, frame_size=frame_size)
+        roundtrip_ok = not roundtrip["different"]
+    except (OSError, ValueError, KeyError) as error:
+        messagebox.showerror("Guardar copia", str(error), parent=parent)
+        return
+    if errors or not roundtrip_ok:
+        messagebox.showwarning(
+            "Copia guardada con observaciones",
+            f"La copia se escribió, pero requiere revisión.\nErrores: {errors or 'ninguno'}\n"
+            f"Comparación tras reabrir diferente: {not roundtrip_ok}", parent=parent)
+        return
+    messagebox.showinfo(
+        "Copia calibrada",
+        f"Copia guardada, reabierta y verificada sin diferencias:\n{path}\n\n"
+        "Ábrela como perfil cuando quieras usarla; el original quedó intacto.", parent=parent)
+
+
+def compare_calibration_profiles(app):
+    calibration = getattr(app, "access_calibration", None)
+    if not calibration:
+        messagebox.showinfo("Comparar perfiles", "Carga primero recorridos para calibrar.")
+        return
+    if not getattr(app, "_loaded_config", None):
+        messagebox.showinfo("Comparar perfiles", "Carga primero el perfil base que quieres calibrar.")
+        return
+    after = app._build_current_config()
+    errors = AppConfig.from_dict(after).validate()
+    if errors:
+        messagebox.showwarning("Perfil actual inválido", "\n".join(errors))
+        return
+    rows = calibration["rows"]
+    frame_size = (app.img_w, app.img_h)
+    try:
+        report = compare_access_profiles(app._loaded_config, after, rows, frame_size=frame_size)
+    except ValueError as error:
+        messagebox.showerror("Comparar perfiles", str(error))
+        return
+
+    dialog = tk.Toplevel(app)
+    dialog.title("Comparación antes/después")
+    dialog.geometry("680x430")
+    dialog.transient(app)
+    tk.Label(dialog, text="Mismo video y mismas observaciones; no se ejecutó inferencia.",
+             anchor="w").pack(fill="x", padx=10, pady=(8, 0))
+    text = tk.Text(dialog, wrap="word", height=18)
+    text.pack(fill="both", expand=True, padx=10, pady=8)
+    text.insert("1.0", _comparison_text(report, refresh_calibration_incidents(app)))
+    text.configure(state="disabled")
+    buttons = tk.Frame(dialog)
+    buttons.pack(fill="x", pady=8)
+    ttk.Button(buttons, text="Cerrar", command=dialog.destroy).pack(side="left", padx=10)
+    ttk.Button(buttons, text="Guardar copia calibrada…",
+               command=lambda: _save_calibrated_copy(app, after, rows, frame_size, dialog)).pack(side="right", padx=10)
