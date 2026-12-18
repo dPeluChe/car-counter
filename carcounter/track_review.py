@@ -1,6 +1,6 @@
 """Tracks con origen confirmado y sin destino, y posibles cambios de ID, a partir del CSV de tracks."""
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import csv
 import math
@@ -46,10 +46,12 @@ def find_incomplete(tracks, processed_frames, end_margin_frames=END_MARGIN_FRAME
     return incomplete
 
 
-def find_id_switch_candidates(tracks, max_gap_frames=10, max_distance_factor=1.5):
+def find_id_switch_candidates(tracks, max_gap_frames=10, max_distance_factor=1.5,
+                              before_frames=0, min_observations=1):
     """Pares donde un track termina y otro del mismo grupo empieza cerca en pocos frames.
 
     Distancia en tamaños del vehículo: en tráfico denso los píxeles fijos emparejan autos vecinos.
+    ``before_frames`` admite inicios previos al último cuadro para detectar IDs simultáneos.
     """
     started = sorted((t for t in tracks if t["first_seen_frame"] is not None and t["first_x"] is not None),
                      key=lambda t: t["first_seen_frame"])
@@ -59,10 +61,15 @@ def find_id_switch_candidates(tracks, max_gap_frames=10, max_distance_factor=1.5
         if ended["last_seen_frame"] is None or ended["last_x"] is None:
             continue
         size = max(ended["avg_width"] or 0, ended["avg_height"] or 0, 10)
-        lo = bisect_right(starts, ended["last_seen_frame"])
+        if before_frames > 0:
+            lo = bisect_left(starts, ended["last_seen_frame"] - before_frames)
+        else:
+            lo = bisect_right(starts, ended["last_seen_frame"])
         hi = bisect_right(starts, ended["last_seen_frame"] + max_gap_frames)
         for new in started[lo:hi]:
             if new["track_id"] == ended["track_id"] or new["group"] != ended["group"]:
+                continue
+            if (new.get("observed_frames") or 0) < min_observations:
                 continue
             distance = math.hypot(new["first_x"] - ended["last_x"], new["first_y"] - ended["last_y"])
             if distance <= max_distance_factor * size:

@@ -132,8 +132,13 @@ def infer_frame_offset(rows, start_frame=None):
     return offsets.pop() if offsets else 0
 
 
-def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None):
-    """Repite filas originales contra la geometría del perfil y devuelve el contador."""
+def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None,
+                   identity_map=None, kinds=("original",)):
+    """Repite filas originales contra la geometría del perfil y devuelve el contador.
+
+    ``identity_map`` unifica fragmentos aceptados bajo el ID que termina; una
+    sola observación por ID y cuadro resuelve los solapes sin duplicar estado.
+    """
     zones = {name: np.array(points, dtype=np.int32) for name, points in config.get("zones", {}).items()}
     settings = config.get("settings", {})
     counter = VehicleCounter(
@@ -142,18 +147,24 @@ def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None):
         zone_roles=config.get("zone_roles") if config.get("counting_mode", "zones") == "zones" else None,
     )
     counter.frame_offset = frame_offset
-    original = [row for row in rows if row.get("kind", "original") == "original"]
+    original = [row for row in rows if row.get("kind", "original") in kinds]
     by_frame = defaultdict(list)
     for row in original:
-        by_frame[row["frame"]].append(row)
+        track_id = row["track_id"]
+        if identity_map:
+            track_id = identity_map.get(track_id, track_id)
+        by_frame[row["frame"]].append((track_id, row))
     last_frame = max_frame or max(row["frame"] for row in original)
     for frame in range(1, last_frame + 1):
         counter.set_frame(frame)
-        ordered = sorted(by_frame.get(frame, []), key=lambda row: (row["y"], row["x"], row["track_id"]))
-        for row in ordered:
-            counter.update(row["track_id"], row["x"], row["y"], row["class"], "zones", bbox=row["bbox"])
+        ordered = sorted(by_frame.get(frame, []), key=lambda item: (item[1]["y"], item[1]["x"], item[0]))
+        seen = set()
+        for track_id, row in ordered:
+            if track_id in seen:
+                continue
+            seen.add(track_id)
+            counter.update(track_id, row["x"], row["y"], row["class"], "zones", bbox=row["bbox"])
     return counter
-
 
 def sample_events(counter, mapping):
     events = []
