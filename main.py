@@ -29,13 +29,14 @@ from carcounter.constants import resolve_vehicle_classes
 from carcounter.device import detect_device
 from carcounter.drawing import DensityHeatmap, format_time
 from carcounter.journey_runtime import (
-    add_journey_arguments, build_journey_monitor, finish_journey_outputs,
-    journey_requested, journey_run_seed, new_journey_run_id, prepare_journey_frame_plan,
-    validate_journey_args,
+    add_journey_arguments, build_journey_monitor, build_journey_overlay,
+    finish_journey_outputs, journey_requested, journey_run_seed, new_journey_run_id,
+    prepare_journey_frame_plan, update_journey_overlay, validate_journey_args,
 )
 from carcounter.logging_config import get_logger, setup_logging
 from carcounter.paths import paths
 from carcounter.profiler import Profiler
+from carcounter.run_metadata import build_run_metadata
 from carcounter.runtime import (
     build_counter_and_lines, export_results, load_detector, load_runtime_config,
     load_sahi, process_frame, setup_tracker, start_api_server,
@@ -195,28 +196,17 @@ def main():
     elif model_yolo is not None:
         vehicle_class_ids, class_names = resolve_vehicle_classes(model_yolo)
         log.info("Clases de vehiculo: %s", [class_names[i] for i in vehicle_class_ids])
-    from importlib.metadata import version
-    from carcounter.detection_cache import file_digest
-    cfg["run_metadata"] = {
-        "status": "completed", "requested_max_frames": args.max_frames, "start_frame": args.start_frame,
-        "config_snapshot": cfg["raw_config"], "model_path": cfg["model_path"],
-        "effective_conf": cfg["effective_conf"], "imgsz": cfg["imgsz"],
-        "detector": detector_backend, "device": device,
-        "tracker": tracker_backend, "requested_tracker": args.tracker,
-        "tracker_parameters": getattr(sort_tracker, "options", None) or {
-            key: cfg["tracker_cfg"][key] for key in ("max_age", "min_hits", "iou_threshold")
-            if key in cfg["tracker_cfg"]},
-        "ultralytics_version": version("ultralytics"),
-        "detection_source": "cache" if cache_reader is not None else "inference",
-        "cache_path": args.record_detections or args.replay_detections,
-        "video_sha256": signature["video_sha256"] if cache_writer is not None or cache_reader is not None else file_digest(cfg["video_path"]),
-        "source_fps": vid_fps,
-    }
+    cfg["run_metadata"] = build_run_metadata(
+        args, cfg, detector_backend=detector_backend, device=device,
+        tracker_backend=tracker_backend, sort_tracker=sort_tracker,
+        cache_writer=cache_writer, cache_reader=cache_reader, vid_fps=vid_fps,
+        signature=signature if cache_writer is not None or cache_reader is not None else None)
     if cache_writer is not None or cache_reader is not None:
         cfg["run_metadata"]["cache_signature"] = signature
     journey_run_id = new_journey_run_id(journey_run_seed(args, cfg)) if journey_requested(args) else None
     journey_monitor = build_journey_monitor(
         args, cfg, start_frame=args.start_frame, fps=vid_fps, run_id=journey_run_id)
+    journey_overlay = build_journey_overlay(args, fps=vid_fps, start_frame=args.start_frame)
     if journey_monitor is not None:
         cfg["run_metadata"]["run_id"] = journey_run_id
     detect_state = {
@@ -293,6 +283,8 @@ def main():
                 track_log.update(frame_count, tracked_boxes)
             if journey_monitor:
                 journey_monitor.update(frame_count, tracked_boxes, counter)
+            update_journey_overlay(frame, journey_overlay, journey_monitor, counter,
+                                   frame_count, tracked_boxes)
             if writer:
                 profiler.start("writing")
                 writer.write(frame)

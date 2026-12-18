@@ -67,7 +67,9 @@ def read_observation_rows(path):
                 "track_id": track_id, "journey_number": number, "kind": kind,
                 "x": _int_value(row, "x", path, line), "y": _int_value(row, "y", path, line),
                 "bbox": tuple(_int_value(row, key, path, line) for key in ("x1", "y1", "x2", "y2")),
-                "class": cls_name,
+                "class": cls_name, "run_id": row.get("run_id") or None,
+                "time_seconds": float(row["time_seconds"]) if row.get("time_seconds") else None,
+                "source_time_seconds": float(row["source_time_seconds"]) if row.get("source_time_seconds") else None,
             })
     if not rows:
         raise ValueError(f"{path}: no contiene observaciones")

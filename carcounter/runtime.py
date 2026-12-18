@@ -300,27 +300,31 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
     fps_avg = len(fps_samples) / sum(fps_samples) if sum(fps_samples) > 0 else 0.0
     zone_names = list(zones_np.keys())
 
+    journey_style = (getattr(args, "journey_render_style", "full")
+                     if getattr(args, "journey_render", False) else "full")
     try:
-        draw_exclusion_zones(frame, exclusion_np)
-        if cfg["counting_mode"] == "lines":
-            draw_lines(frame, counting_lines)
-        elif cfg["counting_mode"] == "directions":
-            draw_direction_vectors(frame, cfg["directions_config"])
-        else:
-            draw_zones(frame, zones_np)
+        if journey_style in ("full", "zones"):
+            draw_exclusion_zones(frame, exclusion_np)
+            if cfg["counting_mode"] == "lines":
+                draw_lines(frame, counting_lines)
+            elif cfg["counting_mode"] == "directions":
+                draw_direction_vectors(frame, cfg["directions_config"])
+            else:
+                draw_zones(frame, zones_np)
 
-        draw_tracked_boxes(frame, tracked_boxes, counter.tracks_info,
-                           zone_names, trails=counter.trails)
+        if journey_style == "full":
+            draw_tracked_boxes(frame, tracked_boxes, counter.tracks_info,
+                               zone_names, trails=counter.trails)
 
-        if args.demo_mode:
-            draw_scoreboard(frame, counter.routes_matrix, len(tracked_boxes),
-                            counter.total_vehicles_ever, vid_w, zone_names)
-        else:
-            draw_routes_panel(frame, counter.routes_matrix, len(tracked_boxes))
+            if args.demo_mode:
+                draw_scoreboard(frame, counter.routes_matrix, len(tracked_boxes),
+                                counter.total_vehicles_ever, vid_w, zone_names)
+            else:
+                draw_routes_panel(frame, counter.routes_matrix, len(tracked_boxes))
 
-        if args.show_fps or use_sahi:
-            draw_hud(frame, frame_count, total_frames, fps_avg, len(tracked_boxes),
-                     sum(counter.routes_matrix.values()), vid_w)
+            if args.show_fps or use_sahi:
+                draw_hud(frame, frame_count, total_frames, fps_avg, len(tracked_boxes),
+                         sum(counter.routes_matrix.values()), vid_w)
     except Exception as e:
         log.warning("Error en visualizacion frame %d: %s", frame_count, e)
     profiler.end("visualization")
