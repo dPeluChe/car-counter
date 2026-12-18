@@ -12,6 +12,8 @@ Segunda actualización 2026-10-31: la lectura LabelMe rechaza formas incompatibl
 
 Actualización 2026-12-18: seguimiento automático de recorridos por acceso integrado en `main.py`, con exportación de observaciones, replay de observaciones fijas y comparación contra la muestra oeste. La regresión local reprodujo 30/30 eventos con el perfil inicial y 38/38 con el ajustado; la corrida automática desde caché emparejó 42/42 entradas y 38 salidas exactas. Son mediciones sobre caché, no validación humana. Detalles en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md) y [el informe fechado](../RESEARCH/ACCESS_JOURNEY_REGRESSION_2026_12_18.md).
 
+Segunda actualización 2026-12-18: render numerado de recorridos en corrida y regeneración offline sin inferencia. La regresión ajustada produjo un MP4 reproducible de 4,500 cuadros leídos/2,250 escritos a velocidad real, con 42 recorridos, 38 salidas y 4 interrupciones en el panel final. Activar o desactivar el dibujo dejó idénticos cinco eventos de salida y los tres archivos de recorridos byte por byte en una ventana de 1,900 cuadros. Cancelación Ctrl+C verificada con código 130 y MP4 parcial legible; escritura inválida diagnosticada con código 2. Sigue siendo evidencia sobre caché, no validación humana.
+
 ## Capacidades y evidencia
 
 | Área | Implementación existente | Evidencia y límite |
@@ -27,6 +29,7 @@ Actualización 2026-12-18: seguimiento automático de recorridos por acceso inte
 | Replay | Caché SQLite de cajas previas a filtros/tracking, firma y cierre completo | Comparaciones de eventos y trayectorias. Evita inferencia; sus FPS no son FPS del detector |
 | Wizard | `python -m carcounter` elige video, modelo y perfil, abre el configurador como subproceso, valida el perfil con `AppConfig.validate()` antes de correr y deja carpeta por corrida (video, JSON, tracks, OD, log) | Prueba dinámica con ventanas ocultas y subproceso simulado; los subprocesos se lanzan con `start_new_session=True` y "Cancelar" cierra el grupo. Sin validar en escritorio; no expone todavía las opciones de corrida de `main.py` (TODO-036) |
 | Recorridos por acceso | Admisión automática por zona/grupo, numeración estable, observaciones por cuadro, resumen de huecos/término y comparación uno a uno contra muestra fija | Regresión oeste sobre caché: 42/42 entradas, 38/38 salidas exactas y cuatro sin salida en ambos lados; admisión automática 6-57 cuadros antes del cruce físico anotado. No es exactitud humana ni una unión de fragmentos |
+| Video de recorridos | Render opcional en corrida y regeneración offline con puntos numerados, estelas, X de ausencias, panel de estados y estilos de capas; admite recorte, escala, reducción de cuadros y panel lateral | MP4 local de la regresión ajustada: 42 recorridos, 38 salidas y 4 interrupciones finales; equivalencia de eventos/exportaciones con dibujo encendido/apagado; cancelación y error de escritura comprobados. En vivo una ausencia se ve como tránsito sin señal hasta conocer el cierre; no es validación humana |
 | Automatización | Instalador de cron y consulta de cuota | Pruebas simuladas de condiciones. Cron no instalado; consulta real bloqueada al iniciar estado local de Codex |
 
 ## Caso reproducible local
@@ -64,7 +67,7 @@ Los máximos estimados de deriva fueron 7.8113 px en el normal y 85.2845 px en e
 
 ## Validación automática y límites
 
-La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 548 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
+La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 565 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
 
 No hay porcentaje de precisión humana confirmado, nueva calibración de todas las entradas/salidas, estabilización automática, entrenamiento de pesos, benchmark de ONNX/TensorRT ni despliegue verificado. Sus criterios están en el backlog.
 

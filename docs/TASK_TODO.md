@@ -61,10 +61,10 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P0 · Depende de TODO-041.** Extender el dibujo de `carcounter/drawing.py` y la ejecución desde `main.py`. Compartir la lectura de resultados con el wizard de TODO-037.
 
-- [ ] Ofrecer una opción de render en la corrida y otra para regenerar el video desde observaciones, eventos y video original sin volver a inferir. Permitir ejecución sin ventana. Mantener el render actual disponible.
-- [ ] Dibujar un punto o círculo numerado, estela reciente y color estable por recorrido. El color solo identifica visualmente la trayectoria. Permitir mostrar cajas, zonas o imagen limpia para contrastar. Respetar BGR/RGB, escala, recorte y desplazamiento de la ROI.
-- [ ] Mostrar acceso, cuadro, tiempo original, lista por orden de entrada, estado y destino. Separar en tránsito, salida registrada, interrupción y fin del tramo. Interrumpir el trazo durante una ausencia, marcar con X el último punto perdido y distinguir una asociación propuesta de una aceptada.
-- [ ] Conservar velocidad y sincronía al reducir cuadros de presentación. Reportar inicio del render y equivalencia con el original. Verificar legibilidad con autos juntos, cancelación, archivo reproducible y diagnóstico cuando falle la escritura.
+- [x] Ofrecer una opción de render en la corrida y otra para regenerar el video desde observaciones, eventos y video original sin volver a inferir. Permitir ejecución sin ventana. Mantener el render actual disponible.
+- [x] Dibujar un punto o círculo numerado, estela reciente y color estable por recorrido. El color solo identifica visualmente la trayectoria. Permitir mostrar cajas, zonas o imagen limpia para contrastar. Respetar BGR/RGB, escala, recorte y desplazamiento de la ROI.
+- [x] Mostrar acceso, cuadro, tiempo original, lista por orden de entrada, estado y destino. Separar en tránsito, salida registrada, interrupción y fin del tramo. Interrumpir el trazo durante una ausencia, marcar con X el último punto perdido y distinguir una asociación propuesta de una aceptada.
+- [x] Conservar velocidad y sincronía al reducir cuadros de presentación. Reportar inicio del render y equivalencia con el original. Verificar legibilidad con autos juntos, cancelación, archivo reproducible y diagnóstico cuando falle la escritura.
 
 **Cierre técnico.** El panel final concuerda por vehículo con CSV y JSON. Activar o desactivar el dibujo deja idénticos los eventos. En la regresión ajustada se ven los 42, incluidas las cuatro interrupciones, sin posiciones inventadas.
 

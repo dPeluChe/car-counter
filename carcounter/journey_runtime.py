@@ -12,6 +12,9 @@ from uuid import uuid4
 
 from carcounter.constants import CLASS_GROUPS
 from carcounter.journeys import AccessJourneyMonitor
+from carcounter.logging_config import get_logger
+
+log = get_logger("journey_runtime")
 
 
 def add_journey_arguments(parser):
@@ -32,6 +35,12 @@ def add_journey_arguments(parser):
                        help="Resumen por recorrido: huecos, destino y motivo de término")
     group.add_argument("--output-journey-events-json", default=None,
                        help="Paquete JSON con selección, eventos y recorridos de la muestra")
+    group.add_argument("--journey-render", action="store_true",
+                       help="Dibujar puntos numerados, estelas y panel de recorridos durante la corrida")
+    group.add_argument("--journey-render-style", choices=["full", "boxes", "zones", "clean"], default="full",
+                       help="Capas base del render: completo, solo cajas, solo zonas o imagen limpia")
+    group.add_argument("--journey-trail-length", type=int, default=45,
+                       help="Observaciones recientes dibujadas por recorrido")
 
 
 def validate_journey_args(args, cfg):
@@ -45,6 +54,10 @@ def validate_journey_args(args, cfg):
         errors.append("Los reportes de recorridos requieren zone_roles en el perfil")
     if args.journey_access and not cfg["raw_config"].get("zone_roles"):
         errors.append("--journey-access requiere zone_roles en el perfil")
+    if args.journey_render and not cfg["raw_config"].get("zone_roles"):
+        errors.append("--journey-render requiere zone_roles en el perfil")
+    if args.journey_trail_length < 2:
+        errors.append("--journey-trail-length debe ser al menos 2")
     return errors
 
 
@@ -118,7 +131,7 @@ def journey_requested(args):
     return any((
         args.journey_access, args.journey_entry_zone, args.journey_group,
         args.journey_admission_frames, args.output_journey_observations_csv,
-        args.output_journeys_csv, args.output_journey_events_json,
+        args.output_journeys_csv, args.output_journey_events_json, args.journey_render,
     ))
 
 
@@ -140,6 +153,34 @@ def build_journey_monitor(args, cfg, *, start_frame, fps, run_id=None):
         )
     except ValueError as error:
         raise SystemExit(f"Seguimiento por acceso inválido: {error}") from error
+
+
+def build_journey_overlay(args, *, fps, start_frame):
+    if not args.journey_render:
+        return None
+    from carcounter.journey_render import JourneyOverlay
+    return JourneyOverlay(
+        access=args.journey_access or "todos", fps=fps, start_frame=start_frame,
+        trail_length=args.journey_trail_length,
+        show_boxes=args.journey_render_style == "boxes",
+    )
+
+
+def update_journey_overlay(frame, overlay, monitor, counter, frame_number, tracked_boxes):
+    if overlay is None or monitor is None:
+        return
+    try:
+        from carcounter.journey_render import runtime_observations, runtime_statuses
+        observations = runtime_observations(tracked_boxes, monitor)
+        active = {row["journey_number"] for row in observations}
+        statuses = runtime_statuses(monitor, counter.counting_events, frame_number, active)
+        overlay.update(frame_number, observations, statuses,
+                       source_frame=frame_number + monitor.frame_offset)
+        overlay.draw(frame)
+    except Exception as error:
+        if not getattr(overlay, "runtime_error_reported", False):
+            log.warning("Error en render de recorridos frame %d: %s", frame_number, error)
+            overlay.runtime_error_reported = True
 
 
 def register_runtime_versions(run_metadata):

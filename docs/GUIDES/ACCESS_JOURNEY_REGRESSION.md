@@ -44,6 +44,34 @@ Para otro tramo o perfil, cambia los archivos y límites. Para medir un solo car
 
 En la corrida local de integración se obtuvieron 42 recorridos, 38 salidas y cuatro recorridos incompletos. Eso reproduce la regresión ajustada; no demuestra exactitud física ni descarta intercambios de identidad.
 
+## Video numerado sin repetir inferencia
+
+Hay dos modos. Para dibujar durante la corrida, quita `--no-save`, elige `--output` y añade `--journey-render`; `--journey-render-style` acepta `full` (render normal completo), `boxes`, `zones` o `clean`, y `--journey-trail-length` controla la estela. El dibujo se hace después de actualizar contador y monitor, por lo que no participa en detección, tracking ni conteo. Sin `--journey-render` el render actual se mantiene igual.
+
+Para regenerar el video después, usa las observaciones y el paquete de la misma corrida. No vuelve a inferir ni a ejecutar tracking:
+
+```bash
+env/bin/python -m scripts.render_access_journeys \
+  --video assets/glorieta_normal.mp4 \
+  --observations output/access-west/observaciones.csv \
+  --journey-package output/access-west/recorridos.json \
+  --output output/access-west/recorridos-render.mp4 \
+  --output-json output/access-west/render-reporte.json \
+  --start-frame 5396 --max-frames 4500 \
+  --crop 600,150,1450,900 --scale 1.0 \
+  --frame-step 2 --style zones --side-panel
+```
+
+- `--start-frame` es absoluto, base 1, y no puede preceder la corrida. El reporte conserva `frame_offset` y la equivalencia `relative_frame = source_frame - frame_offset`.
+- `--frame-step 2` escribe un cuadro de cada dos y baja el FPS de salida a la mitad, por lo que la velocidad de reproducción se conserva. El overlay se actualiza también en los cuadros no escritos.
+- `--crop` y `--scale` se aplican en coordenadas originales a video, puntos, cajas, estelas y zonas. `--side-panel` reserva el panel fuera del video; el área de video sigue midiendo recorte por escala y la salida total se amplía a la derecha. Sin esa opción el panel queda superpuesto.
+- Cada recorrido usa un color estable solo como ayuda visual. Las ausencias cortan la estela sin interpolar y marcan una X en el último punto observado. Los tramos originales se limitan a admisión/fin de la comparativa; una salida registrada o un fin de tramo no se marcan como pérdida.
+- Una asociación `candidato`/`association_proposed` se dibuja hueca y con estela discontinua; una `association_accepted`/`aceptada` usa trazo sólido con anillo claro. Las series simultáneas no se mezclan aunque compartan número de recorrido.
+- El panel muestra acceso, cuadro relativo/absoluto, tiempo original, recorridos en orden de entrada, estado y destino una vez que ocurre la salida. Los estados son `transito`, `salida`, `interrupcion`, `fin tramo` y `pendiente`. Cuando varios vehículos se juntan, las etiquetas se separan y una línea las conecta con el punto real.
+- Ctrl+C devuelve 130, cierra el MP4 parcial y escribe el reporte con `status=cancelled`. La interrupción se aplica al terminar el cuadro que ya se estaba escribiendo, por lo que el conteo del reporte y el sondeo del MP4 no quedan desfasados. Un error de entrada, recorte incompatible o escritura devuelve 2 con salida, codec, tamaño y FPS cuando corresponde. El reporte incluye sondeo del archivo (`fps`, cuadros y legibilidad) y los totales del paquete/panel.
+
+El comando valida que el `run_id` de observaciones y paquete coincida cuando ambos lo traen. Las filas del prototipo sin `run_id` también se aceptan; en ese caso el paquete debe representar la misma numeración y el mismo tramo.
+
 ## Nivel 1: reproducir el contador desde observaciones fijas
 
 Este modo no corre tracker ni inferencia. Repite las filas originales del CSV contra la geometría de cada perfil. Sirve para aislar cambios de zonas de cambios de tracking.
