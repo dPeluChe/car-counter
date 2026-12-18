@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+import signal
 
 import cv2
 import numpy as np
@@ -317,6 +318,36 @@ def test_runtime_overlay_error_does_not_stop_counting_loop():
     update_journey_overlay(np.zeros((10, 10, 3), dtype=np.uint8), BrokenOverlay(), Monitor(),
                            counter=type("Counter", (), {"counting_events": []})(),
                            frame_number=1, tracked_boxes=[])
+
+
+def test_render_cli_defers_sigint_until_after_write_and_restores_handler(monkeypatch):
+    import scripts.render_access_journeys as cli
+
+    installed = []
+    def fake_signal(_signum, handler):
+        installed.append(handler)
+        return "previous-handler"
+
+    def fake_render(**kwargs):
+        callback = kwargs["progress_callback"]
+        assert callback(1, 1) is True
+        installed[-1](signal.SIGINT, None)
+        with pytest.raises(KeyboardInterrupt):
+            callback(2, 2)
+        return {
+            "status": "cancelled", "frames_written": 1, "frames_read": 1,
+            "render_start_frame": 1, "output_fps": 5.0,
+            "frame_equivalence": "relative_frame = source_frame - frame_offset",
+        }
+
+    monkeypatch.setattr(cli.signal, "signal", fake_signal)
+    monkeypatch.setattr(cli, "render_access_journey_video", fake_render)
+    code = cli.main([
+        "--video", "input.mp4", "--observations", "obs.csv",
+        "--journey-package", "package.json", "--output", "render.mp4",
+    ])
+    assert code == 130
+    assert installed[-1] == "previous-handler"
 
 
 def test_parser_accepts_journey_render_options():

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 
 from carcounter.journey_video import RENDER_STYLES, render_access_journey_video
@@ -58,6 +59,17 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    interrupted = {"value": False}
+
+    def mark_interrupt(_signum, _frame):
+        interrupted["value"] = True
+
+    def stop_after_current_frame(_written, _source_frame):
+        if interrupted["value"]:
+            raise KeyboardInterrupt
+        return True
+
+    previous_handler = signal.signal(signal.SIGINT, mark_interrupt)
     try:
         result = render_access_journey_video(
             video_path=args.video, observations_path=args.observations,
@@ -66,11 +78,13 @@ def main(argv=None):
             start_frame=args.start_frame, max_frames=args.max_frames,
             frame_step=args.frame_step, scale=args.scale, crop=args.crop,
             style=args.style, show_panel=args.show_panel, trail_length=args.trail_length,
-            side_panel=args.side_panel,
+            side_panel=args.side_panel, progress_callback=stop_after_current_frame,
         )
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    finally:
+        signal.signal(signal.SIGINT, previous_handler)
     print(
         "render recorridos: estado={status} escritos={frames_written}/{frames_read} "
         "inicio={render_start_frame} fps={output_fps:.3f} "
