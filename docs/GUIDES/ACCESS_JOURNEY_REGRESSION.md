@@ -144,6 +144,48 @@ env/bin/python -m scripts.recover_identities \
 
 En la regresión local con la misma caché se obtuvieron 38 eventos sin recuperación y con sugerencias, y 42 con recuperación. Los cuatro recorridos recuperados fueron 14, 17, 30 y 36; no se perdieron eventos ni aparecieron empates. Los recorridos 14, 17 y 36 tienen candidatos que inician 1, 8 y 1 cuadros antes del corte; el 30 inicia 41 cuadros después. El recorrido 20 conserva un hueco de 18 cuadros del mismo ID con aviso de desacuerdo de flujo (18.65 px). Evidencia y límites en [IDENTITY_RECOVERY_2026_12_18](../RESEARCH/IDENTITY_RECOVERY_2026_12_18.md).
 
+## Auditoría de recorridos y decisiones humanas
+
+TODO-045 amplía `scripts/review_incomplete_tracks.py`: cuando recibe `--journey-package` delega en `scripts/review_access_journeys.py`, que abre una corrida, filtra, ordena por riesgo y exporta reportes por recorrido. El modo anterior de tracks sin destino sigue funcionando con `--results` y `--tracks-csv`.
+
+```bash
+env/bin/python -m scripts.review_access_journeys \
+  --journey-package output/agent-check-final/recorridos.json \
+  --observations output/agent-check-final/observaciones.csv \
+  --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
+  --identity-report output/agent-identity-diagnostic/report.json \
+  --candidate-package output/agent-identity-recovery/recorridos-recuperados.json \
+  --reference-dir output/validacion-42-Ie8Sjs \
+  --results-json output/agent-check-final/results.json \
+  --video assets/glorieta_normal.mp4 \
+  --output-dir output/agent-journey-audit
+```
+
+Filtros disponibles: `--access`, `--lane`, `--destination`, `--cause`, `--journey-number` y `--track-id` (estos dos repetibles). Sin filtros se muestran también los recorridos sin alertas. Cada caso incluye `risk_score` y `risk_reasons`, el hueco más largo, asociación de identidad, candidatos, resultado candidato si se entrega, y momentos `antes`, `durante` y `despues` con cuadro relativo y original.
+
+Salidas:
+
+- `report.json` y `report.md`: panel, eventos, matriz OD, reconciliación, diferencias base/candidato y tabla de casos.
+- `casos.csv`: resumen filtrado y ordenado por riesgo.
+- `casos/<N>/reporte.json` y `reporte.md`: reporte por recorrido.
+- `casos/<N>/*-limpio.jpg` y `*-marcado.jpg`: recortes de antes, durante y después. Con `--export-clips` se agregan `clip-limpio.mp4` y `clip-marcado.mp4`.
+- `reconciliacion.csv` y `diferencias-candidato.csv` cuando hay referencias o paquete candidato.
+
+Las decisiones humanas se guardan aparte en `decisiones.json` (o `--decisions`). Solo se crean al registrar una acción explícita con revisor y motivo; `reviewed=true` exige `--reviewed` y nunca se activa automáticamente en el reporte. Se puede reabrir el directorio sin perder decisiones ni sobrescribir la corrida original:
+
+```bash
+env/bin/python -m scripts.review_access_journeys --journey-package ... --observations ... --config ... \
+  --output-dir output/agent-journey-audit --record-journey 14 --record-decision confirmed \
+  --reviewer "Nombre del revisor" --motive "Revisado en video limpio y marcado" --reviewed --decisions-only
+
+env/bin/python -m scripts.review_access_journeys --journey-package ... --observations ... --config ... \
+  --output-dir output/agent-journey-audit --undo-decision d0001 --reviewer "Nombre del revisor" --decisions-only
+```
+
+Deshacer una decisión reactiva la anterior si existía y conserva el historial. El archivo de decisiones registra `run_id`, versión de corrida, revisor, fecha, motivo y `reviewed`; rechaza mezclar corridas o versiones distintas. La referencia ciega de TODO-028 y los archivos de la corrida no se modifican.
+
+Evidencia local en [JOURNEY_AUDIT_2026_12_18](../RESEARCH/JOURNEY_AUDIT_2026_12_18.md).
+
 ## Qué no está cubierto
 
 - La recuperación automática está apagada por defecto; los enlaces aceptados en la regresión no fueron validados por un revisor humano.

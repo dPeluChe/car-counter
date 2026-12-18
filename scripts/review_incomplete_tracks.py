@@ -127,6 +127,10 @@ def _markdown(report):
 
 
 def main(argv=None):
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if any(arg == "--journey-package" or arg.startswith("--journey-package=") for arg in raw):
+        from scripts.review_access_journeys import main as journey_main
+        return journey_main(raw)
     parser = argparse.ArgumentParser(description="Reporte de tracks sin destino y posibles cambios de ID")
     parser.add_argument("--results", required=True, help="JSON de main.py")
     parser.add_argument("--tracks-csv", required=True, help="CSV de --output-tracks-csv de la misma corrida")
