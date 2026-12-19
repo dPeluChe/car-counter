@@ -269,9 +269,11 @@ def test_cli_diagnostic_and_recovery_preserve_original_files(tmp_path):
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(profile_config()), encoding="utf-8")
     package_path = tmp_path / "recorridos.json"
+    profile = profile_config()
     package_path.write_text(json.dumps({
         "journeys": [journey(1, 10)], "events": [], "totals": {"journeys": 1},
-        "run": {"run_id": "run-fixture", "source_fps": 30.0, "processed_frames": 100},
+        "run": {"run_id": "run-fixture", "source_fps": 30.0, "processed_frames": 100,
+                "config_snapshot": profile},
     }), encoding="utf-8")
     base = ["--observations", str(observations), "--journey-package", str(package_path),
             "--config", str(config_path), "--no-video-signals",

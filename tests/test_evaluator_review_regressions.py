@@ -407,3 +407,69 @@ def test_r4_frozen_criteria_agreement_is_verified_and_recorded(tmp_path):
     payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
     assert payload["frozen_criteria"]["verificado"] is True
     assert payload["frozen_criteria"]["firmado"] is True
+
+
+# --- R4 aceptación: los cuatro cruces del informe ---
+
+def test_r4_wrong_profile_is_rejected(tmp_path):
+    """Perfil distinto al de la corrida: el validador lo detecta por config_snapshot."""
+    from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
+    import pytest
+    package = {
+        "journeys": [], "run": {
+            "run_id": "run-a", "config_snapshot": {
+                "zones": {"z": [[0, 0], [1, 0], [1, 1]]}, "settings": {"min_origin_frames": 2}}},
+    }
+    rows = [{"run_id": "run-a", "frame": 1, "source_frame": 1, "track_id": 1, "kind": "original"}]
+    matching = {"zones": {"z": [[0, 0], [1, 0], [1, 1]]}, "settings": {"min_origin_frames": 2}}
+    validate_audit_inputs(package, rows, config=matching)  # el perfil correcto pasa
+    wrong = {"zones": {"z": [[0, 0], [2, 0], [2, 2]]}, "settings": {"min_origin_frames": 2}}
+    with pytest.raises(ProvenanceError, match="perfil"):
+        validate_audit_inputs(package, rows, config=wrong)
+    extra_keys = dict(matching, video_path="assets/video.mp4")
+    validate_audit_inputs(package, rows, config=extra_keys)  # claves extra no molestan
+
+
+def test_r4_derived_package_with_base_csv_is_rejected(tmp_path):
+    """Derivado con el CSV base: el paquete registra enlaces aplicados pero las
+    observaciones no tienen filas derivadas — cruce detectado."""
+    from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
+    import pytest
+    package = {
+        "journeys": [],
+        "run": {"run_id": "run-a", "derivation": {
+            "parent_run_id": "run-a", "mode": "recovery",
+            "associations": [{"journey_number": 1, "candidate_track": 99, "applied": True}]}},
+    }
+    base_rows = [{"run_id": "run-a", "frame": 1, "source_frame": 1, "track_id": 1, "kind": "original"}]
+    with pytest.raises(ProvenanceError, match="corrida base"):
+        validate_audit_inputs(package, base_rows)
+    derived_rows = base_rows + [
+        {"run_id": "run-a", "frame": 2, "source_frame": 2, "track_id": 99,
+         "kind": "association_accepted"}]
+    validate_audit_inputs(package, derived_rows)  # el CSV derivado correcto pasa
+
+
+def test_r4_truncated_files_fail_cleanly(tmp_path):
+    """Archivos truncados: error claro, nunca una evaluación a medias."""
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    truncated = tmp_path / "recorridos-truncados.json"
+    content = package_path.read_text(encoding="utf-8")
+    truncated.write_text(content[: len(content) // 2], encoding="utf-8")
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(truncated),
+        "--base-observations", str(observations),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 2
+    assert not (tmp_path / "eval" / "evaluacion.json").exists()
+
+
+def test_r4_run_cross_rejected_in_evaluation(tmp_path):
+    """Cruce de corridas ya cubierto por el modo estricto en ambos CLIs."""
+    reference, package_path, observations = _evaluation_fixture(tmp_path, obs_run_id="run-otra")
+    assert evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--output-dir", str(tmp_path / "eval")]) == 2

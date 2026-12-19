@@ -56,7 +56,8 @@ def base_package(journeys, events):
                    "exit_counted": sum(j["status"] == "exit_counted" for j in journeys),
                    "incomplete": sum(j["status"] != "exit_counted" for j in journeys)},
         "run": {"run_id": "run-audit", "start_frame": 100, "processed_frames": 600,
-                "source_fps": 10.0, "video_sha256": "v" * 64},
+                "source_fps": 10.0, "video_sha256": "v" * 64,
+                "config_snapshot": config()},
     }
 
 

@@ -84,7 +84,8 @@ def fixture_data():
         ],
         "totals": {"journeys": 3, "events": 2, "exit_counted": 2, "incomplete": 1},
         "run": {"run_id": "run-audit", "start_frame": 1, "processed_frames": 50,
-                "source_fps": 10.0, "video_sha256": "a" * 64},
+                "source_fps": 10.0, "video_sha256": "a" * 64,
+                "config_snapshot": config()},
     }
     identity = {
         "schema_version": 1, "mode": "diagnostic",

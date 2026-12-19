@@ -30,9 +30,14 @@ def _same_path(expected, actual):
         return str(expected) == str(actual)
 
 
+def _canonical_json(value):
+    import json
+    return json.dumps(value or {}, ensure_ascii=False, sort_keys=True, default=str)
+
+
 def validate_audit_inputs(package, rows, *, video_path=None, identity_report=None,
                           candidate_package=None, observations_path=None,
-                          package_path=None, allow_unprovenanced=False):
+                          package_path=None, config=None, allow_unprovenanced=False):
     """Rechaza cruces de corridas antes de calcular, exportar o guardar decisiones.
 
     Devuelve el estado por insumo con el modo aplicado. El formato histórico sin
@@ -102,6 +107,32 @@ def validate_audit_inputs(package, rows, *, video_path=None, identity_report=Non
                 errors.append(f"el reporte de identidad se generó con otro {key}: {expected}")
             elif not expected:
                 warnings.append(f"el reporte de identidad no registra su {key} de origen")
+
+    derivation_main = (run.get("derivation") or package.get("derivation") or {})
+    applied = [row for row in derivation_main.get("associations") or [] if row.get("applied")]
+    if applied:
+        derived_kinds = {row.get("kind", "original") for row in rows} - {"original"}
+        if not derived_kinds:
+            errors.append(
+                "el paquete registra enlaces aplicados pero las observaciones no tienen "
+                "filas derivadas: es el CSV de la corrida base, no el de la variante")
+
+    snapshot = run.get("config_snapshot")
+    if config is not None:
+        if snapshot:
+            different = [
+                key for key in snapshot
+                if _canonical_json(config.get(key)) != _canonical_json(snapshot.get(key))
+            ]
+            if different:
+                errors.append(
+                    f"el perfil no es el de la corrida; difieren: {sorted(different)}")
+        elif allow_unprovenanced:
+            warnings.append("la corrida no registra config_snapshot; perfil sin verificar")
+        else:
+            errors.append(
+                "la corrida no registra config_snapshot; "
+                "el formato histórico requiere --allow-unprovenanced")
 
     if candidate_package:
         derivation = ((candidate_package.get("run") or {}).get("derivation")

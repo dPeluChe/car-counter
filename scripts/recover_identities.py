@@ -219,7 +219,7 @@ def main(argv=None):
             package, rows,
             video_path=video_path if video_path and not args.no_video_signals else None,
             observations_path=args.observations, package_path=args.journey_package,
-            allow_unprovenanced=args.allow_unprovenanced)
+            config=config, allow_unprovenanced=args.allow_unprovenanced)
     except ProvenanceError as error:
         print(f"error de procedencia: {error}", file=sys.stderr)
         return 2

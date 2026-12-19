@@ -163,7 +163,8 @@ def main(argv=None):
         provenance = validate_audit_inputs(
             package, rows, video_path=video_path, identity_report=identity,
             candidate_package=candidate_package, observations_path=args.observations,
-            package_path=args.journey_package, allow_unprovenanced=args.allow_unprovenanced)
+            package_path=args.journey_package, config=config,
+            allow_unprovenanced=args.allow_unprovenanced)
         decisions_path = Path(args.decisions) if args.decisions else output / "decisiones.json"
         if args.undo_decision:
             undo_decision(decisions_path, args.undo_decision, reviewer=args.reviewer or "",

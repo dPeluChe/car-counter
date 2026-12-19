@@ -151,7 +151,11 @@ def _verify_recovery_derivation(base_package, recovery_package):
 
 def main(argv=None):
     args = parse_args(argv)
-    reference = read_reference(args.reference)
+    try:
+        reference = read_reference(args.reference)
+    except (OSError, ValueError) as error:
+        print(f"error en la referencia: {error}", file=sys.stderr)
+        return 2
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
@@ -177,11 +181,6 @@ def main(argv=None):
             criteria_status = _verify_frozen_criteria(args, base_package)
         if args.recovery_package:
             _verify_recovery_derivation(base_package, load_journey_package(args.recovery_package))
-    except ProvenanceError as error:
-        print(f"error de procedencia: {error}", file=sys.stderr)
-        return 2
-
-    try:
         evaluations = {
             "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
         }
@@ -190,6 +189,9 @@ def main(argv=None):
                 "recuperacion", args.recovery_package, args.recovery_observations, reference, args)
     except ProvenanceError as error:
         print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
         return 2
 
     identical_variant = None
