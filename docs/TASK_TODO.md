@@ -162,6 +162,19 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **Cierre técnico.** Suite completa sin excepciones silenciosas; comandos reproducibles entregados con manifiestos; el sistema queda listo para la validación humana en video nuevo sin recalibrar.
 
+## TODO-050 · Compatibilidad de velocidad en tráfico detenido `added: 2026-12-18`
+
+**P1 · Encontrado verificando el minuto reservado; no bloquea la validación, la informa.** La recuperación de identidad mide la compatibilidad de velocidad con un ajuste lineal sobre los últimos 20 cuadros. En tráfico que se detiene y arranca — el caso normal de esta glorieta — el ajuste del track terminado queda dominado por ruido de posición y la razón de velocidades divide ruido entre números pequeños.
+
+Caso real documentado en el minuto reservado (`run-44136300b4f1`): el recorrido 28 (track 410) permaneció detenido 35 segundos en la fila dentro del anillo, arrancó y se perdió en el cuadro 2,359. El track 1048 aparece en el cuadro 2,350 y durante diez cuadros simultáneos ambos registran posiciones a 2-3 píxeles de distancia — físicamente imposible para dos vehículos distintos en vista aérea: es el mismo vehículo duplicado por el tracker. El ajuste del 410 da 0.056 px/cuadro (apenas sobre el mínimo de 0.05) contra 0.189 del candidato; la razón 3.4x supera el tope de 2.5 y el enlace quedó rechazado por `velocidad_incompatible` pese a la evidencia de solape. La dirección conservadora es la correcta (la duda quedó para revisión humana, riesgo 100 en la auditoría), pero por la razón equivocada: la velocidad no informa cuando el vehículo arranca desde detención.
+
+- [ ] Cuando el track terminado queda bajo el mínimo de velocidad o cerca de él, la razón y el ángulo de velocidad no son medibles: no deben rechazar; registrar `arranque_desde_detencion` y derivar a revisión.
+- [ ] Valorar el solape simultáneo consistente (posiciones a pocos píxeles en varios cuadros compartidos) como evidencia positiva en la decisión, no solo su ausencia como no-rechazo. Hoy el solape que coincide no suma nada.
+- [ ] Regresión versionada con el caso 410/1048: ventana de ajuste, umbrales y evidencia de solape documentados.
+- [ ] No aplicar retroactivamente al minuto reservado ni a la regresión del primer minuto: sus paquetes quedan congelados con la lógica vigente al generarse; la comparación documenta la versión de reglas usada.
+
+**Cierre técnico.** La velocidad solo decide cuando ambos extremos se mueven de forma medible; los casos de arranque se resuelven por solape, apariencia y flujo, o quedan pendientes.
+
 ## Auditoría de código y video: 2026-10-30
 
 395 pruebas aprobadas. Replay de 300 frames: 282 IDs y seis cruces; 150 tracks tienen diez observaciones o menos. Las medianas de ancho y alto de las cajas por track son 13 y 16.85 px: describen predicciones, no todos los vehículos ni su precisión. El recorte de la demo cubre un sector del anillo, no rutas completas. No hay un porcentaje humano de exactitud acreditado.
