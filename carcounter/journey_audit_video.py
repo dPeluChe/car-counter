@@ -213,8 +213,9 @@ def export_case_media(case, video_path, rows_by_track, output_dir, *, start_fram
                     focus=label == "durante")
                 clean_path = case_dir / f"{prefix}{label}-limpio.jpg"
                 marked_path = case_dir / f"{prefix}{label}-marcado.jpg"
-                cv2.imwrite(str(clean_path), clean)
-                cv2.imwrite(str(marked_path), marked)
+                for write_path, image in ((clean_path, clean), (marked_path, marked)):
+                    if not cv2.imwrite(str(write_path), image):
+                        raise RuntimeError(f"No se pudo escribir el recorte {write_path}")
                 crops[label] = {
                     "clean": f"casos/{case['journey_number']}/{prefix}{label}-limpio.jpg",
                     "marked": f"casos/{case['journey_number']}/{prefix}{label}-marcado.jpg",
@@ -237,6 +238,9 @@ def export_case_media(case, video_path, rows_by_track, output_dir, *, start_fram
                 clip_window, fps)
             media["clips"] = clip_result.get("files") or {}
             media["clip_span"] = clip_result.get("span")
+            if clip_result.get("unreadable_frames"):
+                media["degraded"] = True
+                media["unreadable_frames"] = clip_result["unreadable_frames"]
         return media
     finally:
         accessor.close()
@@ -257,10 +261,12 @@ def _write_clips(case, incident, accessor, rows_by_track, case_dir, final_frame,
     bounds = None
     writers = {}
     clips = {}
+    unreadable = []
     try:
         for frame in range(start, end + 1):
             image = accessor.get(frame)
             if image is None:
+                unreadable.append(frame)
                 continue
             if bounds is None:
                 bounds = _crop_bounds(image, during_box, crop_px)
@@ -270,8 +276,11 @@ def _write_clips(case, incident, accessor, rows_by_track, case_dir, final_frame,
                 size = (right - left, bottom - top)
                 for label in ("limpio", "marcado"):
                     path = case_dir / f"clip-{label}.mp4"
-                    writers[label] = (cv2.VideoWriter(
-                        str(path), cv2.VideoWriter_fourcc(*"mp4v"), float(fps), size), path)
+                    writer = cv2.VideoWriter(
+                        str(path), cv2.VideoWriter_fourcc(*"mp4v"), float(fps), size)
+                    if not writer.isOpened():
+                        raise RuntimeError(f"No se pudo abrir el clip para escritura: {path}")
+                    writers[label] = (writer, path)
             left, top, right, bottom = bounds
             clean = image[top:bottom, left:right].copy()
             if clean.size == 0:
@@ -293,7 +302,10 @@ def _write_clips(case, incident, accessor, rows_by_track, case_dir, final_frame,
     for label, (_writer, path) in writers.items():
         if path.exists() and path.stat().st_size > 0:
             clips[label] = f"casos/{case['journey_number']}/{path.name}"
-    return {"files": clips, "span": {"start": start, "end": end, "focus": focus}}
+    result = {"files": clips, "span": {"start": start, "end": end, "focus": focus}}
+    if unreadable:
+        result["unreadable_frames"] = unreadable
+    return result
 
 
 def export_all_cases(cases, video_path, rows, output_dir, *, start_frame=1, final_frame=None,
@@ -302,9 +314,22 @@ def export_all_cases(cases, video_path, rows, output_dir, *, start_frame=1, fina
         return {"available": False, "reason": "sin_video"}
     rows_by_track = index_rows_by_track(rows)
     media = {}
+    errors = {}
     for case in cases:
-        media[str(case["journey_number"])] = export_case_media(
-            case, video_path, rows_by_track, output_dir, start_frame=start_frame,
-            final_frame=final_frame, crop_px=crop_px, clips=clips,
-            clip_window=clip_window, fps=fps)
-    return {"available": True, "cases": media}
+        number = str(case["journey_number"])
+        try:
+            media[number] = export_case_media(
+                case, video_path, rows_by_track, output_dir, start_frame=start_frame,
+                final_frame=final_frame, crop_px=crop_px, clips=clips,
+                clip_window=clip_window, fps=fps)
+        except (OSError, RuntimeError, ValueError) as error:
+            errors[number] = str(error)
+            media[number] = {"available": False, "reason": f"error_escritura: {error}",
+                             "degraded": True}
+    result = {"available": True, "cases": media}
+    degraded = [number for number, entry in media.items() if entry.get("degraded")]
+    if degraded:
+        result["degraded_cases"] = sorted(degraded, key=int)
+    if errors:
+        result["write_errors"] = errors
+    return result

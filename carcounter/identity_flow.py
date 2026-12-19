@@ -13,13 +13,17 @@ def _row_box(row):
     return tuple(float(row[key]) for key in ("x1", "y1", "x2", "y2"))
 
 
+class FrameProviderError(RuntimeError):
+    """El proveedor de cuadros falló; no equivale a un cuadro ausente."""
+
+
 def _get_frame(provider, frame):
     if provider is None:
         return None
     try:
         image = provider.get(frame) if hasattr(provider, "get") else provider(frame)
-    except Exception:
-        return None
+    except Exception as error:
+        raise FrameProviderError(f"cuadro {frame}: {error}") from error
     return image
 
 
@@ -40,7 +44,10 @@ def optical_flow_signal(provider, src_frame, src_row, dst_frame, dst_row, settin
         src_row, dst_row = dst_row, src_row
     if dst_frame - src_frame > settings["max_flow_frames"]:
         return {"status": "window_exceeded", "texture_points": 0, "error_px": None}
-    first = _gray(_get_frame(provider, src_frame))
+    try:
+        first = _gray(_get_frame(provider, src_frame))
+    except FrameProviderError as error:
+        return {"status": "frame_error", "detail": str(error), "texture_points": 0, "error_px": None}
     if first is None:
         return {"status": "no_frames", "texture_points": 0, "error_px": None}
     x1, y1, x2, y2 = _row_box(src_row)
@@ -59,7 +66,10 @@ def optical_flow_signal(provider, src_frame, src_row, dst_frame, dst_row, settin
     tracked = initial.copy()
     previous = first
     for frame in range(src_frame + 1, dst_frame + 1):
-        current = _gray(_get_frame(provider, frame))
+        try:
+            current = _gray(_get_frame(provider, frame))
+        except FrameProviderError as error:
+            return {"status": "frame_error", "detail": str(error), "texture_points": 0, "error_px": None}
         if current is None:
             return {"status": "no_frames", "texture_points": 0, "error_px": None}
         moved, status, _error = cv2.calcOpticalFlowPyrLK(
@@ -87,8 +97,11 @@ def appearance_signal(provider, src_frame, src_row, dst_frame, dst_row):
     """Correlación de histograma HSV; solo se registra como señal auxiliar."""
     if provider is None:
         return None
-    src_image = _get_frame(provider, src_frame)
-    dst_image = _get_frame(provider, dst_frame)
+    try:
+        src_image = _get_frame(provider, src_frame)
+        dst_image = _get_frame(provider, dst_frame)
+    except FrameProviderError as error:
+        return {"status": "frame_error", "detail": str(error), "score": None}
     if src_image is None or dst_image is None:
         return {"status": "no_frames", "score": None}
 

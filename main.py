@@ -362,6 +362,15 @@ def main():
         cfg["run_metadata"]["camera_check"] = camera_summary
     cfg["run_metadata"]["processed_duration_seconds"] = round(frame_count / vid_fps, 3) if vid_fps > 0 else None
     cfg["run_metadata"]["processed_frames"] = frame_count
+    if journey_overlay is not None and getattr(journey_overlay, "degraded", 0):
+        cfg["run_metadata"]["journey_render"] = {
+            "degraded": True,
+            "frames_with_errors": int(journey_overlay.degraded),
+            "first_error": getattr(journey_overlay, "degraded_error", ""),
+            "note": "El video de recorridos quedo incompleto; regenerar offline para evidencia",
+        }
+        log.error("Render de recorridos degradado en %d cuadros: %s",
+                  int(journey_overlay.degraded), getattr(journey_overlay, "degraded_error", ""))
     finish_journey_outputs(
         args, journey_monitor, final_frame=frame_count,
         counting_events=counter.counting_events, run_metadata=cfg["run_metadata"])

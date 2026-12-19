@@ -163,6 +163,7 @@ def build_journey_overlay(args, *, fps, start_frame):
         access=args.journey_access or "todos", fps=fps, start_frame=start_frame,
         trail_length=args.journey_trail_length,
         show_boxes=args.journey_render_style == "boxes",
+        provisional=True,
     )
 
 
@@ -178,6 +179,8 @@ def update_journey_overlay(frame, overlay, monitor, counter, frame_number, track
                        source_frame=frame_number + monitor.frame_offset)
         overlay.draw(frame)
     except Exception as error:
+        overlay.degraded = getattr(overlay, "degraded", 0) + 1
+        overlay.degraded_error = str(error)
         if not getattr(overlay, "runtime_error_reported", False):
             log.warning("Error en render de recorridos frame %d: %s", frame_number, error)
             overlay.runtime_error_reported = True

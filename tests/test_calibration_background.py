@@ -222,7 +222,8 @@ def sahi_params(loads, delay):
         time.sleep(delay)
         return "sahi-model"
     cfg = {"effective_conf": 0.1, "imgsz": 320, "sahi_slice_w": 1, "sahi_slice_h": 1, "sahi_overlap": 0.1,
-           "sahi_nms": 0.3, "settings": {}, "conf_per_class": {}, "conf_threshold": 0.1, "geo_constraints": {}}
+           "sahi_nms": 0.3, "settings": {}, "conf_per_class": {}, "conf_threshold": 0.1, "geo_constraints": {},
+           "cross_class_iou": 0.0}
     return {"cfg": cfg, "use_sahi": True, "sahi_model": None, "predict_fn": object(),
             "load_sahi": load, "model": None, "exclusion_np": {}}
 
