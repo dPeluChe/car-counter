@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
 from carcounter.evaluation_provenance import (
     _evaluation_manifest, _result_level, _verify_frozen_criteria,
-    _verify_recovery_derivation, _verify_report_correspondence)
+    _verify_recovery_derivation, _verify_report_correspondence,
+    verify_origin_manifest, verify_report_provenance)
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
 from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
@@ -36,6 +37,7 @@ def parse_args(argv=None):
     parser.add_argument("--recovery-package", help="recorridos-recuperados.json (opcional)")
     parser.add_argument("--recovery-observations", help="observaciones recuperadas (opcional)")
     parser.add_argument("--recovery-report", help="report.json de la recuperación (opcional)")
+    parser.add_argument("--origin-manifest", help="manifiesto de origen independiente con huellas y conteos")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--entry-before", type=int, default=LIMITS_DEFAULT["entry_before"],
                         help="admisión aceptada hasta N cuadros antes del cruce físico humano")
@@ -178,10 +180,21 @@ def main(argv=None):
     try:
         base_package = base_meta_package
         criteria_status = None
+        manifest_status = None
+        if args.origin_manifest:
+            manifest_status = verify_origin_manifest(
+                args.origin_manifest, args.base_package, args.base_observations)
         if args.frozen_criteria:
             criteria_status = _verify_frozen_criteria(args, base_package)
+        if zero_link_report is not None:
+            verify_report_provenance(
+                zero_link_report, base_package, args.base_package, args.base_observations)
         if args.recovery_package:
             _verify_recovery_derivation(base_package, load_journey_package(args.recovery_package))
+        if args.recovery_report and args.recovery_package:
+            verify_report_provenance(
+                _load_json(args.recovery_report), base_package,
+                args.base_package, args.base_observations)
         evaluations = {
             "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
         }
@@ -206,6 +219,10 @@ def main(argv=None):
 
     level = _result_level(criteria_status, args.reference,
                           args.frozen_criteria if args.frozen_criteria else None)
+    if manifest_status is None:
+        level["nivel"] = "provisional"
+        level["razones"].append(
+            "no se verificó integridad contra un manifiesto de origen independiente")
     payload = {
         "schema_version": 1,
         "resultado": level,
@@ -219,6 +236,7 @@ def main(argv=None):
         },
         "reviewed": False,
         "frozen_criteria": criteria_status,
+        "origin_manifest": manifest_status,
         "recovery_variant": identical_variant,
         "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
                  "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "

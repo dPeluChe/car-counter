@@ -20,17 +20,30 @@ registra en todas las marcas.
 
 ## Las líneas de cruce
 
-El plano `plano-lineas.png` muestra las líneas que definen el conteo:
+El plano `plano-lineas.png` muestra las líneas que definen el conteo. Cada
+zona se dibuja tenue y **el borde grueso es la línea de cruce acordada**:
+el borde de la bocacalle, con una flecha que indica el sentido de marcha.
 
-- **ENTRADA Oeste** (verde): la entrada cuenta cuando el vehículo cruza
-  físicamente la bocacalle hacia el anillo, en la zona marcada.
+**Regla de cruce congelada** — la misma para todos los anotadores:
+
+- El cuadro de entrada o de salida es **el primer cuadro en que el centro
+  del vehículo cruza el borde grueso en el sentido de la flecha**.
+- El centro es el centro visual de la masa del vehículo (no el parachoques
+  ni la carga). Si el centro pisa exactamente la línea, el cruce todavía no
+  ocurre: cuenta el primer cuadro en que ya pasó.
+- Un vehículo que retrocede o se detiene sobre la línea no produce cruce
+  hasta que su centro la pasa en el sentido de la flecha.
+
+- **ENTRADA Oeste** (verde): la entrada cuenta cuando el centro cruza el
+  borde grueso hacia el anillo.
 - **SALIDA Norte / Derecha superior / Derecha inferior**: la salida cuenta
-  cuando el vehículo cruza físicamente hacia esa bocacalle, en la zona
-  marcada del color correspondiente.
+  cuando el centro cruza el borde grueso del color correspondiente hacia
+  esa bocacalle.
 
-Estudia el plano antes de empezar y tenlo a la mano. El criterio es el cruce
-físico de la bocacalle que indica el plano, con independencia de cualquier
-definición interna del sistema: lo que se mide es tu juicio sobre el video.
+Estudia el plano antes de empezar y tenlo a la mano: es la imagen de
+práctica con los bordes exactos. El criterio es tu juicio sobre el video,
+con independencia de cualquier definición interna del sistema: lo que se
+mide es la coincidencia entre anotadores y luego contra el sistema.
 
 ## Reglas de borde
 
@@ -52,8 +65,14 @@ Estos casos se analizan aparte; no se borran ni se fuerzan.
 ```
 env/bin/python scripts/annotate_minute.py \
   --video output/validacion-independiente/minuto-reservado.mp4 \
-  --output output/validacion-independiente/referencia-pasada-N.csv
+  --output output/validacion-independiente/referencia-pasada-N.csv \
+  --journey-package output/validacion-independiente/recorridos.json
 ```
+
+El paquete fija el corte de admisión (cuadro 1799): la pantalla muestra
+`[admision]` hasta ese cuadro y `[seguimiento]` después, con exactamente la
+misma frontera que la evaluación usa al importar. No uses `--admission-end`
+a mano; si alguna vez difiere del paquete la herramienta se niega a arrancar.
 
 1. Pulsa `n` cuando veas entrar un vehículo nuevo por el Oeste.
 2. Retrocede con `a` hasta el cuadro exacto del cruce de entrada, haz clic
@@ -66,7 +85,9 @@ env/bin/python scripts/annotate_minute.py \
    sin salir, `0` y luego `b` en el último cuadro visible.
 5. Cambia de vehículo con `[`/`]`. Las teclas `g` (grupo: ligero, pesado,
    dos ruedas) y `v` (clase visible) ajustan la clasificación del vehículo
-   actual.
+   actual. `k` cicla el carril (A, B, C) y `t` abre el texto de notas para
+   registrar motivos de incertidumbre u observaciones (Enter guarda, Escape
+   cancela).
 
 Cada marca guarda el CSV al instante; reabrir el mismo archivo continúa
 donde quedó. `u` retira el último control y `x` dos veces borra el vehículo

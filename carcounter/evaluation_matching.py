@@ -15,7 +15,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from carcounter.independent_evaluation import control_evidence, journey_positions
+from carcounter.independent_evaluation import (
+    control_evidence, journey_positions, journey_segments)
 
 NO_CANDIDATE = 1_000_000.0
 ACCESS_CONFLICT = 100.0
@@ -66,6 +67,7 @@ def score_candidates(reference_rows, candidates_by_key, trajectories, *, positio
             journey = item["journey"]
             control = control_evidence(
                 row["control_points"], journey_positions(journey, trajectories),
+                segments=journey_segments(journey, trajectories),
                 position_tolerance=position_tolerance)
             conflict = access_conflict(rows_by_key[row["key"]]["access"], journey)
             entries.append({
@@ -79,12 +81,13 @@ def score_candidates(reference_rows, candidates_by_key, trajectories, *, positio
     return scored
 
 
-def _assign_tier(keys, numbers, edges):
+def _assign_tier(keys, numbers, edges, forbid=None):
     """Hungarian dentro de un nivel, sin completar con casillas prohibidas.
 
     Las parejas que caen en casilla prohibida se descartan después: el
     nivel asigna solo lo que tiene evidencia propia y el resto queda libre
-    para los niveles siguientes o sin pareja.
+    para los niveles siguientes o sin pareja. ``forbid`` excluye una pareja
+    concreta para el análisis de sensibilidad de empates globales.
     """
     row_index = {key: i for i, key in enumerate(keys)}
     col_index = {number: j for j, number in enumerate(numbers)}
@@ -95,6 +98,10 @@ def _assign_tier(keys, numbers, edges):
         if item["within_cost"] < costs[i, j]:
             costs[i, j] = item["within_cost"]
             best[(key, number)] = item
+    if forbid is not None:
+        forbidden_cost = costs[row_index[forbid[0]], col_index[forbid[1]]]
+        if forbidden_cost < NO_CANDIDATE:
+            costs[row_index[forbid[0]], col_index[forbid[1]]] = NO_CANDIDATE
     rows, cols = linear_sum_assignment(costs)
     matched = {}
     for i, j in zip(rows, cols):
@@ -103,6 +110,30 @@ def _assign_tier(keys, numbers, edges):
         key, number = keys[i], numbers[j]
         matched[key] = (number, best[(key, number)])
     return matched
+
+
+def _global_tie_keys(free_keys, free_numbers, edges, matched):
+    """Parejas del nivel que cambian en otro óptimo global de igual coste.
+
+    Una pareja es firme solo si ninguna asignación de igual cardinalidad e
+    igual coste total puede prescindir de ella; si al prohibirla aparece
+    otro óptimo equivalente, la pareja era una moneda al aire y se declara
+    ambigua (cuarto review, P0.5). Un empate local con una sola solución
+    global válida no es ambiguo: prohibir la pareja baja la cardinalidad.
+    """
+    if not matched:
+        return set()
+    base_cost = sum(item["within_cost"] for _number, item in matched.values())
+    cardinality = len(matched)
+    ambiguous = set()
+    for key, (number, _item) in matched.items():
+        alternative = _assign_tier(free_keys, free_numbers, edges, forbid=(key, number))
+        if len(alternative) != cardinality:
+            continue
+        alt_cost = sum(alt_item["within_cost"] for _n, alt_item in alternative.values())
+        if abs(alt_cost - base_cost) < 1e-6:
+            ambiguous.add(key)
+    return ambiguous
 
 
 def assign_one_to_one(reference_rows, scored):
@@ -123,6 +154,7 @@ def assign_one_to_one(reference_rows, scored):
         for item in scored.get(key, []):
             edges_by_tier[item["tier"]].append((key, item["journey_number"], item))
     assignment = {}
+    ambiguous = set()
     free_keys = list(keys)
     free_numbers = list(numbers)
     for tier in TIER_ORDER:
@@ -131,12 +163,12 @@ def assign_one_to_one(reference_rows, scored):
         if not edges:
             continue
         matched = _assign_tier(free_keys, free_numbers, edges)
+        ambiguous |= _global_tie_keys(list(free_keys), list(free_numbers), edges, matched)
         for key, (number, item) in matched.items():
             assignment[key] = item
         free_keys = [key for key in free_keys if key not in matched]
         used = {number for number, _item in matched.values()}
         free_numbers = [number for number in free_numbers if number not in used]
-    ambiguous = _find_ambiguous_ties(keys, scored, assignment)
     reverse = {}
     for key, item in assignment.items():
         reverse.setdefault(item["journey_number"], []).append(key)

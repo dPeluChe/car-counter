@@ -172,6 +172,10 @@ class AnnotationSession:
 
     def add_control_point(self):
         vehicle = self._require_vehicle()
+        if vehicle["exit_frame"] is not None and self.frame > vehicle["exit_frame"]:
+            raise ValueError(
+                f"el cuadro {self.frame} es posterior a la salida ({vehicle['exit_frame']}): "
+                "el vehículo ya no está en el anillo")
         pending = self.pending_position
         if pending is None:
             raise ValueError("marca la posición del vehículo con un clic antes del punto de control")
@@ -202,6 +206,11 @@ class AnnotationSession:
 
     def mark_exit(self, destination):
         vehicle = self._require_vehicle()
+        late = [p["frame"] for p in vehicle["control_points"] if p["frame"] > self.frame]
+        if late:
+            raise ValueError(
+                f"hay controles posteriores en {late}: dentro del anillo van antes de la "
+                "salida; quita el control con u o corrige el cuadro")
         vehicle["exit_frame"] = self.frame
         vehicle["destination"] = destination
         if vehicle["end_frame"] is None or vehicle["end_frame"] < self.frame:
@@ -305,6 +314,39 @@ class AnnotationSession:
                 and entry > self.admission_end and not vehicle["borderline"]):
             warnings.append(f"entrada tras el cierre ({self.admission_end}): marcar limitrofe")
         return warnings
+
+    def closure_issues(self, vehicle):
+        """Pendientes que la importación rechazaría: cierre, motivo y coherencia.
+
+        Distinto de los avisos de calidad en vivo (separación de controles):
+        estas son las condiciones sin las cuales la pasada no puede evaluarse.
+        """
+        issues = []
+        entry = vehicle["entry_frame"]
+        if entry is None and not vehicle["borderline"] and not vehicle["indeterminate"]:
+            issues.append("sin cuadro de entrada")
+        if vehicle["exit_frame"] is not None and not vehicle["destination"]:
+            issues.append("salida sin destino")
+        if entry is not None and vehicle["exit_frame"] is not None and vehicle["exit_frame"] < entry:
+            issues.append("salida anterior a la entrada")
+        if (vehicle["exit_frame"] is not None and vehicle["end_frame"] is not None
+                and vehicle["end_frame"] < vehicle["exit_frame"]):
+            issues.append("fin anterior a la salida")
+        if vehicle["indeterminate"] and not (vehicle["notes"] or "").strip():
+            issues.append("indeterminado sin motivo en notas")
+        has_exit = vehicle["exit_frame"] is not None and bool(vehicle["destination"])
+        if not vehicle["indeterminate"] and not has_exit and vehicle["end_frame"] is None:
+            issues.append("borrador sin cierre: falta salida, fin de visibilidad o indeterminado")
+        return issues
+
+    def pending_closure(self):
+        """Clave y motivo de cada vehículo pendiente al cerrar la pasada."""
+        pending = []
+        for vehicle in self.vehicles:
+            issues = self.closure_issues(vehicle)
+            if issues:
+                pending.append({"key": vehicle["key"], "reasons": issues})
+        return pending
 
     def summary(self):
         total = len(self.vehicles)

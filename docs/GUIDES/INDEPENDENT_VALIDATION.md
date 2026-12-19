@@ -61,10 +61,11 @@ Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automá
 ```bash
 env/bin/python -m scripts.annotate_minute \
   --video output/validacion-independiente/minuto-reservado.mp4 \
-  --output output/validacion-independiente/referencia-pasada-1.csv
+  --output output/validacion-independiente/referencia-pasada-1.csv \
+  --journey-package output/validacion-independiente/recorridos.json
 ```
 
-Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1`/`2`/`3` marcan la salida a Norte / Derecha superior / Derecha inferior, `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `m` limítrofe, `i` indeterminado, `q` sale. Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
+Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1`/`2`/`3` marcan la salida a Norte / Derecha superior / Derecha inferior, `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `k` cicla el carril, `t` edita las notas, `m` limítrofe, `i` indeterminado, `q` sale. La pantalla rotula la fase `[admision]` o `[seguimiento]` con el corte del paquete (1799). Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
 
 1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce su `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos; quien conoce los resultados del sistema no debe ser el único anotador ciego.
 2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelve mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
@@ -118,8 +119,17 @@ env/bin/python -m scripts.evaluate_independent_minute \
   --base-package output/validacion-independiente/recorridos.json \
   --base-observations output/validacion-independiente/observaciones.csv \
   --frozen-criteria output/validacion-independiente/criterios-congelados.json \
+  --origin-manifest output/validacion-independiente/manifiesto.json \
   --output-dir output/validacion-independiente/evaluacion
 ```
+
+El `--origin-manifest` verifica huellas y conteos de los insumos contra el
+manifiesto congelado **antes de calcular**; sin él la integridad no está
+probada y el resultado queda provisional aunque todo lo demás esté firmado.
+El reporte de recuperación debe registrar el run_id y las huellas de sus
+insumos (las versiones nuevas de `recover_identities.py` lo hacen); un
+reporte sin esa procedencia se rechaza porque no puede acreditar de qué
+corrida nació.
 
 **Caso sin enlaces aceptados.** Cuando la recuperación no acepta ningún enlace no existen `recorridos-recuperados.json` ni `observaciones-recuperadas.csv`; la variante recuperada es la corrida base y no hay nada que confrontar. El comando anterior es suficiente y correcto. Si se quiere dejar constancia explícita, se admite el reporte solo:
 

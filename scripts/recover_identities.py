@@ -15,7 +15,7 @@ from carcounter.identity_apply import (
 from carcounter.identity_flow import VideoFrameProvider
 from carcounter.identity_recovery import MODES, analyze_identities
 from carcounter.identity_signals import recovery_settings
-from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
+from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import (
     frame_size_from_video, infer_frame_offset, read_observation_rows,
@@ -270,6 +270,9 @@ def main(argv=None):
         "inputs": {
             "observations": args.observations, "journey_package": args.journey_package,
             "config": args.config, "video": video_path, "track_log": args.track_log,
+            "run_id": (package.get("run") or {}).get("run_id") or "",
+            "observations_sha256": sha256_file(args.observations),
+            "journey_package_sha256": sha256_file(args.journey_package),
         },
         "video_signals": provider is not None,
         "summary": report["summary"], "variants": variants,

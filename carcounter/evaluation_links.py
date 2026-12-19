@@ -108,22 +108,32 @@ def _link_verdict(number, association, base, recovered, post_link_frames):
     if link_frame is None:
         return "no_evaluable", ("sin referencia temporal del enlace: no se puede distinguir "
                                 "la cobertura posterior de la anterior")
-    if base.get("status") != "emparejado" and not _verified_points(base, before=link_frame):
+    if base.get("status") != "emparejado" and not _verified_points(
+            base, before=link_frame, segments=("original", "preadmission")):
         return "no_evaluable", ("sin evidencia de identidad previa al enlace en la base: "
                                 "ningún control anterior quedó verificado dentro de tolerancia")
-    if not _verified_points(recovered, since=link_frame):
-        return "no_evaluable", ("solo hay controles anteriores al enlace o ninguno posterior "
-                                "quedó verificado: la continuidad posterior no tiene evidencia")
+    if not _verified_points(recovered, since=link_frame, segments=("association_accepted",)):
+        return "no_evaluable", ("la continuidad posterior exige un control verificado sobre "
+                                "filas aceptadas del candidato; las posiciones del ID original "
+                                "en el solape no validan al candidato")
     return "consistente", "identidad verificada a ambos lados con control posterior al enlace"
 
 
-def _verified_points(record, *, before=None, since=None):
-    """Controles cubiertos dentro de tolerancia en el tramo pedido."""
+def _verified_points(record, *, before=None, since=None, segments=None):
+    """Controles cubiertos dentro de tolerancia en el tramo y segmento pedidos.
+
+    El segmento es la procedencia de la posición: la evidencia previa al
+    enlace debe venir del ID original y la posterior de las filas aceptadas
+    del candidato; un control verificado en el solape sobre filas originales
+    no acredita al candidato (cuarto review, P0.4).
+    """
     points = (record.get("control_check") or {}).get("points") or []
     return any(
         point.get("covered") and point.get("within")
         and (before is None or point["frame"] < before)
         and (since is None or point["frame"] >= since)
+        and (segments is None or point.get("segment") in segments
+             or (point.get("segment") is None and segments == ("original", "preadmission")))
         for point in points
     )
 

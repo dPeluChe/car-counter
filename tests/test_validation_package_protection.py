@@ -49,7 +49,10 @@ def test_frozen_package_detects_missing_piece(tmp_path):
 
 # --- evaluación con reporte de cero enlaces ---
 
-def _zero_link_report(tmp_path, accepted):
+def _zero_link_report(tmp_path, accepted, package_path=None, observations=None):
+    """Reporte con la procedencia que exige el evaluador; los tests negativos
+    pueden pasar package_path/observations ajenos para simular otra corrida."""
+    import hashlib
     report = tmp_path / "report.json"
     rows = []
     if accepted:
@@ -58,7 +61,20 @@ def _zero_link_report(tmp_path, accepted):
     else:
         rows.append({"journey_number": 28, "decision": "rejected", "candidate_track": None,
                      "applied": False})
-    report.write_text(json.dumps({"associations": rows, "mode": "recovery"}), encoding="utf-8")
+    inputs = {}
+    events = 0
+    if package_path is not None and observations is not None:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+        inputs = {
+            "run_id": (package.get("run") or {}).get("run_id") or "",
+            "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
+            "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
+        }
+        events = len(package.get("events") or [])
+    report.write_text(json.dumps({
+        "associations": rows, "mode": "recovery", "inputs": inputs,
+        "original_event_count": events,
+    }), encoding="utf-8")
     return report
 
 
@@ -66,7 +82,8 @@ def test_zero_link_recovery_report_accepted_as_identical_variant(tmp_path):
     """Sin enlaces aceptados no hay archivos derivados: el evaluador admite el
     reporte solo como variante explícitamente idéntica, sin inventar salidas."""
     reference, package_path, observations = _evaluation_fixture(tmp_path)
-    report = _zero_link_report(tmp_path, accepted=False)
+    report = _zero_link_report(tmp_path, accepted=False,
+                               package_path=package_path, observations=observations)
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -128,3 +145,50 @@ def test_journey_outputs_reject_overwrite(tmp_path):
         "--output-journeys-csv", str(tmp_path / "recorridos.csv"),
         "--overwrite-outputs"])
     assert not any("ya existe" in error for error in validate_journey_args(args, cfg))
+
+
+def test_output_json_sentinel_never_overwritten_without_explicit_flag(tmp_path):
+    """Reproducción exacta del cuarto review: un JSON centinela no puede
+    quedar sustituido por un replay de dos cuadros sin autorización."""
+    import argparse
+    from carcounter.journey_runtime import add_journey_arguments, validate_journey_args
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-json", default=None)
+    parser.add_argument("--no-output-json", dest="no_output_json", action="store_true")
+    parser.add_argument("--output-csv", default=None)
+    parser.add_argument("--output-tracks-csv", default=None)
+    parser.add_argument("--output-od-csv", default=None)
+    parser.add_argument("--output-od-group-csv", default=None)
+    add_journey_arguments(parser)
+    sentinel = tmp_path / "centinela.json"
+    sentinel.write_text('{"evidencia": true}\n', encoding="utf-8")
+    cfg = {"raw_config": {"zone_roles": {"z": {"role": "entry", "access": "Oeste"}}}}
+    args = parser.parse_args(["--output-json", str(sentinel)])
+    errors = validate_journey_args(args, cfg)
+    assert any("--output-json" in error for error in errors)
+    args = parser.parse_args(["--output-json", str(sentinel), "--overwrite-outputs"])
+    errors = validate_journey_args(args, cfg)
+    assert not any("--output-json" in error for error in errors)
+
+
+def test_csv_outputs_reject_overwrite_without_explicit_flag(tmp_path):
+    import argparse
+    from carcounter.journey_runtime import add_journey_arguments, validate_journey_args
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-json", default=None)
+    parser.add_argument("--no-output-json", dest="no_output_json", action="store_true")
+    parser.add_argument("--output-csv", default=None)
+    parser.add_argument("--output-tracks-csv", default=None)
+    parser.add_argument("--output-od-csv", default=None)
+    parser.add_argument("--output-od-group-csv", default=None)
+    add_journey_arguments(parser)
+    cfg = {"raw_config": {"zone_roles": {"z": {"role": "entry", "access": "Oeste"}}}}
+    for flag in ("--output-csv", "--output-tracks-csv", "--output-od-csv",
+                 "--output-od-group-csv"):
+        target = tmp_path / f"{flag[2:]}.csv"
+        target.write_text("evidencia\n", encoding="utf-8")
+        args = parser.parse_args([flag, str(target)])
+        errors = validate_journey_args(args, cfg)
+        assert any(flag in error for error in errors), flag

@@ -63,8 +63,9 @@ def _parse_row(row, line, frame_size, *, total_frames=None, admission_end=None):
     entry = _optional_int(row.get("cuadro_entrada"), "cuadro_entrada", line, key)
     exit_frame = _optional_int(row.get("cuadro_salida"), "cuadro_salida", line, key)
     end_frame = _optional_int(row.get("cuadro_fin"), "cuadro_fin", line, key)
-    if entry is None and not borderline:
-        raise ValueError(f"Fila {line} ({key}): cuadro_entrada vacío sin marcar limítrofe")
+    if entry is None and not borderline and not indeterminate:
+        raise ValueError(f"Fila {line} ({key}): cuadro_entrada vacío sin marcar limítrofe; "
+                         "si la entrada no se distingue, el caso es indeterminado con motivo")
     group = (row.get("grupo_eps") or "").strip()
     if group and group not in KNOWN_GROUPS:
         raise ValueError(f"Fila {line} ({key}): grupo_eps '{group}' desconocido")
@@ -93,6 +94,14 @@ def _parse_row(row, line, frame_size, *, total_frames=None, admission_end=None):
         if outside:
             raise ValueError(
                 f"Fila {line} ({key}): {len(outside)} punto(s) de control fuera del tramo del vehículo")
+    if exit_frame is not None:
+        # un control dentro del anillo no puede ser posterior al cruce de
+        # salida: el vehículo ya no está en el anillo (cuarto review, P0.6)
+        late = [p for p in points if p["frame"] > exit_frame]
+        if late:
+            raise ValueError(
+                f"Fila {line} ({key}): {len(late)} punto(s) de control después de la salida "
+                f"({exit_frame}); dentro del anillo los controles van entre la entrada y la salida")
     if total_frames is not None:
         frames = {"cuadro_entrada": entry, "cuadro_salida": exit_frame, "cuadro_fin": end_frame}
         for name, value in frames.items():
@@ -218,23 +227,63 @@ def trajectory_index(rows, kinds=("original", "association_accepted")):
     return {"by_number": by_number, "unnumbered_by_track": unnumbered_by_track}
 
 
+def journey_positions_detailed(journey, index):
+    """cuadro -> ((x, y), segmento) dentro del intervalo válido del recorrido.
+
+    El intervalo válido es el del vehículo en el anillo: las filas sin número
+    cuentan en la preadmisión justificada o dentro de la vida activa del
+    recorrido — nunca después de terminado, donde el ID puede estar reusado
+    (cuarto review, P0.6); en las corridas reales las filas activas van
+    numeradas, así que la ventana no admite nada extra. El segmento derivado
+    se acota a la salida: sus filas posteriores al cruce no forman parte del
+    recorrido.
+    El segmento distingue preadmisión, original y aceptado: la procedencia de
+    cada posición decide qué evidencia puede acreditar.
+    """
+    positions = {}
+    track = journey.get("track_id")
+    admission = journey.get("admission_frame")
+    exit_frame = journey.get("exit_frame")
+    if track not in (None, ""):
+        for frame, position in index["unnumbered_by_track"].get(int(track), {}).items():
+            # preadmisión justificada, o la ventana de vida del recorrido: una
+            # fila sin número después de la salida pertenece a un ID reusado,
+            # nunca a este vehículo; en las corridas reales las filas activas
+            # van numeradas y esta ventana no admite nada extra
+            before_admission = admission in (None, "") or frame < int(admission)
+            within_lifetime = exit_frame not in (None, "") and frame <= int(exit_frame)
+            if not before_admission and not within_lifetime:
+                continue
+            positions[frame] = (position, "preadmission")
+    for frame, item in index["by_number"].get(int(journey["journey_number"]), {}).items():
+        # solo el segmento derivado se acota a la salida: sus filas continúan
+        # numeradas más allá del cruce y no forman parte del recorrido; las
+        # filas originales se conservan porque una salida prematura del
+        # sistema no debe impedir verificar el vehículo en el anillo
+        if item[1] != "original" and exit_frame not in (None, "") and frame > int(exit_frame):
+            continue
+        positions[frame] = (item[0], item[1])
+    return positions
+
+
 def journey_positions(journey, index):
     """cuadro -> (x, y) de la trayectoria autorizada del recorrido.
 
     Filas numeradas del recorrido (originales y aceptadas) más la pre-admisión
-    de su propio ID inicial. La historia independiente del candidato antes del
-    enlace nunca entra: no lleva el número del recorrido.
+    de su propio ID inicial, dentro del intervalo válido. La historia
+    independiente del candidato antes del enlace nunca entra: no lleva el
+    número del recorrido.
     """
-    positions = {}
-    track = journey.get("track_id")
-    if track not in (None, ""):
-        positions.update(index["unnumbered_by_track"].get(int(track), {}))
-    for frame, item in index["by_number"].get(int(journey["journey_number"]), {}).items():
-        positions[frame] = item[0]
-    return positions
+    return {frame: item[0] for frame, item in journey_positions_detailed(journey, index).items()}
 
 
-def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MIN_CONTROL_POINTS):
+def journey_segments(journey, index):
+    """cuadro -> segmento de la posición dentro del intervalo válido."""
+    return {frame: item[1] for frame, item in journey_positions_detailed(journey, index).items()}
+
+
+def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MIN_CONTROL_POINTS,
+                     segments=None):
     """Evalúa los puntos de control anotados contra las posiciones del track.
 
     Devuelve el estado de evidencia: ``sin_controles`` si el humano no anotó,
@@ -259,8 +308,11 @@ def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MI
         error = ((position[0] - point["x"]) ** 2 + (position[1] - point["y"]) ** 2) ** 0.5
         covered_frames.append(point["frame"])
         errors.append(error)
-        detail.append({"frame": point["frame"], "covered": True,
-                       "error_px": round(error, 2), "within": error <= position_tolerance})
+        entry = {"frame": point["frame"], "covered": True,
+                 "error_px": round(error, 2), "within": error <= position_tolerance}
+        if segments is not None:
+            entry["segment"] = segments.get(point["frame"])
+        detail.append(entry)
     result = {
         "covered": len(errors), "missing": missing, "samples": len(points),
         "errors": [round(error, 2) for error in errors],

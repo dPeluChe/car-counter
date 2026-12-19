@@ -125,3 +125,44 @@ def test_overlay_shows_no_detector_predictions(tmp_path):
     import inspect
     parameters = list(inspect.signature(draw_overlay).parameters)
     assert parameters == ["display", "session", "scale"]
+
+
+def test_admission_end_resolves_from_the_same_package_as_import(tmp_path):
+    """La captura y la importación leen el corte de la misma fuente."""
+    import json
+    from scripts.annotate_minute import resolve_admission_end
+
+    package = tmp_path / "recorridos.json"
+    package.write_text(json.dumps({"selection": {"admission_end_frame": 1799}}), encoding="utf-8")
+
+    class Args:
+        admission_end = None
+        journey_package = str(package)
+
+    assert resolve_admission_end(Args()) == 1799
+
+
+def test_manual_admission_end_contradicting_the_package_is_rejected(tmp_path):
+    import json
+    import pytest
+    from scripts.annotate_minute import resolve_admission_end
+
+    package = tmp_path / "recorridos.json"
+    package.write_text(json.dumps({"selection": {"admission_end_frame": 1799}}), encoding="utf-8")
+
+    class Args:
+        admission_end = 1800
+        journey_package = str(package)
+
+    with pytest.raises(ValueError, match="una sola fuente"):
+        resolve_admission_end(Args())
+
+
+def test_phase_visible_in_both_periods(tmp_path):
+    """Las dos fases se rotulan explícitamente cuando el corte es conocido."""
+    from carcounter.annotation_session import AnnotationSession
+    session = AnnotationSession(tmp_path / "ref.csv", 4500, admission_end=1799)
+    session.frame = 1799
+    assert session.phase() == "admision"
+    session.frame = 1800
+    assert session.phase() == "seguimiento"

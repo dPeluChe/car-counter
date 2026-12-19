@@ -56,13 +56,16 @@ def test_review3_permuting_rows_never_changes_metrics():
 
 
 def test_review3_indistinguishable_tie_is_reported_ambiguity_not_a_coin_flip():
-    """Dos trayectorias idénticas con destinos distintos: la pareja es
-    indistinguible y el veredicto queda no evaluable en vez de salir al azar."""
+    """Dos trayectorias idénticas con destinos distintos: la pareja verificada
+    es indistinguible y queda no evaluable en vez de salir al azar. El segundo
+    humano, a 50 px de ambas, es vehiculo_distinto sin ambigüedad: su veredicto
+    no depende de cuál recorrido ajeno se le compare."""
     case = _review3_case("orden_AB")
     result = evaluate_variant(case["humanos"], case["recorridos"], case["observaciones"])
-    for record in result["vehicles"]:
-        assert record["status"] == "no_evaluable"
-        assert "empate" in record.get("reason", "")
+    by_key = {v["key"]: v for v in result["vehicles"]}
+    assert by_key["A"]["status"] == "no_evaluable"
+    assert "empate" in by_key["A"].get("reason", "")
+    assert by_key["B"]["status"] == "vehiculo_distinto"
 
 
 def test_review3_close_vehicles_are_spatial_compatibility_not_anomalies():
@@ -89,8 +92,15 @@ def test_review3_real_duplicate_still_confirmed_when_unexplained():
 
 # --- Tercer review, punto 5: veredicto de enlaces con identidad a ambos lados ---
 
-def _points(frames):
-    return [{"frame": frame, "covered": True, "error_px": 1.0, "within": True} for frame in frames]
+def _points(frames, segment=None):
+    return [{"frame": frame, "covered": True, "error_px": 1.0, "within": True,
+             "segment": segment} for frame in frames]
+
+
+def _recovery_points(frames, link_frame=180):
+    """Puntos del evaluador real: original antes del enlace, aceptado después."""
+    return _points(frames[:1], "original") + [
+        {**point, "segment": "association_accepted"} for point in _points(frames[1:])]
 
 
 def _link_fixture(*, base_status="emparejado", recovery_status="emparejado",
@@ -107,7 +117,7 @@ def _link_fixture(*, base_status="emparejado", recovery_status="emparejado",
         "key": recovery_key, "journey_number": 1, "status": recovery_status,
         "destination_check": "correcto",
         "control_check": {"state": "verificado", "covered_frames": list(covered),
-                          "points": _points(covered)},
+                          "points": _recovery_points(covered, link_frame)},
     }]}
     frames = {1: link_frame} if link_frame is not None else {}
     return evaluate_recovery_links(report, base, recovery, post_link_frames=frames)
@@ -137,7 +147,7 @@ def test_review3_interrupted_base_with_pre_link_evidence_can_credit_consistent_r
     por cobertura) pero el control pre-enlace quedó verificado; con control
     posterior verificado en la recuperación el enlace es consistente."""
     verdicts = _link_fixture(base_status="no_evaluable", base_points=[
-        {"frame": 150, "covered": True, "error_px": 1.0, "within": True},
+        {"frame": 150, "covered": True, "error_px": 1.0, "within": True, "segment": "original"},
         {"frame": 200, "covered": False}])
     assert verdicts[1]["verdict"] == "consistente"
 
@@ -146,7 +156,7 @@ def test_review3_pre_link_only_controls_never_accredit_post_link_continuity():
     """Controles únicamente anteriores al enlace: no acreditan la continuidad."""
     verdicts = _link_fixture(covered=(150, 160), link_frame=180)
     assert verdicts[1]["verdict"] == "no_evaluable"
-    assert "anteriores al enlace" in verdicts[1]["reason"]
+    assert "continuidad posterior" in verdicts[1]["reason"]
 
 
 def test_review3_consistent_link_requires_post_link_control_and_is_then_granted():
@@ -161,12 +171,12 @@ def test_review3_refuted_alternatives_do_not_count_as_ambiguity():
         "key": "A", "journey_number": 1, "status": "emparejado",
         "destination_check": "correcto",
         "control_check": {"state": "verificado", "covered_frames": [150, 200],
-                          "points": _points((150, 200))},
+                          "points": _recovery_points((150, 200))},
         "alternatives": [{"journey_number": 7, "control_state": "fallido", "frame_delta": 3}],
     }
     base = {"vehicles": [dict(record, destination_check="salida_ausente",
                               control_check={"state": "verificado", "covered_frames": [150],
-                                             "points": _points((150,))})]}
+                                             "points": _points((150,), "original")})]}
     verdicts = evaluate_recovery_links(report, base, {"vehicles": [record]},
                                        post_link_frames={1: 180})
     assert verdicts[1]["verdict"] == "consistente"
@@ -177,13 +187,13 @@ def test_review3_unrefuted_alternative_is_declared_ambiguity():
         "key": "A", "journey_number": 1, "status": "emparejado",
         "destination_check": "correcto",
         "control_check": {"state": "verificado", "covered_frames": [150, 200],
-                          "points": _points((150, 200))},
+                          "points": _recovery_points((150, 200))},
         "alternatives": [{"journey_number": 7, "control_state": "cobertura_insuficiente", "frame_delta": 3}],
     }
     report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 2}]}
     base = {"vehicles": [dict(record, destination_check="salida_ausente",
                               control_check={"state": "verificado", "covered_frames": [150],
-                                             "points": _points((150,))})]}
+                                             "points": _points((150,), "original")})]}
     verdicts = evaluate_recovery_links(report, base, {"vehicles": [record]},
                                        post_link_frames={1: 180})
     assert verdicts[1]["verdict"] == "no_evaluable"
@@ -279,14 +289,30 @@ def test_review3_empty_recovery_report_rejected_when_rows_have_accepted_links(tm
     assert code == 2
 
 
+def _provenance_report(tmp_path, package_path, observations, associations):
+    """Reporte con la procedencia que registra la herramienta corregida."""
+    import hashlib, json as _json
+    package = _json.loads(package_path.read_text(encoding="utf-8"))
+    report = tmp_path / "report.json"
+    report.write_text(_json.dumps({
+        "associations": associations,
+        "original_event_count": len(package.get("events") or []),
+        "inputs": {
+            "run_id": (package.get("run") or {}).get("run_id") or "",
+            "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
+            "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
+        },
+    }), encoding="utf-8")
+    return report
+
+
 def test_review3_matching_report_and_rows_pass_correspondence(tmp_path):
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
-    report = tmp_path / "report.json"
-    report.write_text(json.dumps({"associations": [
+    report = _provenance_report(tmp_path, package_path, observations, [
         {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
-    ]}), encoding="utf-8")
+    ])
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -373,10 +399,9 @@ def test_review3_evaluation_manifest_records_hashes_rows_and_associations(tmp_pa
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
-    report = tmp_path / "report.json"
-    report.write_text(json.dumps({"associations": [
+    report = _provenance_report(tmp_path, package_path, observations, [
         {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
-    ]}), encoding="utf-8")
+    ])
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -407,3 +432,4 @@ def test_review3_evaluation_never_overwrites_a_previous_one(tmp_path):
     assert evaluate_main(args) == 0
     assert evaluate_main(args) == 2
     assert evaluate_main(args + ["--overwrite"]) == 0
+

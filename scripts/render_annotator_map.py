@@ -45,27 +45,83 @@ def zone_geometry(package, minute_exits=None):
     return {"entries": entries, "exits": exits}
 
 
+def ring_center(geometry):
+    """Centro aproximado de la glorieta: centroide de todos los vértices.
+
+    La línea de cruce acordada de cada zona es el borde del polígono más
+    cercano a este centro: la bocacalle física donde la calle se abre al
+    anillo. No usa ningún resultado del sistema.
+    """
+    points = [point for item in geometry["entries"] + geometry["exits"]
+              for point in item["points"]]
+    if not points:
+        return None
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return (sum(xs) / len(xs), sum(ys) / len(ys))
+
+
+def crossing_edge(points, center):
+    """Borde del polígono más cercano al centro: la línea de la bocacalle.
+
+    Devuelve el par de vértices del borde y su punto medio; la regla
+    congelada de anotación mide el cruce sobre este borde, no sobre el
+    polígono entero.
+    """
+    if center is None or len(points) < 2:
+        return None
+    best = None
+    count = len(points)
+    for index in range(count):
+        a, b = points[index], points[(index + 1) % count]
+        middle = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+        distance = ((middle[0] - center[0]) ** 2 + (middle[1] - center[1]) ** 2) ** 0.5
+        if best is None or distance < best[0]:
+            best = (distance, (a, b), middle)
+    if best is None:
+        return None
+    return {"edge": best[1], "middle": best[2]}
+
+
+def _draw_zone(canvas, overlay, item, color, center, direction):
+    """Polígono tenue con el borde de cruce resaltado y flecha de marcha."""
+    points = np.array(item["points"], dtype=np.int32)
+    cv2.fillPoly(overlay, [points], color)
+    cv2.polylines(canvas, [points], True, color, 1)
+    crossing = crossing_edge(item["points"], center)
+    label = "ENTRADA" if direction == "entry" else "SALIDA"
+    if crossing is not None:
+        a, b = crossing["edge"]
+        middle = crossing["middle"]
+        outward = (middle[0] - center[0], middle[1] - center[1])
+        length = max((outward[0] ** 2 + outward[1] ** 2) ** 0.5, 1.0)
+        unit = (outward[0] / length, outward[1] / length)
+        span = 60.0
+        outside = (int(middle[0] + unit[0] * span), int(middle[1] + unit[1] * span))
+        inside = (int(middle[0] - unit[0] * span), int(middle[1] - unit[1] * span))
+        tail, tip = (outside, inside) if direction == "entry" else (inside, outside)
+        cv2.line(canvas, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), color, 6)
+        cv2.arrowedLine(canvas, tail, tip, color, 3, tipLength=0.15)
+        cv2.putText(canvas, f"{label} {item['label']}", (int(a[0]), int(a[1])),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
+    else:
+        anchor = tuple(points[0])
+        cv2.putText(canvas, f"{label} {item['label']}", anchor,
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
+
+
 def render_map(frame, geometry):
     """Dibuja las líneas sobre el cuadro con rótulos ASCII (OpenCV no usa UTF-8)."""
     canvas = frame.copy()
     overlay = frame.copy()
+    center = ring_center(geometry)
     for item in geometry["entries"]:
-        points = np.array(item["points"], dtype=np.int32)
-        cv2.fillPoly(overlay, [points], ENTRY_COLOR)
-        cv2.polylines(canvas, [points], True, ENTRY_COLOR, 3)
-        anchor = tuple(points[0])
-        cv2.putText(canvas, f"ENTRADA {item['label']}", anchor,
-                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, ENTRY_COLOR, 3)
+        _draw_zone(canvas, overlay, item, ENTRY_COLOR, center, "entry")
     for index, item in enumerate(geometry["exits"]):
         color = EXIT_COLORS[index % len(EXIT_COLORS)]
-        points = np.array(item["points"], dtype=np.int32)
-        cv2.fillPoly(overlay, [points], color)
-        cv2.polylines(canvas, [points], True, color, 3)
-        anchor = tuple(points[0])
-        cv2.putText(canvas, f"SALIDA {item['label']}", anchor,
-                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
-    blended = cv2.addWeighted(overlay, 0.18, canvas, 0.82, 0)
-    cv2.putText(blended, "Lineas de cruce del conteo - sin resultados del sistema",
+        _draw_zone(canvas, overlay, item, color, center, "exit")
+    blended = cv2.addWeighted(overlay, 0.10, canvas, 0.90, 0)
+    cv2.putText(blended, "Bordes de cruce acordados (centro del vehiculo) - sin resultados",
                 (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
     return blended
 

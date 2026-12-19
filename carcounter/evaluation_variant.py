@@ -14,7 +14,8 @@ from collections import defaultdict
 
 from carcounter.evaluation_matching import assign_one_to_one, score_candidates
 from carcounter.independent_evaluation import (
-    MIN_CONTROL_POINTS, control_evidence, journey_positions, match_entries,
+    MIN_CONTROL_POINTS, control_evidence, journey_positions, journey_segments,
+    match_entries,
     trajectory_index)
 
 def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before=60,
@@ -175,7 +176,8 @@ def _destination_check(record, row, journey, exit_tolerance):
 def _control_on_journey(row, journey, trajectories, position_tolerance):
     return control_evidence(
         row["control_points"], journey_positions(journey, trajectories),
-        position_tolerance=position_tolerance)
+        position_tolerance=position_tolerance,
+        segments=journey_segments(journey, trajectories))
 
 
 def _evidence_anomalies(reference_rows, assignment, journeys, trajectories, position_tolerance):

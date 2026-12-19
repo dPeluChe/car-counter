@@ -30,7 +30,19 @@ HELP2 = ("n nuevo  [/] cambiar  u quita control  x borra x2  g grupo  v clase  "
 def handle_key(session, key):
     """Una tecla, una acción de sesión. Devuelve False solo para salir."""
     if key in (ord("q"), 27):
-        return False
+        pending = session.pending_closure()
+        if not pending:
+            return False
+        if getattr(session, "_quit_armed", False):
+            return False
+        session._quit_armed = True
+        detail = "; ".join(
+            f"{item['key']} ({', '.join(item['reasons'][:2])})" for item in pending[:3])
+        rest = f" y {len(pending) - 3} mas" if len(pending) > 3 else ""
+        session.message = (f"pendientes al cerrar: {detail}{rest} — "
+                           "q otra vez para salir igual")
+        return True
+    session._quit_armed = False
     try:
         if key == ord("a"):
             session.jump(-1)
@@ -114,7 +126,8 @@ def draw_overlay(display, session, scale):
     cv2.addWeighted(bar, 0.75, display, 0.25, 0, display)
 
     phase = session.phase() if hasattr(session, "phase") else ""
-    phase_text = f"  [{phase}]" if phase == "seguimiento" else ""
+    show_phase = phase and session.admission_end is not None
+    phase_text = f"  [{phase}]" if show_phase else ""
     cv2.putText(display, f"cuadro {session.frame}/{session.total_frames}{phase_text}",
                 (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
     cv2.putText(display, _vehicle_line(session), (10, 50),
@@ -153,20 +166,47 @@ def parse_args(argv=None):
     parser.add_argument("--access", default="Oeste", help="acceso de entrada del ensayo")
     parser.add_argument("--admission-end", type=int, default=None,
                         help="último cuadro de admisión; después la interfaz marca seguimiento")
+    parser.add_argument("--journey-package", default=None,
+                        help="recorridos.json del tramo: la ventana de admisión se lee de la "
+                             "misma fuente que usa la evaluación al importar")
     parser.add_argument("--display-scale", type=float, default=0.5,
                         help="escala de la ventana; las coordenadas se guardan a resolución completa")
     return parser.parse_args(argv)
+
+
+def resolve_admission_end(args):
+    """La ventana de admisión de una sola fuente: el paquete del tramo.
+
+    La evaluación al importar lee ``selection.admission_end_frame`` del
+    paquete; la captura debe mostrar la fase con exactamente el mismo corte
+    o el anotador vería una frontera distinta de la que se evalúa.
+    """
+    if not args.journey_package:
+        return args.admission_end
+    import json
+    try:
+        package = json.loads(Path(args.journey_package).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"no se pudo leer el paquete de recorridos: {error}") from error
+    package_end = (package.get("selection") or {}).get("admission_end_frame")
+    if package_end is None:
+        raise ValueError("el paquete no registra selection.admission_end_frame")
+    if args.admission_end is not None and int(args.admission_end) != int(package_end):
+        raise ValueError(f"--admission-end {args.admission_end} contradice al paquete "
+                         f"({package_end}): la fase debe venir de una sola fuente")
+    return int(package_end)
 
 
 def main(argv=None):
     args = parse_args(argv)
     try:
         source = FrameSource(args.video)
+        admission_end = resolve_admission_end(args)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     session = AnnotationSession(args.output, source.total_frames, access=args.access,
-                                admission_end=args.admission_end)
+                                admission_end=admission_end)
     scale = float(args.display_scale)
     width = int(source.width * scale)
     height = int(source.height * scale)

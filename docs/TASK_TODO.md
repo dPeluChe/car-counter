@@ -469,3 +469,23 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] P1: proteger `--output-json` contra sobrescritura; ampliar el manifiesto (clip, criterios, CSV de recorridos, reporte) conservando el original; corregir la referencia de `docs/RESEARCH/REVIEW2_FIXES_2026_12_18.md:13` a `tests/test_r5_decision_restrictions.py`.
 
 **Cierre técnico.** Regresiones versionadas de cada caso del ZIP (`tests/test_review3_regressions.py`, `tests/fixtures/review3_casos.json`), suite completa en 820, replay inalterado. Los cuatro enlaces reales del primer minuto (14, 17, 30, 36) quedan `consistente` con destino correcto y manifiesto verificado de punta a punta. Pendiente: re-review del evaluador corregido antes de evaluar la referencia reconciliada una sola vez.
+
+## TODO-053 · Correcciones del evaluador y la captura (cuarto review) `added: 2026-12-18`
+
+**P0 · Séptima entrega del ciclo.** Hallazgos del cuarto review sobre `482543d` (`output/review-482543d/INFORME.md`, local). El reviewer confirma reproducibilidad completa, los cuatro enlaces 2/2 y desbloquea la anotación con tres ajustes pequeños; mantiene seis P0 del evaluador y un P1.
+
+**Captura — antes de las pasadas oficiales.**
+- [x] Indicador de fase: la herramienta toma el corte de admisión del paquete (la misma fuente que la importación) y las guías ya no llevan `--admission-end` manual; teclas T/K documentadas.
+- [x] Entrada desconocida con motivo importa como indeterminado fuera del denominador; validación de toda la pasada al cerrar con clave y motivo.
+- [x] Criterio de cruce congelado: primer cuadro en que el centro del vehículo cruza el borde de la bocacalle en el sentido de marcha; plano regenerado con bordes gruesos y flechas, sin predicciones.
+
+**Evaluador — antes de aceptar resultados.**
+- [x] P0.1 aceptación sin acuerdo válido: estado `acordado` exacto, revisor/fecha/alcance no vacíos, cuadros procesados/ventana/perfil/modelo verificados; contradicciones rechazan, faltantes degradan a provisional.
+- [x] P0.2 integridad: `--origin-manifest` verifica huellas y conteos antes de calcular; el recorte a 33 filas se rechaza; cobertura del paquete ampliada de 4 a 9 piezas con manifiesto complementario.
+- [x] P0.3 procedencia de reportes: run_id y huellas de insumos en el reporte, verificados en ambos flujos; el reporte ajeno de cero enlaces se rechaza; el reporte real regenerado con decisiones idénticas.
+- [x] P0.4 recuperación por segmento: la continuidad posterior exige controles sobre filas aceptadas del candidato; el solape del ID original no valida.
+- [x] P0.5 empates globales: análisis de sensibilidad por nivel; parejas cambiantes declaradas ambiguas; invariante a renombrar claves y renumerar recorridos; empate local con solución única no es ambiguo.
+- [x] P0.6 controles fuera del recorrido: acotados a entrada/salida al importar y marcar; filas sin número tras el fin son IDs reutilizados; S30 corregido según la nota del reviewer conserva 2/2.
+- [x] P1: `--output-json` y CSV del pipeline protegidos contra sobrescritura; el centinela del reviewer ya no se sustituye.
+
+**Cierre técnico.** Regresiones versionadas en `tests/test_review4_regressions.py` con fixtures del ZIP4, suite completa en 850. Verificado de punta a punta con los paquetes reales: procedencia estricta superada, cuatro enlaces `consistente` con destino correcto, integridad del minuto verificada contra el manifiesto congelado. Pendiente: re-review del evaluador y las dos pasadas oficiales de anotación, ya desbloqueadas.

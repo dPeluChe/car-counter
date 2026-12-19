@@ -1,0 +1,2832 @@
+{
+  "separados": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 101,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 80,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 80,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 101,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 80,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 80,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 1,
+              "control_state": "fallido",
+              "control_median_px": 50.0,
+              "access_conflict": false,
+              "refuted": true
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 101,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": -1,
+              "control_state": "fallido",
+              "control_median_px": 50.0,
+              "access_conflict": false,
+              "refuted": true
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            2,
+            1
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 2,
+        "destino_correcto": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 2
+        },
+        "system": {
+          "Oeste -> Norte": 2
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "orden_AB": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 101,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 80,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 80,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 100,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Sur",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 0.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": true,
+          "status": "no_evaluable",
+          "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 101,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": -1,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              50.0,
+              50.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 50.0,
+                "within": false
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 50.0,
+                "within": false
+              }
+            ],
+            "median_px": 50.0,
+            "state": "fallido"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": -1,
+              "control_state": "fallido",
+              "control_median_px": 50.0,
+              "access_conflict": false,
+              "refuted": true
+            }
+          ],
+          "pairing_ambiguous": true,
+          "status": "no_evaluable",
+          "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+          "system_destination": "Sur",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 1,
+          "unexplained_journeys": [
+            2
+          ]
+        }
+      ],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "no_evaluable": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 2
+        },
+        "system": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        -1,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "orden_BA": {
+    "reference": [
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 101,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 80,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 80,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 100,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Sur",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 101,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": -1,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              50.0,
+              50.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 50.0,
+                "within": false
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 50.0,
+                "within": false
+              }
+            ],
+            "median_px": 50.0,
+            "state": "fallido"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": -1,
+              "control_state": "fallido",
+              "control_median_px": 50.0,
+              "access_conflict": false,
+              "refuted": true
+            }
+          ],
+          "pairing_ambiguous": true,
+          "status": "no_evaluable",
+          "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+          "system_destination": "Sur",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 0.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": true,
+          "status": "no_evaluable",
+          "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 1,
+          "unexplained_journeys": [
+            2
+          ]
+        }
+      ],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "no_evaluable": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 2
+        },
+        "system": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        -1,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "asignacion_forzada": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 130,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 100,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 100,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 60,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 180,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 180,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": -40,
+              "control_state": "fallido",
+              "control_median_px": 150.0,
+              "access_conflict": false,
+              "refuted": true
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 130,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "status": "omitido"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        }
+      ],
+      "system_only_journeys": [
+        2
+      ],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 1,
+        "destino_correcto": 1,
+        "omitido": 1
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 2
+        },
+        "system": {
+          "Oeste -> Norte": 2
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 1,
+        "system_only": 1,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "cercanos": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 101,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 35,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 35,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 101,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 35,
+        "y": 90
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 35,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 1,
+              "control_state": "verificado",
+              "control_median_px": 5.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 101,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": -1,
+              "control_state": "verificado",
+              "control_median_px": 5.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 1,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 2,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "journey_number": 1,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        },
+        {
+          "journey_number": 2,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        }
+      ],
+      "potential_coincidences": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            2,
+            1
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 2,
+        "destino_correcto": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 2
+        },
+        "system": {
+          "Oeste -> Norte": 2
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "filtro": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Sur",
+        "group": "pesados",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": true,
+          "competing_candidates": 0,
+          "alternatives": [],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Sur",
+          "system_group": "pesados"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 1,
+        "destino_correcto": 1
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1
+        },
+        "system": {},
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {
+            "pesados": 1
+          }
+        }
+      },
+      "classification_discrepancies": [
+        {
+          "key": "A",
+          "journey_number": 1,
+          "kind": "acceso",
+          "human": "Oeste",
+          "system": "Sur"
+        },
+        {
+          "key": "A",
+          "journey_number": 1,
+          "kind": "grupo",
+          "human": "ligeros",
+          "system": "pesados"
+        }
+      ],
+      "reconciliation": {
+        "journeys": 1,
+        "assigned": 1,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 0,
+        "matrix_rows_total": 0,
+        "residuals_total": 1,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 1,
+        "in_main_evaluation": 1,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "tie1": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Sur",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 31,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 31,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 100,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Sur",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 32,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 32,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 33,
+        "y": 90,
+        "journey_number": 2
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 33,
+        "y": 90,
+        "journey_number": 2
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              2.0,
+              2.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 2.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 2.0,
+                "within": true
+              }
+            ],
+            "median_px": 2.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 3.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Sur",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              2.0,
+              2.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 2.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 2.0,
+                "within": true
+              }
+            ],
+            "median_px": 2.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 1.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Sur",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 1,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 2,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "journey_number": 1,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        },
+        {
+          "journey_number": 2,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        }
+      ],
+      "potential_coincidences": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 2,
+        "destino_correcto": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "tie2": {
+    "reference": [
+      {
+        "key": "B",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      },
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Sur",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 31,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 31,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      },
+      {
+        "journey_number": 2,
+        "admission_frame": 100,
+        "track_id": 2,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Sur",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 32,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 32,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 33,
+        "y": 90,
+        "journey_number": 2
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 33,
+        "y": 90,
+        "journey_number": 2
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "B",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 2,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              3.0,
+              3.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 3.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 3.0,
+                "within": true
+              }
+            ],
+            "median_px": 3.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 1,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 2.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "destino_incorrecto",
+          "system_destination": "Sur",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        },
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Sur",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              1.0,
+              1.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 1.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 1.0,
+                "within": true
+              }
+            ],
+            "median_px": 1.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 1,
+          "alternatives": [
+            {
+              "journey_number": 2,
+              "frame_delta": 0,
+              "control_state": "verificado",
+              "control_median_px": 2.0,
+              "access_conflict": false,
+              "refuted": false
+            }
+          ],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "destino_incorrecto",
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 1,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ],
+          "assigned_journey": 2,
+          "kind": "duplicado_aparente",
+          "reason": "todos los recorridos cruzados tienen su propia pareja verificada"
+        },
+        {
+          "journey_number": 1,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        },
+        {
+          "journey_number": 2,
+          "keys": [
+            "A",
+            "B"
+          ],
+          "kind": "union_aparente",
+          "reason": "las claves cruzadas tienen sus propias parejas verificadas"
+        }
+      ],
+      "potential_coincidences": [
+        {
+          "key": "B",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        },
+        {
+          "key": "A",
+          "journey_numbers": [
+            1,
+            2
+          ]
+        }
+      ],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 2,
+        "destino_destino_incorrecto": 2
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system": {
+          "Oeste -> Norte": 1,
+          "Oeste -> Sur": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 2,
+        "assigned": 2,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 2,
+        "matrix_rows_total": 2,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0,
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 2,
+        "in_main_evaluation": 2,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "before": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "",
+        "exit_frame": null,
+        "last_observation_frame": 150,
+        "analysis_end_frame": 150
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 100,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 139,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 2,
+        "frame": 140,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 2,
+        "frame": 150,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 2,
+        "frame": 160,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 2,
+        "frame": 180,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 2,
+        "frame": 200,
+        "x": 38,
+        "y": 90,
+        "journey_number": null
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 0,
+          "alternatives": [],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "salida_ausente",
+          "system_destination": "",
+          "system_exit_frame": null,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 1,
+        "destino_salida_ausente": 1
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1
+        },
+        "system": {
+          "Oeste -> sin salida": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 1,
+        "assigned": 1,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 1,
+        "matrix_rows_total": 1,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 1,
+        "in_main_evaluation": 1,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "after": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 200
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 100,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 139,
+        "x": 38,
+        "y": 90,
+        "journey_number": 1,
+        "kind": "association_accepted",
+        "source_track_id": 2,
+        "base_track_id": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 160,
+        "x": 38,
+        "y": 90,
+        "journey_number": 1,
+        "kind": "association_accepted",
+        "source_track_id": 2,
+        "base_track_id": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 180,
+        "x": 38,
+        "y": 90,
+        "journey_number": 1,
+        "kind": "association_accepted",
+        "source_track_id": 2,
+        "base_track_id": 1
+      },
+      {
+        "track_id": 2,
+        "frame": 200,
+        "x": 38,
+        "y": 90,
+        "journey_number": 1,
+        "kind": "association_accepted",
+        "source_track_id": 2,
+        "base_track_id": 1
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 0,
+          "alternatives": [],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto",
+          "exit_frame_delta": 0,
+          "system_destination": "Norte",
+          "system_exit_frame": 200,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 1,
+        "destino_correcto": 1
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1
+        },
+        "system": {
+          "Oeste -> Norte": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 1,
+        "assigned": 1,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 1,
+        "matrix_rows_total": 1,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 1,
+        "in_main_evaluation": 1,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  },
+  "enlace": {
+    "reporte": {
+      "associations": [
+        {
+          "journey_number": 1,
+          "ended_track": 1,
+          "candidate_track": 2,
+          "decision": "accepted",
+          "applied": true
+        }
+      ]
+    },
+    "link_frames": {
+      "1": 139
+    },
+    "veredictos": {
+      "1": {
+        "candidate_track": 2,
+        "verdict": "consistente",
+        "human_key": "A",
+        "destination": {
+          "base_check": "salida_ausente",
+          "recovery_check": "correcto",
+          "outcome": "correcto",
+          "improved": true
+        },
+        "reason": "identidad verificada a ambos lados con control posterior al enlace"
+      }
+    }
+  },
+  "reuse": {
+    "reference": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "access": "Oeste",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_points": [
+          {
+            "frame": 140,
+            "x": 30,
+            "y": 90
+          },
+          {
+            "frame": 150,
+            "x": 30,
+            "y": 90
+          }
+        ]
+      }
+    ],
+    "journeys": [
+      {
+        "journey_number": 1,
+        "admission_frame": 100,
+        "track_id": 1,
+        "access": "Oeste",
+        "group": "ligeros",
+        "exit_destination": "Norte",
+        "exit_frame": 120,
+        "analysis_end_frame": 120
+      }
+    ],
+    "rows": [
+      {
+        "track_id": 1,
+        "frame": 100,
+        "x": 90,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 120,
+        "x": 90,
+        "y": 90,
+        "journey_number": 1
+      },
+      {
+        "track_id": 1,
+        "frame": 140,
+        "x": 30,
+        "y": 90,
+        "journey_number": null
+      },
+      {
+        "track_id": 1,
+        "frame": 150,
+        "x": 30,
+        "y": 90,
+        "journey_number": null
+      }
+    ],
+    "evaluation": {
+      "vehicles": [
+        {
+          "key": "A",
+          "group": "ligeros",
+          "borderline": false,
+          "indeterminate": false,
+          "entry_frame": 100,
+          "destination": "Norte",
+          "exit_frame": 200,
+          "control_samples": 2,
+          "journey_number": 1,
+          "frame_delta": 0,
+          "control_check": {
+            "covered": 2,
+            "missing": 0,
+            "samples": 2,
+            "errors": [
+              0.0,
+              0.0
+            ],
+            "covered_frames": [
+              140,
+              150
+            ],
+            "points": [
+              {
+                "frame": 140,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              },
+              {
+                "frame": 150,
+                "covered": true,
+                "error_px": 0.0,
+                "within": true
+              }
+            ],
+            "median_px": 0.0,
+            "state": "verificado"
+          },
+          "access_conflict": false,
+          "competing_candidates": 0,
+          "alternatives": [],
+          "pairing_ambiguous": false,
+          "status": "emparejado",
+          "destination_check": "correcto_desfasado",
+          "exit_frame_delta": -80,
+          "system_destination": "Norte",
+          "system_exit_frame": 120,
+          "system_access": "Oeste",
+          "system_group": "ligeros"
+        }
+      ],
+      "duplicates": [],
+      "unions": [],
+      "spatial_compatibilities": [],
+      "potential_coincidences": [],
+      "system_only_journeys": [],
+      "system_borderline_journeys": [],
+      "counts": {
+        "emparejado": 1,
+        "destino_correcto_desfasado": 1
+      },
+      "routes": {
+        "human": {
+          "Oeste -> Norte": 1
+        },
+        "system": {
+          "Oeste -> Norte": 1
+        },
+        "system_borderline": {},
+        "residuals": {
+          "human_ungrouped": 0,
+          "human_other_groups": {},
+          "system_ungrouped": 0,
+          "system_other_groups": {}
+        }
+      },
+      "classification_discrepancies": [],
+      "reconciliation": {
+        "journeys": 1,
+        "assigned": 1,
+        "system_only": 0,
+        "borderline": 0,
+        "in_main_group": 1,
+        "matrix_rows_total": 1,
+        "residuals_total": 0,
+        "consistent": true
+      },
+      "entry_lag_frames": [
+        0
+      ],
+      "coverage": {
+        "human_vehicles": 1,
+        "in_main_evaluation": 1,
+        "aparte": 0,
+        "without_control_points": 0
+      }
+    }
+  }
+}

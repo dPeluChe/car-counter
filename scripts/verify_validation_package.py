@@ -24,19 +24,15 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def verify_package(package_dir):
-    """Devuelve (ok, piezas) con el estado de cada archivo firmado en el manifiesto."""
-    package_dir = Path(package_dir)
-    manifest_path = package_dir / "manifiesto.json"
-    if not manifest_path.is_file():
-        raise ValueError(f"{manifest_path} no existe; no hay manifiesto que verificar")
+def _verify_manifest(package_dir, manifest_path, label):
+    """Estado de cada pieza firmada en un manifiesto contra el archivo real."""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     pieces = []
     for name, spec in sorted((manifest.get("piezas") or {}).items()):
         if not isinstance(spec, dict) or not spec.get("sha256"):
             continue
         target = package_dir / name
-        entry = {"piece": name, "expected": spec["sha256"]}
+        entry = {"piece": name, "expected": spec["sha256"], "manifiesto": label}
         if not target.is_file():
             entry["status"] = "ausente"
         else:
@@ -44,6 +40,24 @@ def verify_package(package_dir):
             entry["actual"] = actual
             entry["status"] = "verificado" if actual == spec["sha256"] else "modificado"
         pieces.append(entry)
+    return pieces
+
+
+def verify_package(package_dir):
+    """Devuelve (ok, piezas) con el estado de cada archivo firmado.
+
+    Verifica el manifiesto original y, si existe, el complementario del
+    cuarto review (clip, criterios y material de anotación). Un archivo
+    modificado o ausente en cualquiera de los dos invalida la comparación.
+    """
+    package_dir = Path(package_dir)
+    manifest_path = package_dir / "manifiesto.json"
+    if not manifest_path.is_file():
+        raise ValueError(f"{manifest_path} no existe; no hay manifiesto que verificar")
+    pieces = _verify_manifest(package_dir, manifest_path, "manifiesto.json")
+    complement_path = package_dir / "manifiesto-complementario.json"
+    if complement_path.is_file():
+        pieces += _verify_manifest(package_dir, complement_path, "manifiesto-complementario.json")
     if not pieces:
         raise ValueError(f"{manifest_path} no declara ninguna pieza con sha256")
     ok = all(piece["status"] == "verificado" for piece in pieces)

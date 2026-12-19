@@ -267,12 +267,26 @@ def _signed_inputs(tmp_path, run_id="run-a", obs_run_id=None):
     return observations, package_path
 
 
+def _artifact_pair(tmpdir, name):
+    """Archivo pequeño declarable como perfil/modelo con su huella real."""
+    import hashlib
+    from pathlib import Path as _Path
+    target = _Path(tmpdir) / name
+    target.write_bytes(f"contenido-{name}".encode("utf-8"))
+    return {"archivo": str(target), "sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+
+
 def _complete_criteria(**overrides):
     """Documento de criterios completo con la estructura real congelada."""
+    import tempfile
+    tmpdir = tempfile.mkdtemp(prefix="criterios-artefactos-")
     criteria = {
         "schema_version": 1,
         "estado": "acordado",
-        "tramo": {"video_sha256": "ab" * 32, "cuadro_inicial_fuente": 100},
+        "tramo": {"video_sha256": "ab" * 32, "cuadro_inicial_fuente": 100,
+                  "cuadros_procesados": 200, "admision_relativa": [1, 100]},
+        "perfil": _artifact_pair(tmpdir, "perfil.json"),
+        "modelo": _artifact_pair(tmpdir, "modelo.pt"),
         "tolerancias_propuestas": {
             "admision_antes_del_cruce_cuadros": 60,
             "admision_despues_del_cruce_cuadros": 10,
@@ -280,7 +294,8 @@ def _complete_criteria(**overrides):
             "posicion_control_mediana_px": 6.0,
         },
         "reglas": {"grupo_principal": "ligeros"},
-        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
+        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01",
+                           "alcance": "minuto reservado"},
     }
     for key, value in overrides.items():
         if value is None and key in criteria:
@@ -438,8 +453,48 @@ def test_r4_unsigned_criteria_make_the_result_provisional(tmp_path):
     assert any("acuerdo humano" in reason for reason in payload["resultado"]["razones"])
 
 
+def _origin_manifest(tmp_path, package_path, observations, tamper_rows=None):
+    """Manifiesto de origen independiente con huellas y conteos de los insumos."""
+    import hashlib
+    rows = sum(1 for _ in observations.open(encoding="utf-8")) - 1
+    if tamper_rows is not None:
+        rows = tamper_rows
+    manifest = tmp_path / "manifiesto-origen.json"
+    manifest.write_text(json.dumps({
+        "piezas": {
+            observations.name: {"sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
+                                "filas": rows},
+            package_path.name: {"sha256": hashlib.sha256(package_path.read_bytes()).hexdigest()},
+        },
+    }), encoding="utf-8")
+    return manifest
+
+
 def test_r4_signed_criteria_with_registered_reference_give_acceptance_level(tmp_path):
-    """Criterios firmados con el sha256 de la referencia registrada: nivel aceptación."""
+    """Criterios firmados, referencia registrada e integridad verificada: aceptación."""
+    import hashlib
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    digest = hashlib.sha256(reference.read_bytes()).hexdigest()
+    criteria = tmp_path / "criterios.json"
+    signed = _complete_criteria()
+    signed["referencia"] = {"sha256": digest, "reconciliada_por": "revisor-eps"}
+    criteria.write_text(json.dumps(signed), encoding="utf-8")
+    manifest = _origin_manifest(tmp_path, package_path, observations)
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--frozen-criteria", str(criteria),
+        "--origin-manifest", str(manifest),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 0
+    payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
+    assert payload["resultado"]["nivel"] == "aceptacion"
+    assert payload["resultado"]["razones"] == []
+
+
+def test_review4_acceptance_without_origin_manifest_stays_provisional(tmp_path):
+    """Sin manifiesto de origen la integridad no está probada: jamás aceptación."""
     import hashlib
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     digest = hashlib.sha256(reference.read_bytes()).hexdigest()
@@ -455,8 +510,22 @@ def test_r4_signed_criteria_with_registered_reference_give_acceptance_level(tmp_
         "--output-dir", str(tmp_path / "eval")])
     assert code == 0
     payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
-    assert payload["resultado"]["nivel"] == "aceptacion"
-    assert payload["resultado"]["razones"] == []
+    assert payload["resultado"]["nivel"] == "provisional"
+    assert any("manifiesto de origen" in reason for reason in payload["resultado"]["razones"])
+
+
+def test_review4_manifest_mismatch_rejects_before_computing(tmp_path):
+    """Reproducción P0.2: las observaciones recortadas no coinciden con el manifiesto."""
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    manifest = _origin_manifest(tmp_path, package_path, observations, tamper_rows=963145)
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--origin-manifest", str(manifest),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 2
+    assert not (tmp_path / "eval" / "evaluacion.json").exists()
 
 
 def test_r4_reference_other_than_the_registered_one_stays_provisional(tmp_path):
@@ -636,7 +705,7 @@ def test_review3_recovered_identity_positions_count_toward_coverage():
     reference_rows = read_reference_rows([
         ref_row("S14", 1241, puntos_control="1800:1126:574;1900:1140:537"),
     ])
-    journeys = [journey(14, 1241, track_id=664)]
+    journeys = [journey(14, 1241, track_id=664, exit_frame=2733)]  # sale en 2733, como el real recuperado
     rows = []
     # track original numerado hasta 1824
     for frame, x, y in [(1800, 1126, 574), (1810, 1130, 570)]:

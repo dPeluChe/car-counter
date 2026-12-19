@@ -61,6 +61,12 @@ def validate_journey_args(args, cfg):
             "--output-journey-observations-csv": args.output_journey_observations_csv,
             "--output-journeys-csv": args.output_journeys_csv,
             "--output-journey-events-json": args.output_journey_events_json,
+            "--output-json": getattr(args, "output_json", None)
+            if not getattr(args, "no_output_json", False) else None,
+            "--output-csv": getattr(args, "output_csv", None),
+            "--output-tracks-csv": getattr(args, "output_tracks_csv", None),
+            "--output-od-csv": getattr(args, "output_od_csv", None),
+            "--output-od-group-csv": getattr(args, "output_od_group_csv", None),
         }
         for flag, target in evidence.items():
             if target and _Path(target).exists():

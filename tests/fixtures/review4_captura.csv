@@ -1,0 +1,3 @@
+clave,grupo_eps,clase_visible,acceso,carril,cuadro_entrada,puntos_control,destino,cuadro_salida,cuadro_fin,entrada_limitrofe,indeterminado,notas
+H1,ligeros,auto,Oeste,A,1799,1800:500:300;1810:500:300,Norte,1940,1940,,,
+H2,ligeros,auto,Oeste,,1800,,,,2000,,,
