@@ -98,7 +98,7 @@ env/bin/python -m scripts.evaluate_independent_minute \
   --output-dir output/validacion-independiente/evaluacion
 ```
 
-El reporte compara las tres variantes (base, solo sugerencias, recuperación) contra las mismas etiquetas y desglosa:
+El reporte compara base y recuperación contra las mismas etiquetas y desglosa (no hay variante de solo sugerencias porque las propuestas no alteran el conteo; su juicio va enlace por enlace en `recovery_links`):
 
 - aforo por ruta (acceso → destino) y por grupo: humano contra sistema;
 - entradas admitidas, omitidas y espurias;

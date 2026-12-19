@@ -27,7 +27,6 @@ def parse_args(argv=None):
     parser.add_argument("--reference", required=True, help="referencia-humana.csv reconciliada")
     parser.add_argument("--base-package", required=True, help="recorridos.json de la corrida base")
     parser.add_argument("--base-observations", required=True, help="observaciones.csv de la corrida base")
-    parser.add_argument("--suggestions-package", help="paquete con propuestas (opcional)")
     parser.add_argument("--recovery-package", help="recorridos-recuperados.json (opcional)")
     parser.add_argument("--recovery-observations", help="observaciones recuperadas (opcional)")
     parser.add_argument("--recovery-report", help="report.json de la recuperación (opcional)")
@@ -94,9 +93,6 @@ def main(argv=None):
     evaluations = {
         "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
     }
-    if args.suggestions_package:
-        evaluations["solo_sugerencias"] = _evaluate(
-            "solo_sugerencias", args.suggestions_package, args.base_observations, reference, args)
     if args.recovery_package:
         evaluations["recuperacion"] = _evaluate(
             "recuperacion", args.recovery_package, args.recovery_observations, reference, args)
@@ -111,7 +107,9 @@ def main(argv=None):
             "group": args.group,
         },
         "reviewed": False,
-        "note": "Comparación automática contra la referencia; no modifica decisiones ni marca reviewed.",
+        "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
+                 "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "
+                 "su juicio esta en recovery_links por enlace."),
         "summary": _summary_rows(evaluations),
         "variants": evaluations,
     }
