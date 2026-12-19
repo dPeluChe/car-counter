@@ -60,7 +60,7 @@ Formato por vehículo (una fila por auto, clave humana propia):
 | `acceso` | Acceso de entrada (en este ensayo, Oeste) |
 | `carril` | Carril dentro del acceso si se distingue |
 | `cuadro_entrada` | Cuadro relativo del cruce físico de entrada |
-| `puntos_control` | Opcional, `cuadro:x:y` separados por `;` dentro del anillo |
+| `puntos_control` | Al menos dos, `cuadro:x:y` separados por `;` dentro del anillo |
 | `destino` | Zona de salida o vacío si no se observa salida |
 | `cuadro_salida` | Cuadro relativo de salida o vacío |
 | `cuadro_fin` | Último cuadro en que el vehículo es visible en el tramo |
@@ -69,6 +69,8 @@ Formato por vehículo (una fila por auto, clave humana propia):
 | `notas` | Oclusiones, dudas, comportamiento inusual |
 
 Hay vehículos que el detector nunca verá: también se anotan. Son los omitidos del sistema y entran en el denominador de cobertura.
+
+Los puntos de control no son un extra: en el primer minuto tres vehículos entraron en pelotón a menos de diez cuadros de distancia (admisiones 964, 971 y 973) y la sola entrada no puede saber cuál es cuál. Sin puntos de control esos casos quedan como duplicados o uniones indesligables y no permiten aceptar ni rechazar nada. Anota al menos dos puntos separados dentro del anillo por vehículo, en cuadros donde no esté ocluido.
 
 ## Límites acordados antes de evaluar
 
@@ -95,6 +97,7 @@ env/bin/python -m scripts.evaluate_independent_minute \
   --base-observations output/validacion-independiente/observaciones.csv \
   --recovery-report output/validacion-independiente/recuperacion/report.json \
   --recovery-package output/validacion-independiente/recuperacion/recorridos-recuperados.json \
+  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv \
   --output-dir output/validacion-independiente/evaluacion
 ```
 
