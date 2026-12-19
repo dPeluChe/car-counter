@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 
 from carcounter.journey_provenance import ProvenanceError, sha256_file
-from carcounter.journey_replay import read_observation_rows
 
 
 def _load_json(path):
@@ -52,7 +51,8 @@ def _verify_frozen_criteria(args, base_package):
         mismatches.append(
             f"el cuadro inicial de los criterios ({start}) no es el de la corrida ({run['start_frame']})")
     processed = tramo.get("cuadros_procesados")
-    if processed is not None and run.get("processed_frames") is not None             and int(processed) != int(run["processed_frames"]):
+    if processed is not None and run.get("processed_frames") is not None \
+            and int(processed) != int(run["processed_frames"]):
         mismatches.append(
             f"los criterios declaran {processed} cuadros procesados y la corrida {run['processed_frames']}")
     window = tramo.get("admision_relativa")
@@ -91,7 +91,7 @@ def _verify_frozen_criteria(args, base_package):
     signature = run.get("cache_signature") or {}
     model_sha = (criteria.get("modelo") or {}).get("sha256")
     signature_sha = signature.get("model_sha256")
-    if model_sha and signature_sha and not model_sha.startswith(signature_sha)             and not signature_sha.startswith(model_sha):
+    if model_sha and signature_sha and model_sha != signature_sha:
         mismatches.append(
             "el modelo de los criterios no es el que registró la corrida en su firma de caché")
     # el perfil declarado contra la configuración efectiva congelada en la corrida
@@ -108,9 +108,9 @@ def _verify_frozen_criteria(args, base_package):
                 "el perfil declarado no es una configuración legible: no puede ser "
                 "la que la corrida congeló")
         else:
+            # todas las llaves de ambos lados; el video se contrasta por huella
             diffs = [
-                key for key in ("counting_mode", "model_path", "tracker", "settings",
-                                "sahi", "zones", "zone_roles", "exclusion_zones")
+                key for key in sorted((set(declared_profile) | set(snapshot)) - {"video_path"})
                 if json.dumps(declared_profile.get(key), sort_keys=True)
                 != json.dumps(snapshot.get(key), sort_keys=True)
             ]
@@ -143,8 +143,14 @@ def _verify_frozen_criteria(args, base_package):
         missing.append("tramo.admision_relativa")
     if not (isinstance(followup, (list, tuple)) and len(followup) == 2):
         missing.append("tramo.seguimiento_relativo")
-    if not signature_sha:
-        missing.append("run.cache_signature.model_sha256")
+    for name, value in (("run.video_sha256", run.get("video_sha256")),
+                        ("run.start_frame", run.get("start_frame")),
+                        ("run.processed_frames", clip),
+                        ("selection.admission_end_frame", admission_end),
+                        ("selection.followup_frames", selection.get("followup_frames")),
+                        ("run.cache_signature.model_sha256", signature_sha)):
+        if value in (None, ""):
+            missing.append(name)
     if not model_sha:
         missing.append("modelo.sha256")
     if not snapshot:
@@ -229,7 +235,7 @@ def _result_level(criteria_status, reference_path, criteria_path):
     return {"nivel": "aceptacion", "razones": []}
 
 
-def _evaluation_manifest(args, reference_rows_count):
+def _evaluation_manifest(args, reference_rows_count, base_rows_count, recovery_rows_count=0):
     """Huellas, conteos e identificadores de todo insumo de la evaluación.
 
     El manifiesto es la ficha de la medición: cualquier mezcla o recorte
@@ -239,20 +245,16 @@ def _evaluation_manifest(args, reference_rows_count):
         path = Path(path)
         return {"path": str(path), "sha256": sha256_file(path)}
 
-    def csv_entry(path):
-        entry = file_entry(path)
-        entry["rows"] = sum(1 for _ in read_observation_rows(path))
-        return entry
-
     manifest = {
         "reference": file_entry(args.reference),
         "reference_rows": reference_rows_count,
         "base_package": file_entry(args.base_package),
-        "base_observations": csv_entry(args.base_observations),
+        "base_observations": {**file_entry(args.base_observations), "rows": base_rows_count},
     }
     if args.recovery_package:
         manifest["recovery_package"] = file_entry(args.recovery_package)
-        manifest["recovery_observations"] = csv_entry(args.recovery_observations)
+        manifest["recovery_observations"] = {
+            **file_entry(args.recovery_observations), "rows": recovery_rows_count}
     if args.recovery_report:
         report = _load_json(args.recovery_report)
         manifest["recovery_report"] = file_entry(args.recovery_report)
@@ -328,5 +330,3 @@ def verify_origin_manifest(manifest_path, base_package_path, base_observations_p
     return {"path": str(manifest_path), "verificados": checked,
             "ausentes": skipped,
             "schema_version": manifest.get("schema_version")}
-
-

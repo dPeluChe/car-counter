@@ -505,3 +505,15 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Reportes regenerados con procedencia completa en rutas versionadas (`agent-identity-recovery-v5`, `recuperacion-v2`) sin pisar los históricos; guía actualizada con la cadena estricta y el ciclo de vida de criterios.
 
 **Cierre técnico.** Suite completa en 865. Verificación real de punta a punta: primer minuto con cadena estricta completa exit 0, los cuatro enlaces `consistente` con destino correcto, decisiones bit-idénticas; minuto reservado con variante `identica_a_base` y nivel provisional correcto por criterios aún sin firmar. Pendiente: re-review del evaluador y las dos pasadas oficiales, ya en manos del equipo de anotación.
+
+## TODO-055 · Validación cruzada del quinto review `added: 2026-12-19`
+
+**P0 · Novena entrega del ciclo.** Contraste del informe del reviewer con `5f565c4`, sobre código y datos reales. Detalle en `docs/RESEARCH/REVIEW5_FIXES_2026_12_19.md`, sección "Validación cruzada".
+
+- [x] B1 seguía abierto: grupo, acceso, posiciones, destino de un recorrido enlazado y evento duplicado se podían alterar. La variante se recalcula desde la base.
+- [x] B2: el perfil se compara en todas sus llaves y los metadatos de corrida ausentes impiden la aceptación.
+- [x] Empates: el perdedor podía salir `omitido` o `vehiculo_distinto` según el orden; ahora es invariante.
+- [x] Cierre de la sesión: usa el mismo lector que la importación.
+- [x] Ocho pruebas dependían de archivos locales no versionados; usan fixtures.
+- [ ] Re-review externo del evaluador.
+- [ ] Dos pasadas de anotación humana y su reconciliación (TODO-028).

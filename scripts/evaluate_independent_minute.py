@@ -21,6 +21,7 @@ from carcounter.evaluation_derivation import (
 from carcounter.evaluation_provenance import (
     _evaluation_manifest, _result_level, _verify_frozen_criteria,
     verify_origin_manifest)
+from carcounter.evaluation_rederivation import verify_rederivation
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
 from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
@@ -67,9 +68,7 @@ def _load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _evaluate(name, package_path, observations_path, reference, args):
-    package = load_journey_package(package_path)
-    rows = read_observation_rows(observations_path)
+def _evaluate(name, package, rows, package_path, observations_path, reference, args):
     validate_audit_inputs(
         package, rows, observations_path=str(observations_path),
         package_path=str(package_path), allow_unprovenanced=args.allow_unprovenanced,
@@ -201,8 +200,8 @@ def main(argv=None):
 
     try:
         base_package = base_meta_package
-        criteria_status = None
-        manifest_status = None
+        criteria_status = manifest_status = rederivation = None
+        recovery_rows = []
         if args.origin_manifest:
             manifests = args.origin_manifest
             if len(manifests) == 1:
@@ -224,22 +223,28 @@ def main(argv=None):
             verify_report_provenance(
                 zero_link_report, base_package, args.base_package, args.base_observations)
         reconcile_package_events(base_package, "base")
+        base_rows = read_observation_rows(args.base_observations)
         if args.recovery_package:
             recovery_package = load_journey_package(args.recovery_package)
             _verify_recovery_derivation(base_package, recovery_package)
             reconcile_package_events(recovery_package, "recuperacion")
-        if args.recovery_report and args.recovery_package:
             report = _load_json(args.recovery_report)
             verify_report_provenance(
                 report, base_package, args.base_package, args.base_observations)
             verify_report_outputs(report, args.recovery_package, args.recovery_observations)
             verify_variant_diff(base_package, recovery_package, report)
+            recovery_rows = read_observation_rows(args.recovery_observations)
+            _verify_report_correspondence(report, recovery_rows)
+            rederivation = verify_rederivation(
+                base_package, base_rows, recovery_package, recovery_rows, report)
         evaluations = {
-            "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
+            "base": _evaluate("base", base_package, base_rows, args.base_package,
+                              args.base_observations, reference, args),
         }
         if args.recovery_package:
             evaluations["recuperacion"] = _evaluate(
-                "recuperacion", args.recovery_package, args.recovery_observations, reference, args)
+                "recuperacion", recovery_package, recovery_rows, args.recovery_package,
+                args.recovery_observations, reference, args)
     except ProvenanceError as error:
         print(f"error de procedencia: {error}", file=sys.stderr)
         return 2
@@ -262,6 +267,9 @@ def main(argv=None):
         level["nivel"] = "provisional"
         level["razones"].append(
             "no se verificó integridad contra un manifiesto de origen independiente")
+    if rederivation is not None and not rederivation["recalculada"]:
+        level["nivel"] = "provisional"
+        level["razones"].append(rederivation["razon"])
     payload = {
         "schema_version": 1,
         "resultado": level,
@@ -277,21 +285,16 @@ def main(argv=None):
         "frozen_criteria": criteria_status,
         "origin_manifest": manifest_status,
         "recovery_variant": identical_variant,
+        "recovery_rederivation": rederivation,
         "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
                  "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "
                  "su juicio esta en recovery_links por enlace."),
         "summary": _summary_rows(evaluations),
         "variants": evaluations,
-        "manifest": _evaluation_manifest(args, len(reference)),
+        "manifest": _evaluation_manifest(
+            args, len(reference), len(base_rows), len(recovery_rows)),
     }
     if args.recovery_report and "recuperacion" in evaluations:
-        report = _load_json(args.recovery_report)
-        recovery_rows = read_observation_rows(args.recovery_observations)
-        try:
-            _verify_report_correspondence(report, recovery_rows)
-        except ProvenanceError as error:
-            print(f"error de procedencia: {error}", file=sys.stderr)
-            return 2
         payload["recovery_links"] = evaluate_recovery_links(
             report, evaluations["base"], evaluations["recuperacion"],
             post_link_frames=recovery_post_link_frames(recovery_rows))

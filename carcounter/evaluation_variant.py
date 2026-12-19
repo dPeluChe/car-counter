@@ -86,7 +86,7 @@ def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolera
         "indeterminate": row["indeterminate"],
         "entry_frame": row["entry_frame"], "destination": row["destination"],
         "exit_frame": row["exit_frame"],
-        "control_samples": len(row["control_points"]),
+        "control_samples": len(ring_control_points(row)),
     }
     if row["borderline"] or row["indeterminate"]:
         record["status"] = "aparte"

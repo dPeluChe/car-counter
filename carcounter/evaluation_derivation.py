@@ -3,13 +3,13 @@
 La variante de recuperación debe demostrar de dónde salió: derivación
 explícita de la corrida base, reporte con huellas de insumos y salidas,
 conciliación por evento y diff explicado por las asociaciones aceptadas.
+El recálculo completo vive en evaluation_rederivation.
 Separado de evaluation_provenance por el límite de líneas del repo.
 """
 
 from __future__ import annotations
 
 from carcounter.journey_provenance import ProvenanceError, sha256_file
-from carcounter.journey_replay import read_observation_rows
 
 
 def verify_variant_diff(base_package, recovery_package, report):
@@ -36,11 +36,16 @@ def verify_variant_diff(base_package, recovery_package, report):
             f"la variante no conserva los recorridos de la base: de más {extra}, de menos {missing}")
     unexplained = []
     fields = ("exit_destination", "exit_frame", "status")
+    # un enlace añade una salida; nunca cambia quién entró, por dónde ni su grupo
+    fixed = ("track_id", "access", "group", "admission_frame", "present_at_start")
     for number, journey in sorted(variant_journeys.items()):
         base = base_journeys[number]
         changed = [field for field in fields
                    if (journey.get(field) or None) != (base.get(field) or None)]
-        if changed and number not in accepted:
+        if number in accepted:
+            changed = []
+        changed += [field for field in fixed if journey.get(field) != base.get(field)]
+        if changed:
             detail = ", ".join(f"{field} {base.get(field)}→{journey.get(field)}" for field in changed)
             unexplained.append(f"recorrido {number}: {detail}")
     base_events = {}
@@ -62,6 +67,8 @@ def verify_variant_diff(base_package, recovery_package, report):
         raise ProvenanceError(
             "la variante tiene cambios que el reporte de recuperación no explica: "
             + "; ".join(unexplained[:4]))
+
+
 def verify_report_outputs(report, recovery_package_path, recovery_observations_path):
     """Las huellas de las salidas derivadas registradas en el reporte.
 
@@ -85,6 +92,8 @@ def verify_report_outputs(report, recovery_package_path, recovery_observations_p
             raise ProvenanceError(
                 f"la variante derivada no es la que produjo el reporte ({key} no coincide): "
                 "fue alterada después de la derivación")
+
+
 def verify_report_provenance(report, base_package, base_package_path, base_observations_path):
     """El reporte debe acreditar que nació de exactamente estos insumos base.
 
@@ -119,6 +128,8 @@ def verify_report_provenance(report, base_package, base_package_path, base_obser
         raise ProvenanceError(
             f"el reporte declara {declared_events} eventos originales y el paquete base "
             f"tiene {base_events}: no corresponden")
+
+
 def _verify_report_correspondence(report, recovery_rows):
     """El reporte debe ser el que produjo exactamente estas observaciones derivadas.
 
@@ -142,6 +153,8 @@ def _verify_report_correspondence(report, recovery_rows):
             "el reporte de recuperación no corresponde a las observaciones derivadas: "
             f"enlaces aceptados en el reporte {sorted(accepted_report) or 'ninguno'} vs "
             f"tramos aceptados en las observaciones {sorted(accepted_rows) or 'ninguno'}")
+
+
 def _verify_recovery_derivation(base_package, recovery_package):
     """La variante de recuperación debe demostrar su derivación de la corrida base.
 
@@ -161,6 +174,8 @@ def _verify_recovery_derivation(base_package, recovery_package):
     if base_run and parent and parent != base_run:
         raise ProvenanceError(
             f"el paquete de recuperación deriva de la corrida {parent}, no de {base_run}")
+
+
 def reconcile_package_events(package, label):
     """Cada salida del paquete debe conciliar con su evento único, no con totales.
 
@@ -173,7 +188,10 @@ def reconcile_package_events(package, label):
         number = event.get("journey_number")
         if number not in (None, ""):
             events_by_journey.setdefault(int(number), []).append(event)
-    mismatches = []
+    counted = {int(journey["journey_number"]) for journey in package.get("journeys") or []
+               if journey.get("status") == "exit_counted"}
+    mismatches = [f"recorrido {number}: evento sin salida en el recorrido"
+                  for number in sorted(set(events_by_journey) - counted)]
     for journey in package.get("journeys") or []:
         if journey.get("status") != "exit_counted":
             continue
@@ -182,6 +200,8 @@ def reconcile_package_events(package, label):
         if not events:
             mismatches.append(f"recorrido {number}: salida sin evento")
             continue
+        if len(events) > 1:
+            mismatches.append(f"recorrido {number}: {len(events)} eventos para una sola salida")
         event = events[0]
         if (event.get("destination") or "") != (journey.get("exit_destination") or ""):
             mismatches.append(

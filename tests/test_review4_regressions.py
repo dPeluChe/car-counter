@@ -8,6 +8,7 @@ review4_mismatch.json, convertidos del ZIP de evidencia del reviewer.
 """
 
 import json
+from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
 from carcounter.evaluation_variant import evaluate_variant
@@ -161,9 +162,8 @@ def _criteria_status(criteria, base_package):
 def _valid_criteria():
     """Documento completo y firmado que sí merece nivel aceptación."""
     import hashlib
-    from pathlib import Path
-    profile = Path("output/validacion-42-Ie8Sjs/perfil-ajustado.json")
-    model = Path("models/yolo/yolov8l-visdrone.pt")
+    profile = Path(_fixture_path("review5_perfil.json"))
+    model = Path(_fixture_path("review5_modelo.txt"))
     return {
         "schema_version": 1,
         "estado": "acordado",
@@ -193,12 +193,12 @@ def _valid_criteria():
 
 def _minute_like_package():
     """Paquete con los metadatos de corrida que la verificación completa exige:
-    firma de caché con el modelo real y snapshot con el perfil real."""
-    import hashlib, json as _json
-    from pathlib import Path
-    model_sha = hashlib.sha256(Path("models/yolo/yolov8l-visdrone.pt").read_bytes()).hexdigest()
-    snapshot = _json.loads(Path("output/validacion-42-Ie8Sjs/perfil-ajustado.json").read_text())
+    firma de caché con el modelo y snapshot con el perfil de prueba."""
+    import hashlib
+    model_sha = hashlib.sha256(Path(_fixture_path("review5_modelo.txt")).read_bytes()).hexdigest()
+    snapshot = json.loads(Path(_fixture_path("review5_perfil.json")).read_text(encoding="utf-8"))
     return {"run": {"start_frame": 10800, "processed_frames": 4500,
+                    "video_sha256": "sha-del-video",
                     "cache_signature": {"model_sha256": model_sha},
                     "config_snapshot": snapshot},
             "selection": {"admission_end_frame": 1799, "followup_frames": 2701}}

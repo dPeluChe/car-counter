@@ -145,3 +145,19 @@ referencia sintética exacta del reviewer (`sintetico-cerrado.csv`, copiada a
 - Los cuatro enlaces 664→951, 709→1000, 799→1180 y 875→1155 quedan
   `consistente` con destino correcto (4 emparejados, 4 destinos correctos en
   la variante recuperada; la base sigue sin poder evaluarlos).
+
+## Validación cruzada sobre `5f565c4` (TODO-055)
+
+Se repitieron los hallazgos contra el código entregado. B3 quedó confirmado. Lo demás necesitó ajustes:
+
+| Punto | Qué seguía pasando | Corrección |
+|---|---|---|
+| B1 | El diff miraba tres campos y eximía a todo recorrido con enlace. Sobre la variante real, con huellas recalculadas, cinco alteraciones daban exit 0: grupo y acceso del recorrido 13, sus posiciones, el destino del 14 y un evento duplicado | `carcounter/evaluation_rederivation.py` aplica los enlaces del reporte a las observaciones base, repite el conteo y exige las mismas observaciones, eventos y recorridos |
+| B2 | Las llaves del perfil fuera de una lista fija (por ejemplo `directions`) no se comparaban; si faltaban video, cuadro inicial o ventanas en la corrida, el documento quedaba `verificado` | Se comparan todas las llaves salvo `video_path`, que se contrasta por huella; lo ausente queda en `incompleto` |
+| Empates | 162 de 4,000 escenarios aleatorios cambiaban de veredicto al renombrar claves | `_contested` evalúa todos los óptimos de igual coste; 0 de 4,000 |
+| Cierre | La sesión no avisaba de acceso vacío ni de cuadros fuera del clip | Usa `parse_reference_row`, el lector de la importación |
+| Suite | 8 pruebas fallaban en un clon limpio | Perfil y modelo de prueba en `tests/fixtures/` |
+
+Regresiones en `tests/test_review6_regressions.py`; 19 de sus 22 casos fallan con el código de `5f565c4`.
+
+**Límites.** El recálculo demuestra que la variante es la consecuencia de los enlaces del reporte, no que esos enlaces sean correctos: eso lo decide la referencia humana en `recovery_links`. Sin `config_snapshot` de zonas no se puede recalcular y el resultado queda provisional. `exit_time_seconds` no se compara porque depende de `--fps`.

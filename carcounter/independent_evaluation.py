@@ -42,8 +42,8 @@ def read_reference(path, *, frame_size=None, total_frames=None, admission_end=No
         if missing:
             raise ValueError(f"La referencia no tiene las columnas obligatorias: {', '.join(missing)}")
         for line, row in enumerate(reader, start=2):
-            rows.append(_parse_row(row, line, frame_size,
-                                   total_frames=total_frames, admission_end=admission_end))
+            rows.append(parse_reference_row(row, line, frame_size,
+                                            total_frames=total_frames, admission_end=admission_end))
     if not rows and not allow_empty:
         raise ValueError("La referencia no tiene ninguna fila de datos: una plantilla "
                          "vacía no es una medición y no puede evaluarse; si el tramo "
@@ -54,7 +54,7 @@ def read_reference(path, *, frame_size=None, total_frames=None, admission_end=No
     return rows
 
 
-def _parse_row(row, line, frame_size, *, total_frames=None, admission_end=None):
+def parse_reference_row(row, line, frame_size, *, total_frames=None, admission_end=None):
     key = (row.get("clave") or "").strip()
     if not key:
         raise ValueError(f"Fila {line}: clave humana vacía")

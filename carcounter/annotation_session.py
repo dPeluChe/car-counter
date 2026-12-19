@@ -12,8 +12,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from carcounter.annotation_store import (
-    GROUPS, VISIBLE_CLASSES, empty_vehicle, load_annotations, save_annotations,
+    GROUPS, VISIBLE_CLASSES, empty_vehicle, load_annotations, save_annotations, vehicle_to_row,
 )
+from carcounter.independent_evaluation import parse_reference_row
 
 
 def _next_key(vehicles):
@@ -355,7 +356,18 @@ class AnnotationSession:
         has_exit = vehicle["exit_frame"] is not None and bool(vehicle["destination"])
         if not vehicle["indeterminate"] and not has_exit and vehicle["end_frame"] is None:
             issues.append("borrador sin cierre: falta salida, fin de visibilidad o indeterminado")
+        if not issues:
+            issues.extend(self._import_issues(vehicle))
         return issues
+
+    def _import_issues(self, vehicle):
+        """El lector de la evaluación tiene la última palabra sobre el cierre."""
+        try:
+            parse_reference_row(vehicle_to_row(vehicle), 0, None,
+                                total_frames=self.total_frames, admission_end=self.admission_end)
+        except ValueError as error:
+            return [str(error).split("): ", 1)[-1]]
+        return []
 
     def pending_closure(self):
         """Clave y motivo de cada vehículo pendiente al cerrar la pasada."""

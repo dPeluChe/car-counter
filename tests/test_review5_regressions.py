@@ -7,6 +7,7 @@ viven en tests/fixtures/review5_*.
 """
 
 import json
+from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
 from tests.test_review4_regressions import (
@@ -182,7 +183,7 @@ def test_review5_substitute_model_and_profile_with_own_hashes_are_rejected(tmp_p
     criteria["modelo"] = {"archivo": str(substitute_model),
                           "sha256": hashlib.sha256(substitute_model.read_bytes()).hexdigest()}
     real_profile = json.loads(
-        __import__("pathlib").Path("output/validacion-42-Ie8Sjs/perfil-ajustado.json").read_text())
+        Path(_fixture_path("review5_perfil.json")).read_text(encoding="utf-8"))
     real_profile["counting_mode"] = "lines"
     substitute_profile = tmp_path / "perfil-falso.json"
     substitute_profile.write_text(json.dumps(real_profile), encoding="utf-8")

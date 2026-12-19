@@ -81,14 +81,15 @@ def score_candidates(reference_rows, candidates_by_key, trajectories, *, positio
     return scored
 
 
-def _assign_tier(keys, numbers, edges, forbid=None):
+def _assign_tier(keys, numbers, edges):
     """Hungarian dentro de un nivel, sin completar con casillas prohibidas.
 
     Las parejas que caen en casilla prohibida se descartan después: el
     nivel asigna solo lo que tiene evidencia propia y el resto queda libre
-    para los niveles siguientes o sin pareja. ``forbid`` excluye una pareja
-    concreta para el análisis de sensibilidad de empates globales.
+    para los niveles siguientes o sin pareja.
     """
+    if not keys or not numbers:
+        return {}
     row_index = {key: i for i, key in enumerate(keys)}
     col_index = {number: j for j, number in enumerate(numbers)}
     costs = np.full((len(keys), len(numbers)), NO_CANDIDATE)
@@ -98,10 +99,6 @@ def _assign_tier(keys, numbers, edges, forbid=None):
         if item["within_cost"] < costs[i, j]:
             costs[i, j] = item["within_cost"]
             best[(key, number)] = item
-    if forbid is not None:
-        forbidden_cost = costs[row_index[forbid[0]], col_index[forbid[1]]]
-        if forbidden_cost < NO_CANDIDATE:
-            costs[row_index[forbid[0]], col_index[forbid[1]]] = NO_CANDIDATE
     rows, cols = linear_sum_assignment(costs)
     matched = {}
     for i, j in zip(rows, cols):
@@ -112,36 +109,49 @@ def _assign_tier(keys, numbers, edges, forbid=None):
     return matched
 
 
-def _global_tie_keys(free_keys, free_numbers, edges, matched):
-    """Parejas del nivel que cambian en otro óptimo global de igual coste.
+def _contested(keys, numbers, edges, matched):
+    """Claves y recorridos que cambian en algún óptimo global de igual coste.
 
-    Una pareja es firme solo si ninguna asignación de igual cardinalidad e
-    igual coste total puede prescindir de ella; si al prohibirla aparece
-    otro óptimo equivalente, la pareja era una moneda al aire y se declara
-    ambigua (cuarto review, P0.5). Un empate local con una sola solución
-    global válida no es ambiguo: prohibir la pareja baja la cardinalidad.
+    Fija cada pareja alternativa y resuelve el resto: si se conservan la
+    cardinalidad y el coste, esa pareja era igual de defendible. Es una
+    propiedad del conjunto de óptimos, así que no depende de los nombres de
+    las claves ni de cuál óptimo devolvió el solver.
     """
-    if not matched:
-        return set()
-    base_cost = sum(item["within_cost"] for _number, item in matched.values())
-    cardinality = len(matched)
-    ambiguous = set()
-    for key, (number, _item) in matched.items():
-        alternative = _assign_tier(free_keys, free_numbers, edges, forbid=(key, number))
-        if len(alternative) != cardinality:
+    best_cost = sum(item["within_cost"] for _number, item in matched.values())
+    contested_keys, contested_numbers = set(), set()
+    for key, number, item in edges:
+        if key in matched and matched[key][0] == number:
             continue
-        alt_cost = sum(alt_item["within_cost"] for _n, alt_item in alternative.values())
-        if abs(alt_cost - base_cost) < 1e-6:
-            ambiguous.add(key)
-    return ambiguous
+        rest = _assign_tier(
+            [other for other in keys if other != key],
+            [other for other in numbers if other != number],
+            [edge for edge in edges if edge[0] != key and edge[1] != number])
+        cost = item["within_cost"] + sum(other["within_cost"] for _n, other in rest.values())
+        if len(rest) + 1 != len(matched) or abs(cost - best_cost) >= 1e-6:
+            continue
+        alternative = {key: number, **{other: n for other, (n, _item) in rest.items()}}
+        for other in set(alternative) | set(matched):
+            current = matched[other][0] if other in matched else None
+            if alternative.get(other) != current:
+                contested_keys.add(other)
+                contested_numbers |= {alternative.get(other), current} - {None}
+    return contested_keys, contested_numbers
+
+
+def _indifferent(entries, disputed):
+    """La clave ve igual a todos los recorridos en disputa: da lo mismo cuál quede libre."""
+    seen = {item["journey_number"]: (item["tier"], item["within_cost"])
+            for item in entries if item["journey_number"] in disputed}
+    return len(seen) == len(disputed) and len(set(seen.values())) == 1
 
 
 def assign_one_to_one(reference_rows, scored):
     """Resuelve la correspondencia uno a uno por niveles de evidencia.
 
-    Devuelve la asignación, el índice inverso y las parejas ambiguas: dos
-    opciones indistinguibles se declaran, nunca se desempatan por el orden
-    de las filas del archivo.
+    Devuelve la asignación, el índice inverso, las parejas ambiguas y las
+    claves que perdieron un empate. Una clave en disputa no baja al nivel
+    siguiente, y un recorrido en disputa solo baja para claves que ven igual a
+    todos los disputados: lo contrario dependería del orden del archivo.
     """
     keys = sorted(row["key"] for row in reference_rows
                   if not row["borderline"] and not row["indeterminate"])
@@ -155,67 +165,27 @@ def assign_one_to_one(reference_rows, scored):
             edges_by_tier[item["tier"]].append((key, item["journey_number"], item))
     assignment = {}
     ambiguous = set()
+    tied_unassigned = set()
+    disputed = set()
     free_keys = list(keys)
     free_numbers = list(numbers)
     for tier in TIER_ORDER:
         edges = [(key, number, item) for key, number, item in edges_by_tier[tier]
-                 if key in free_keys and number in free_numbers]
+                 if key in free_keys and number in free_numbers
+                 and (number not in disputed or _indifferent(scored[key], disputed))]
         if not edges:
             continue
         matched = _assign_tier(free_keys, free_numbers, edges)
-        ambiguous |= _global_tie_keys(list(free_keys), list(free_numbers), edges, matched)
-        for key, (number, item) in matched.items():
+        contested_keys, contested_numbers = _contested(free_keys, free_numbers, edges, matched)
+        ambiguous |= contested_keys & set(matched)
+        tied_unassigned |= contested_keys - set(matched)
+        for key, (_number, item) in matched.items():
             assignment[key] = item
-        free_keys = [key for key in free_keys if key not in matched]
+        disputed |= contested_numbers
         used = {number for number, _item in matched.values()}
+        free_keys = [key for key in free_keys if key not in matched and key not in contested_keys]
         free_numbers = [number for number in free_numbers if number not in used]
     reverse = {}
     for key, item in assignment.items():
         reverse.setdefault(item["journey_number"], []).append(key)
-    # los perdedores del empate: claves sin asignación cuya mejor opción era el
-    # recorrido que ganó otra clave ambigua al mismo coste. También son
-    # participantes del empate — quedan sin asignación firme, nunca omitidas
-    # por el orden del archivo (quinto review, ajuste del empate rectangular)
-    tied_unassigned = set()
-    winners = {key: item for key, item in assignment.items() if key in ambiguous}
-    for key in keys:
-        if key in assignment:
-            continue
-        for item in scored.get(key, []):
-            number = item["journey_number"]
-            for winner_key, winner_item in winners.items():
-                if (winner_item["journey_number"] == number
-                        and winner_item["tier"] == item["tier"]
-                        and winner_item["within_cost"] == item["within_cost"]):
-                    tied_unassigned.add(key)
     return assignment, reverse, ambiguous, tied_unassigned
-
-
-def _find_ambiguous_ties(keys, scored, assignment):
-    """Empates indistinguibles en la pareja asignada.
-
-    Hay ambigüedad cuando la clave tiene otro candidato con el mismo coste
-    dentro del nivel, o cuando el recorrido asignado empataría con otra
-    clave al mismo coste: cualquiera de las dos lecturas sería igual de
-    defendible y el veredicto no puede depender de una moneda al aire.
-    """
-    ambiguous = set()
-    for key, item in assignment.items():
-        cost = item["within_cost"]
-        tier = item["tier"]
-        rivals = [other for other in scored.get(key, [])
-                  if other is not item and other["tier"] == tier
-                  and other["within_cost"] == cost]
-        if rivals:
-            ambiguous.add(key)
-            continue
-        number = item["journey_number"]
-        for other_key in keys:
-            if other_key == key:
-                continue
-            for other in scored.get(other_key, []):
-                if (other["journey_number"] == number and other["tier"] == tier
-                        and other["within_cost"] == cost):
-                    ambiguous.add(key)
-                    break
-    return ambiguous
