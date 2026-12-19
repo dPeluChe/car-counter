@@ -293,3 +293,23 @@ def test_control_points_reject_all_candidates_marks_distinct_vehicle():
     rows = obs_rows(1, range(90, 160), x=100, y=100)
     result = evaluate_variant(reference_rows, journeys, rows)
     assert result["vehicles"][0]["status"] == "vehiculo_distinto"
+
+
+def test_admission_before_physical_crossing_matches_within_asymmetric_window():
+    # la admision precede al cruce fisico humano hasta 57 cuadros en el primer minuto
+    reference_rows = read_reference_rows([ref_row("H1", 200, destination="Norte")])
+    journeys = [journey(1, 160, destination="Norte", exit_frame=250)]
+    rows = obs_rows(1, range(150, 260))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["status"] == "emparejado"
+    assert record["frame_delta"] == -40
+    assert result["entry_lag_frames"] == [-40]
+
+
+def test_admission_too_far_after_crossing_does_not_match():
+    reference_rows = read_reference_rows([ref_row("H1", 200, destination="Norte")])
+    journeys = [journey(1, 215, destination="Norte", exit_frame=250)]
+    rows = obs_rows(1, range(150, 260))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    assert result["vehicles"][0]["status"] == "omitido"

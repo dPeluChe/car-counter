@@ -78,7 +78,7 @@ Los valores de esta tabla se congelan antes de correr la evaluación y se copian
 
 | Parámetro | Valor propuesto | Uso |
 |---|---|---|
-| Tolerancia de cuadro de entrada | ±10 | Emparejar admisión del sistema con `cuadro_entrada` humano |
+| Ventana de cuadro de entrada | −60/+10 | La admisión precede al cruce físico humano (mediana 12, máximo 57 en el primer minuto); el desfase se mide y reporta |
 | Tolerancia de posición en control | 6 px mediana | Confirmar que el recorrido sigue al mismo vehículo |
 | Tolerancia de cuadro de salida | ±15 | Diferencia aceptable de `cuadro_salida` una vez emparejado |
 | Grupo del ensayo principal | `ligeros` | Pesados y dos ruedas se reportan aparte |

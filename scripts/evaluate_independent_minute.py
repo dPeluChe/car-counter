@@ -19,7 +19,7 @@ from carcounter.independent_evaluation import (
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_render import load_journey_package
 
-LIMITS_DEFAULT = {"frame_tolerance": 10, "exit_tolerance": 15, "position_tolerance": 6.0}
+LIMITS_DEFAULT = {"entry_before": 60, "entry_after": 10, "exit_tolerance": 15, "position_tolerance": 6.0}
 
 
 def parse_args(argv=None):
@@ -32,7 +32,10 @@ def parse_args(argv=None):
     parser.add_argument("--recovery-observations", help="observaciones recuperadas (opcional)")
     parser.add_argument("--recovery-report", help="report.json de la recuperación (opcional)")
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--frame-tolerance", type=int, default=LIMITS_DEFAULT["frame_tolerance"])
+    parser.add_argument("--entry-before", type=int, default=LIMITS_DEFAULT["entry_before"],
+                        help="admisión aceptada hasta N cuadros antes del cruce físico humano")
+    parser.add_argument("--entry-after", type=int, default=LIMITS_DEFAULT["entry_after"],
+                        help="admisión aceptada hasta N cuadros después del cruce físico humano")
     parser.add_argument("--exit-tolerance", type=int, default=LIMITS_DEFAULT["exit_tolerance"])
     parser.add_argument("--position-tolerance", type=float, default=LIMITS_DEFAULT["position_tolerance"])
     parser.add_argument("--group", default="ligeros")
@@ -48,8 +51,9 @@ def _evaluate(name, package_path, observations_path, reference, args):
     rows = read_observation_rows(observations_path)
     evaluation = evaluate_variant(
         reference, package["journeys"], rows,
-        frame_tolerance=args.frame_tolerance, exit_tolerance=args.exit_tolerance,
-        position_tolerance=args.position_tolerance, group=args.group)
+        entry_before=args.entry_before, entry_after=args.entry_after,
+        exit_tolerance=args.exit_tolerance, position_tolerance=args.position_tolerance,
+        group=args.group)
     evaluation["variant"] = name
     evaluation["package"] = str(package_path)
     return evaluation
@@ -102,7 +106,8 @@ def main(argv=None):
         "schema_version": 1,
         "reference": str(args.reference),
         "limits": {
-            "frame_tolerance": args.frame_tolerance,
+            "entry_before": args.entry_before,
+            "entry_after": args.entry_after,
             "exit_tolerance": args.exit_tolerance,
             "position_tolerance": args.position_tolerance,
             "group": args.group,
@@ -130,6 +135,13 @@ def main(argv=None):
             f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['destination_correct']} "
             f"| {row['destination_wrong']} | {row['exit_missing']} | {row['exit_spurious']} "
             f"| {row['duplicates']} | {row['unions']} |")
+    lag = evaluations["base"].get("entry_lag_frames") or []
+    if lag:
+        median = lag[len(lag) // 2] if len(lag) % 2 else (lag[len(lag) // 2 - 1] + lag[len(lag) // 2]) / 2
+        lines.append("")
+        lines.append(f"Desfase de admisión contra cruce físico humano (base): mediana {median} cuadros, "
+                     f"mínimo {lag[0]}, máximo {lag[-1]}, {len(lag)} vehículos. "
+                     "Negativo: la admisión precede al cruce, como se esperaba.")
     lines.append("")
     lines.append("## Aforo por ruta (humano contra sistema, variante base)")
     lines.append("")

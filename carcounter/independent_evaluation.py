@@ -76,8 +76,17 @@ def _parse_control_points(raw, line, key):
     return sorted(points, key=lambda point: point["frame"])
 
 
-def match_entries(reference_rows, journeys, *, frame_tolerance=10):
-    """Empareja cada vehículo humano con los recorridos por cuadro de admisión."""
+def match_entries(reference_rows, journeys, *, entry_before=60, entry_after=10):
+    """Empareja cada vehículo humano con los recorridos por cuadro de admisión.
+
+    La admisión del sistema ocurre cuando el vehículo entra a la zona; el
+    ``cuadro_entrada`` humano marca el cruce físico de la bocacalle, que es
+    posterior. En el primer minuto la admisión precedió al cruce entre 6 y 57
+    cuadros (mediana 12), de modo que la ventana es asimétrica: la admisión
+    puede caer hasta ``entry_before`` cuadros antes del cruce humano y hasta
+    ``entry_after`` después. ``frame_delta`` conserva el signo para medir el
+    desfase real en lugar de esconderlo.
+    """
     candidates_by_key = {}
     for row in reference_rows:
         if row["entry_frame"] is None or row["borderline"]:
@@ -88,8 +97,8 @@ def match_entries(reference_rows, journeys, *, frame_tolerance=10):
             admission = _optional_int(journey.get("admission_frame"))
             if admission is None:
                 continue
-            delta = abs(admission - row["entry_frame"])
-            if delta <= frame_tolerance:
+            delta = admission - row["entry_frame"]
+            if -entry_before <= delta <= entry_after:
                 matches.append({
                     "journey_number": int(journey["journey_number"]),
                     "track_id": int(journey.get("track_id") or 0),
@@ -97,7 +106,7 @@ def match_entries(reference_rows, journeys, *, frame_tolerance=10):
                     "frame_delta": delta,
                     "journey": journey,
                 })
-        matches.sort(key=lambda item: (item["frame_delta"], item["journey_number"]))
+        matches.sort(key=lambda item: (abs(item["frame_delta"]), item["journey_number"]))
         candidates_by_key[row["key"]] = matches
     return candidates_by_key
 
@@ -140,8 +149,8 @@ def _int_or_none(value):
     return int(value)
 
 
-def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolerance=10,
-                     exit_tolerance=15, position_tolerance=6.0, group="ligeros"):
+def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before=60,
+                     entry_after=10, exit_tolerance=15, position_tolerance=6.0, group="ligeros"):
     """Compara una variante del sistema contra la referencia humana.
 
     Devuelve por vehículo el emparejamiento, la comparación de destino y los
@@ -149,7 +158,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
     referencia no cubre se reporta como no evaluable, nunca como acierto.
     """
     positions = positions_index(observation_rows)
-    entry_matches = match_entries(reference_rows, journeys, frame_tolerance=frame_tolerance)
+    entry_matches = match_entries(reference_rows, journeys, entry_before=entry_before, entry_after=entry_after)
     journey_to_keys = defaultdict(list)
     vehicles = []
     for row in reference_rows:
@@ -187,7 +196,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
             control = verify_control_points(
                 row["control_points"], positions.get(int(chosen["journey_number"]), {}),
                 position_tolerance=position_tolerance)
-        ambiguous = len(matches) > 1 and matches[1]["frame_delta"] == matches[0]["frame_delta"] \
+        ambiguous = len(matches) > 1 and abs(matches[1]["frame_delta"]) == abs(matches[0]["frame_delta"]) \
             and chosen is matches[0]
         extra = [item for item in matches if item["journey_number"] != chosen["journey_number"]]
         journey = chosen["journey"]
@@ -285,6 +294,8 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
             "human": dict(sorted(human_routes.items())),
             "system": dict(sorted(system_routes.items())),
         },
+        "entry_lag_frames": sorted(
+            record["frame_delta"] for record in main_group if record.get("frame_delta") is not None),
         "coverage": {
             "human_vehicles": len(reference_rows),
             "in_main_evaluation": len(main_group),
