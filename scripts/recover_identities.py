@@ -281,6 +281,23 @@ def main(argv=None):
             "summary": report["summary"], "variants": variants,
             "associations": report["associations"], "original_totals": package.get("totals"),
         }
+        applied_links = [
+            {
+                "journey_number": row["journey_number"], "ended_track": row["ended_track"],
+                "candidate_track": row.get("candidate_track"), "applied": bool(row.get("applied")),
+            }
+            for row in report["associations"] if row.get("applied")
+        ]
+        derived_package["run"] = dict(run)
+        derived_package["run"]["derivation"] = {
+            "schema_version": 1,
+            "parent_run_id": run.get("run_id") or "",
+            "mode": report["mode"],
+            "settings": report["settings"],
+            "associations": applied_links,
+            "source_report": "report.json",
+            "tool": "scripts/recover_identities.py",
+        }
         (output / "recorridos-recuperados.json").write_text(
             json.dumps(derived_package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     elif args.mode == "suggestions" and report["accepted_links"]:

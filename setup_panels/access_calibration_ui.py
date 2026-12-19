@@ -8,8 +8,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from carcounter.access_calibration import compare_access_profiles, coverage_incidents
+from carcounter.calibrated_copy import CalibrationSaveError, same_file, save_calibrated_copy
 from carcounter.app_config import AppConfig
-from carcounter.config_io import load_config, save_config
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import read_observation_rows
 
@@ -216,38 +216,49 @@ def _comparison_text(report, incidents=None):
 
 
 
-def _save_calibrated_copy(app, after, rows, frame_size, parent):
+def _save_calibrated_copy(app, after, rows, frame_size, parent, report):
     initial = Path(app._output_config)
     suggested = initial.with_name(f"{initial.stem}-calibrado.json")
+    certified = bool(report.get("valid"))
+    title = "Guardar copia calibrada" if certified else "Guardar copia sin certificar"
     path = filedialog.asksaveasfilename(
-        title="Guardar copia calibrada", initialfile=suggested.name, initialdir=str(initial.parent),
+        title=title, initialfile=suggested.name, initialdir=str(initial.parent),
         defaultextension=".json", filetypes=[("Perfil", "*.json")], parent=parent)
     if not path:
         return
-    if not messagebox.askyesno(
-            "Aplicar cambios en copia",
-            "Se guardará una copia calibrada del perfil. El perfil original no se sobrescribirá.\n"
-            "¿Aplicar los cambios en esa copia?", parent=parent):
+    if same_file(path, initial):
+        messagebox.showerror(
+            "Guardar copia",
+            "El destino elegido es el perfil original. La copia calibrada debe guardarse "
+            "en otro archivo; el original nunca se sobrescribe.", parent=parent)
+        return
+    if certified:
+        question = ("Se guardará una copia calibrada del perfil con comparación válida. "
+                    "El perfil original no se sobrescribirá.\n¿Aplicar los cambios en esa copia?")
+    else:
+        invalid = ", ".join(report.get("invalidated_by") or []) or "cambios sin comparar"
+        question = (f"La comparación está invalidada ({invalid}). La copia quedará pendiente "
+                    "de comprobar y NO certificada.\n¿Guardar de todas formas en otro archivo?")
+    if not messagebox.askyesno(title, question, parent=parent):
         return
     try:
-        save_config(path, after)
-        reopened = load_config(path)
-        errors = AppConfig.from_dict(reopened).validate()
-        roundtrip = compare_access_profiles(after, reopened, rows, frame_size=frame_size)
-        roundtrip_ok = not roundtrip["different"]
-    except (OSError, ValueError, KeyError) as error:
+        result = save_calibrated_copy(
+            after, path, original_path=initial, rows=rows, frame_size=frame_size,
+            comparison_valid=certified)
+    except CalibrationSaveError as error:
         messagebox.showerror("Guardar copia", str(error), parent=parent)
         return
-    if errors or not roundtrip_ok:
+    if result["certified"]:
+        messagebox.showinfo(
+            "Copia calibrada",
+            f"Copia guardada, reabierta y verificada sin diferencias (certificada):\n{result['path']}\n\n"
+            "Ábrela como perfil cuando quieras usarla; el original quedó intacto.", parent=parent)
+    else:
         messagebox.showwarning(
-            "Copia guardada con observaciones",
-            f"La copia se escribió, pero requiere revisión.\nErrores: {errors or 'ninguno'}\n"
-            f"Comparación tras reabrir diferente: {not roundtrip_ok}", parent=parent)
-        return
-    messagebox.showinfo(
-        "Copia calibrada",
-        f"Copia guardada, reabierta y verificada sin diferencias:\n{path}\n\n"
-        "Ábrela como perfil cuando quieras usarla; el original quedó intacto.", parent=parent)
+            "Copia pendiente de comprobar",
+            f"La copia se guardó en {result['path']}, pero la comparación estaba invalidada: "
+            "no está certificada. Repite la comparación con una configuración compatible "
+            "antes de usarla.", parent=parent)
 
 
 def compare_calibration_profiles(app):
@@ -284,5 +295,6 @@ def compare_calibration_profiles(app):
     buttons = tk.Frame(dialog)
     buttons.pack(fill="x", pady=8)
     ttk.Button(buttons, text="Cerrar", command=dialog.destroy).pack(side="left", padx=10)
-    ttk.Button(buttons, text="Guardar copia calibrada…",
-               command=lambda: _save_calibrated_copy(app, after, rows, frame_size, dialog)).pack(side="right", padx=10)
+    save_label = "Guardar copia calibrada…" if report.get("valid") else "Guardar copia sin certificar…"
+    ttk.Button(buttons, text=save_label,
+               command=lambda: _save_calibrated_copy(app, after, rows, frame_size, dialog, report)).pack(side="right", padx=10)

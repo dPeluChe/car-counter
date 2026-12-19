@@ -40,7 +40,7 @@ def obs_row(track_id, frame, x, y, journey=None, cls="car", kind="original"):
     return {
         "frame": frame, "source_frame": frame, "track_id": track_id,
         "journey_number": journey, "kind": kind, "x": int(x), "y": int(y),
-        "bbox": (x - 5, y - 5, x + 5, y + 5), "class": cls,
+        "bbox": (x - 5, y - 5, x + 5, y + 5), "class": cls, "run_id": "run-audit",
     }
 
 
@@ -88,6 +88,7 @@ def fixture_data():
     }
     identity = {
         "schema_version": 1, "mode": "diagnostic",
+        "inputs": {"observations": "observaciones.csv", "journey_package": "recorridos.json"},
         "associations": [{
             "journey_number": 3, "ended_track": 30, "candidate_track": 40,
             "decision": "accepted", "cause": "simultaneous_ids", "reason": "unico_candidato_compatible",
@@ -105,6 +106,10 @@ def fixture_data():
         }],
     }
     candidate = {
+        "run": {"run_id": "run-audit", "derivation": {
+            "parent_run_id": "run-audit", "mode": "recovery", "settings": {},
+            "associations": [{"journey_number": 3, "ended_track": 30,
+                              "candidate_track": 40, "applied": True}]}},
         "journeys": [dict(journeys[0]), dict(journeys[1]),
                      dict(journeys[2], status="exit_counted", end_reason="exit_registered",
                           exit_destination="Este", exit_frame=39, last_observation_frame=39,
@@ -116,25 +121,6 @@ def fixture_data():
 
 def write_fixture(tmp_path, *, with_video=True):
     rows, package, identity, candidate = fixture_data()
-    observations = tmp_path / "observaciones.csv"
-    fields = ["frame", "source_frame", "track_id", "journey_number", "kind",
-              "x", "y", "x1", "y1", "x2", "y2", "class"]
-    with observations.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        for row in rows:
-            x1, y1, x2, y2 = row["bbox"]
-            writer.writerow({**{k: row[k] for k in ("frame", "source_frame", "track_id", "kind", "x", "y", "class")},
-                             "journey_number": row["journey_number"] or "",
-                             "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2)})
-    config_path = tmp_path / "config.json"
-    config_path.write_text(json.dumps(config()), encoding="utf-8")
-    package_path = tmp_path / "recorridos.json"
-    package_path.write_text(json.dumps(package), encoding="utf-8")
-    identity_path = tmp_path / "identidad.json"
-    identity_path.write_text(json.dumps(identity), encoding="utf-8")
-    candidate_path = tmp_path / "recorridos-recuperados.json"
-    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
     video_path = None
     if with_video:
         video_path = tmp_path / "video.avi"
@@ -145,6 +131,28 @@ def write_fixture(tmp_path, *, with_video=True):
             cv2.circle(image, (20 + index, 40), 8, (255, 255, 255), -1)
             writer.write(image)
         writer.release()
+        package["run"]["video_sha256"] = hashlib.sha256(video_path.read_bytes()).hexdigest()
+    observations = tmp_path / "observaciones.csv"
+    fields = ["run_id", "frame", "source_frame", "track_id", "journey_number", "kind",
+              "x", "y", "x1", "y1", "x2", "y2", "class"]
+    with observations.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            x1, y1, x2, y2 = row["bbox"]
+            writer.writerow({**{k: row[k] for k in ("run_id", "frame", "source_frame", "track_id", "kind", "x", "y", "class")},
+                             "journey_number": row["journey_number"] or "",
+                             "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2)})
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config()), encoding="utf-8")
+    package_path = tmp_path / "recorridos.json"
+    package_path.write_text(json.dumps(package), encoding="utf-8")
+    identity["inputs"] = {
+        "observations": str(observations), "journey_package": str(package_path)}
+    identity_path = tmp_path / "identidad.json"
+    identity_path.write_text(json.dumps(identity), encoding="utf-8")
+    candidate_path = tmp_path / "recorridos-recuperados.json"
+    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
     return {
         "rows": rows, "package": package, "identity": identity, "candidate": candidate,
         "observations": observations, "config": config_path, "package_path": package_path,
@@ -155,7 +163,8 @@ def write_fixture(tmp_path, *, with_video=True):
 def test_cases_include_all_risks_and_filters_work():
     rows, package, identity, candidate = fixture_data()
     report = {"associations": {3: identity["associations"][0]},
-              "gaps": {2: identity["gap_incidents"][0]}}
+              "gaps": {2: identity["gap_incidents"]},
+              "largest_gaps": {2: identity["gap_incidents"][0]}}
     cases = build_cases(package, rows, config(), identity_report=report,
                         candidate_package={3: candidate["journeys"][2]})
     assert [case["journey_number"] for case in cases] == [3, 2, 1]
@@ -209,7 +218,8 @@ def test_reference_candidate_and_panel_reconciliation(tmp_path):
     rows, package, identity, candidate = fixture_data()
     cases = build_cases(package, rows, config(),
                         identity_report={"associations": {3: identity["associations"][0]},
-                                         "gaps": {2: identity["gap_incidents"][0]}},
+                                         "gaps": {2: identity["gap_incidents"]},
+                                         "largest_gaps": {2: identity["gap_incidents"][0]}},
                         candidate_package={3: candidate["journeys"][2]})
     reference_dir = tmp_path / "ref"
     reference_dir.mkdir()
