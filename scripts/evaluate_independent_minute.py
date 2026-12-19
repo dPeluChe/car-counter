@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Evalúa el minuto reservado contra la referencia humana reconciliada.
 
-Compara las variantes base, solo sugerencias y recuperación contra las mismas
-etiquetas humanas. Nada aquí crea ni modifica decisiones ni marca reviewed:
-la referencia ya debe venir reconciliada en dos pasadas por el revisor.
+Compara las variantes base y recuperación contra las mismas etiquetas
+humanas; las propuestas sin aplicar no alteran el conteo y su juicio va por
+enlace en ``recovery_links``. Nada aquí crea ni modifica decisiones ni marca
+reviewed: la referencia ya debe venir reconciliada en dos pasadas.
 """
 
 import argparse

@@ -170,13 +170,26 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
             vehicles.append(record)
             continue
         chosen = matches[0]
-        ambiguous = len(matches) > 1 and matches[1]["frame_delta"] == chosen["frame_delta"]
-        extra = [item for item in matches[1:] if item["journey_number"] != chosen["journey_number"]]
         control = None
-        if row["control_points"]:
+        if row["control_points"] and len(matches) > 1:
+            scored = []
+            for item in matches:
+                check = verify_control_points(
+                    row["control_points"], positions.get(int(item["journey_number"]), {}),
+                    position_tolerance=position_tolerance)
+                scored.append((check, item))
+            fitting = [(check, item) for check, item in scored if check and check["within"]]
+            if fitting:
+                fitting.sort(key=lambda pair: (pair[0]["median_px"], pair[1]["frame_delta"],
+                                               pair[1]["journey_number"]))
+                control, chosen = fitting[0]
+        if control is None and row["control_points"]:
             control = verify_control_points(
                 row["control_points"], positions.get(int(chosen["journey_number"]), {}),
                 position_tolerance=position_tolerance)
+        ambiguous = len(matches) > 1 and matches[1]["frame_delta"] == matches[0]["frame_delta"] \
+            and chosen is matches[0]
+        extra = [item for item in matches if item["journey_number"] != chosen["journey_number"]]
         journey = chosen["journey"]
         record.update({
             "journey_number": int(chosen["journey_number"]),

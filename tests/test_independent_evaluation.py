@@ -261,3 +261,35 @@ def test_route_counts_compare_human_and_system():
     result = evaluate_variant(reference_rows, journeys, rows)
     assert result["routes"]["human"] == {"Oeste -> Norte": 2, "Oeste -> Sur": 1}
     assert result["routes"]["system"] == {"Oeste -> Norte": 2, "Oeste -> sin salida": 1}
+
+
+def test_control_points_select_among_simultaneous_candidates():
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, destination="Norte", puntos_control="150:100:100;160:110:105"),
+    ])
+    # el recorrido 1 es el mas cercano por cuadro pero su trayectoria no pasa
+    # por los puntos de control; la seleccion debe quedarse con el 2
+    journeys = [
+        journey(1, 100, destination="Norte", exit_frame=150),
+        journey(2, 102, destination="Norte", exit_frame=150),
+    ]
+    rows = (
+        obs_rows(1, range(90, 160), x=500, y=500)
+        + obs_rows(2, range(90, 160), x=100, y=100)
+    )
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["journey_number"] == 2
+    assert record["status"] == "emparejado"
+    assert result["duplicates"] == [] or all(
+        1 not in item["journey_numbers"] or len(item["journey_numbers"]) > 1 for item in result["duplicates"])
+
+
+def test_control_points_reject_all_candidates_marks_distinct_vehicle():
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, destination="Norte", puntos_control="150:900:900"),
+    ])
+    journeys = [journey(1, 100, destination="Norte", exit_frame=150)]
+    rows = obs_rows(1, range(90, 160), x=100, y=100)
+    result = evaluate_variant(reference_rows, journeys, rows)
+    assert result["vehicles"][0]["status"] == "vehiculo_distinto"
