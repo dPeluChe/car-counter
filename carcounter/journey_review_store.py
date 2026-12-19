@@ -66,7 +66,8 @@ def _active_for(store, journey_number):
 
 
 def record_decision(path, *, run_id, run_version, journey_number, reviewer, motive,
-                    decision="confirmed", reviewed=False, candidate_track=None, reviewed_at=None):
+                    decision="confirmed", reviewed=False, candidate_track=None, reviewed_at=None,
+                    candidate_relation=None):
     """Registra una decisión humana; reviewed=true solo si el llamador lo declara explícitamente."""
     reviewer = str(reviewer or "").strip()
     motive = str(motive or "").strip()
@@ -90,9 +91,15 @@ def record_decision(path, *, run_id, run_version, journey_number, reviewer, moti
     if previous is not None:
         previous["active"] = False
         previous["superseded_by"] = decision_id
+    if candidate_relation not in (None, "incidente", "propuesta_humana"):
+        raise ValueError(f"relación de candidato desconocida: {candidate_relation}")
+    if candidate_relation == "propuesta_humana" and len(motive) < 20:
+        raise ValueError(
+            "una propuesta humana nueva exige la evidencia en el motivo (al menos 20 caracteres)")
     entry = {
         "decision_id": decision_id, "journey_number": int(journey_number),
         "decision": decision, "candidate_track": candidate_track,
+        "candidate_relation": candidate_relation,
         "reviewer": reviewer, "reviewed_at": timestamp, "motive": motive,
         "run_id": str(run_id), "run_version": dict(run_version or {}),
         "reviewed": bool(reviewed), "active": True,

@@ -58,6 +58,9 @@ def build_parser():
     parser.add_argument("--record-journey", type=int, default=None)
     parser.add_argument("--record-decision", choices=sorted(ALLOWED_DECISIONS), default="confirmed")
     parser.add_argument("--candidate-track", type=int, default=None)
+    parser.add_argument("--propose-new-candidate", action="store_true",
+                        help="Registra el candidato como propuesta humana nueva, fuera de los "
+                             "candidatos del incidente; el motivo debe declarar la evidencia")
     parser.add_argument("--reviewer", default=None)
     parser.add_argument("--motive", default=None)
     parser.add_argument("--reviewed", action="store_true",
@@ -77,18 +80,59 @@ def _run_id(package_path, version):
     return copied
 
 
-def _validate_decision_target(package, rows, journey_number, candidate_track):
+def incident_candidates(association):
+    """Candidatos de continuación relacionados con el caso.
+
+    El track terminado no es candidato de sí mismo: las correcciones de
+    identidad apuntan a las continuaciones analizadas, el elegido y las
+    alternativas que el reporte examinó para el incidente.
+    """
+    if not association:
+        return set()
+    related = set()
+    if association.get("candidate_track") not in (None, ""):
+        related.add(int(association["candidate_track"]))
+    for alternative in association.get("alternatives") or []:
+        if alternative.get("track_id") not in (None, ""):
+            related.add(int(alternative["track_id"]))
+    return related
+
+
+def _validate_decision_target(package, rows, journey_number, candidate_track,
+                              identity=None, propose_new=False):
     numbers = {int(row["journey_number"]) for row in package.get("journeys", [])}
     if int(journey_number) not in numbers:
         raise ValueError(
             f"el recorrido {journey_number} no existe en la variante auditada "
             f"(hay {len(numbers)} recorridos)")
-    if candidate_track not in (None, ""):
-        original_tracks = {
-            int(row["track_id"]) for row in rows if row.get("kind", "original") == "original"}
-        if int(candidate_track) not in original_tracks:
-            raise ValueError(
-                f"el candidato {candidate_track} no aparece en las observaciones de la corrida")
+    if candidate_track in (None, ""):
+        return None
+    known_tracks = {int(row["track_id"]) for row in rows}
+    if int(candidate_track) not in known_tracks:
+        raise ValueError(
+            f"el candidato {candidate_track} no aparece en las observaciones de la corrida")
+    association = (identity or {}).get("associations", {}).get(int(journey_number))
+    if int(candidate_track) in incident_candidates(association):
+        return "incidente"
+    if not propose_new:
+        raise ValueError(
+            f"el candidato {candidate_track} no figura entre los candidatos del incidente "
+            f"del recorrido {journey_number}; existir en las observaciones no lo relaciona "
+            "con el caso. Para una propuesta humana nueva usa --propose-new-candidate "
+            "y declara la evidencia en el motivo")
+    return "propuesta_humana"
+
+
+def _embedded_identity(package):
+    """Asociaciones incrustadas en un paquete derivado, para auditarlo sin reporte aparte."""
+    recovery = (package or {}).get("recovery") or {}
+    rows = recovery.get("associations") or []
+    if not rows:
+        derivation = ((package or {}).get("run") or {}).get("derivation") or {}
+        rows = derivation.get("associations") or []
+    associations = {int(row["journey_number"]): row for row in rows
+                    if row.get("journey_number") not in (None, "")}
+    return associations
 
 
 def main(argv=None):
@@ -107,6 +151,12 @@ def main(argv=None):
         config = json.loads(Path(args.config).read_text(encoding="utf-8"))
         identity = load_identity_report(args.identity_report)
         candidate_package = load_candidate_package(args.candidate_package)
+        if not identity.get("associations"):
+            embedded = _embedded_identity(candidate_package) or _embedded_identity(package)
+            if embedded:
+                identity = dict(identity or {})
+                identity.update({"associations": embedded, "gaps": {}, "largest_gaps": {}})
+                identity.setdefault("raw", {})
         candidate_map = journeys_by_number(candidate_package) if candidate_package else {}
         version = _run_id(args.journey_package, run_version(package, args.config, config))
         video_path = args.video or config.get("video_path")
@@ -119,12 +169,15 @@ def main(argv=None):
             undo_decision(decisions_path, args.undo_decision, reviewer=args.reviewer or "",
                           run_id=version["run_id"], run_version=version)
         elif args.record_journey is not None:
-            _validate_decision_target(package, rows, args.record_journey, args.candidate_track)
+            relation = _validate_decision_target(
+                package, rows, args.record_journey, args.candidate_track,
+                identity=identity, propose_new=bool(args.propose_new_candidate))
             record_decision(
                 decisions_path, run_id=version["run_id"], run_version=version,
                 journey_number=args.record_journey, reviewer=args.reviewer, motive=args.motive,
                 decision=args.record_decision, reviewed=bool(args.reviewed),
-                candidate_track=args.candidate_track)
+                candidate_track=args.candidate_track,
+                candidate_relation=relation)
         store = load_store(decisions_path, run_id=version["run_id"], run_version=version)
         if args.decisions_only:
             print(json.dumps({
