@@ -324,7 +324,10 @@ def evaluate_recovery_links(report, base_evaluation, recovery_evaluation):
     recovery_records = record_by_journey(recovery_evaluation)
     evaluations = {}
     for association in (report or {}).get("associations", []):
-        if association.get("decision") != "accepted":
+        applied = association.get("applied")
+        if applied is None:
+            applied = association.get("decision") == "accepted"
+        if not applied:
             continue
         number = int(association["journey_number"])
         base = base_records.get(number)
