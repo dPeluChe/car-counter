@@ -57,7 +57,10 @@ class VideoModelMixin:
         self.lbl_video.config(text=f"Video: {os.path.basename(self.video_path)}  ({self.img_w}×{self.img_h})")
         self.lbl_frame_info.config(text=f"Frame {self.current_frame_idx + 1}/{self.total_frames}")
         self.display_frame_zones = self.frame_rgb.copy()
-        self._redraw()
+        if self.current_step == 2:
+            self._redraw_zones()
+        else:
+            self._redraw()
         self.status_var.set(f"Video cargado: {self.img_w}x{self.img_h}")
 
     def _step_frame(self, delta):

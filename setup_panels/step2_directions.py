@@ -34,6 +34,8 @@ class DirectionsMixin:
         self.direction_drawing = False
         self.direction_start = None
         self._refresh_zones_list()
+        if hasattr(self, "_refresh_lane_directions"):
+            self._refresh_lane_directions()
         self.status_var.set(
             f"Dirección '{name}' guardada ({len(self.directions)} en total)"
         )

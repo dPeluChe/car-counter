@@ -240,6 +240,21 @@ class CanvasMixin:
                 self.canvas.create_text(cx, cy, text=name, fill=color,
                                          font=("Arial", 11, "bold"))
 
+        for idx, (name, pts) in enumerate(self.directions.items()):
+            color = ZONE_COLORS[(idx + len(self.zones)) % len(ZONE_COLORS)]
+            sp1 = self._img_to_screen(pts[0][0], pts[0][1])
+            sp2 = self._img_to_screen(pts[1][0], pts[1][1])
+            self.canvas.create_line(sp1[0], sp1[1], sp2[0], sp2[1],
+                                     fill=color, width=2, arrow="last")
+            mx = (sp1[0] + sp2[0]) / 2
+            my = (sp1[1] + sp2[1]) / 2
+            self.canvas.create_text(mx + 12, my - 8, text=f"sentido:{name}", fill=color,
+                                     font=("Arial", 8, "bold"))
+        if self.direction_drawing and self.direction_start:
+            sp = self._img_to_screen(self.direction_start[0], self.direction_start[1])
+            self.canvas.create_oval(sp[0]-6, sp[1]-6, sp[0]+6, sp[1]+6,
+                                     fill="#FFE66D", outline="white", width=2)
+
         if self.current_zone_pts:
             screen_pts = [self._img_to_screen(p[0], p[1]) for p in self.current_zone_pts]
             for i in range(len(screen_pts) - 1):
