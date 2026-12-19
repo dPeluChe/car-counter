@@ -74,14 +74,31 @@ def _media_links(case):
     if not media.get("available"):
         return ["Sin recortes de video para este caso."]
     lines = []
-    for label in ("antes", "durante", "despues"):
-        entry = (media.get("crops") or {}).get(label)
-        if entry:
-            lines.append(f"- {label}: [limpio]({Path(entry['clean']).name}) "
-                         f"[marcado]({Path(entry['marked']).name})")
+    incidents_media = media.get("incidents") or {}
+    if incidents_media:
+        for key, entry in incidents_media.items():
+            primary = " (principal)" if key == media.get("primary_incident") else ""
+            lines.append(f"Incidente `{entry.get('kind')}` cuadro {entry.get('frame')}{primary}:")
+            for label in ("antes", "durante", "despues"):
+                crop = (entry.get("crops") or {}).get(label)
+                if crop:
+                    note = "" if crop.get("observed", True) else " — sin observación exacta"
+                    lines.append(f"- {label}: [limpio]({Path(crop['clean']).name}) "
+                                 f"[marcado]({Path(crop['marked']).name}){note}")
+    else:
+        for label in ("antes", "durante", "despues"):
+            entry = (media.get("crops") or {}).get(label)
+            if entry:
+                lines.append(f"- {label}: [limpio]({Path(entry['clean']).name}) "
+                             f"[marcado]({Path(entry['marked']).name})")
     clips = media.get("clips") or {}
     if clips:
-        lines.append("- Clips: " + ", ".join(
+        span = media.get("clip_span") or {}
+        span_text = ""
+        if span:
+            span_text = (f" — cuadros {span.get('start')} a {span.get('end')}, "
+                         f"foco {span.get('focus')}")
+        lines.append("- Clips" + span_text + ": " + ", ".join(
             f"[{label}]({Path(path).name})" for label, path in sorted(clips.items())))
     return lines
 
@@ -101,6 +118,20 @@ def _case_markdown(case, reference, candidate):
                      f"{moment.get('source_frame', '')} | {moment.get('x', '')} | {moment.get('y', '')} |")
     lines += ["", f"Foco `{case['focus_kind']}` en cuadro {case['focus_frame']} "
                   f"(original {case['moments'].get('durante', {}).get('source_frame', '')}).", ""]
+    incidents = case.get("incidents") or []
+    if len(incidents) > 1:
+        lines += ["## Incidentes", "",
+                  "| Tipo | Cuadro | Detalle |", "|---|---:|---|"]
+        for incident in incidents:
+            detail = ""
+            if incident["kind"] == "corte" and incident.get("candidate_first_frame") is not None:
+                detail = (f"candidato {incident.get('candidate_track')} inicia en "
+                          f"{incident['candidate_first_frame']}")
+            elif incident["kind"] == "hueco" and incident.get("gap"):
+                detail = (f"hueco de {incident['gap']['frames']} cuadros "
+                          f"({incident['gap']['from_frame']} a {incident['gap']['to_frame']})")
+            lines.append(f"| {incident['kind']} | {incident['frame']} | {detail} |")
+        lines.append("")
     lines += _media_links(case) + [""]
     gap = case.get("longest_gap")
     if gap:

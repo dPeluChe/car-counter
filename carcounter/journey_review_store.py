@@ -110,6 +110,9 @@ def record_decision(path, *, run_id, run_version, journey_number, reviewer, moti
 
 def undo_decision(path, decision_id, *, reviewer="", undone_at=None, run_id=None, run_version=None):
     """Deshace una decisión activa y reactiva la anterior si existía."""
+    reviewer = str(reviewer or "").strip()
+    if not reviewer:
+        raise ValueError("Deshacer requiere revisor humano")
     store = load_store(path, run_id=run_id, run_version=run_version)
     target = next((row for row in store["decisions"] if row["decision_id"] == decision_id), None)
     if target is None:
@@ -120,7 +123,7 @@ def undo_decision(path, decision_id, *, reviewer="", undone_at=None, run_id=None
     target["active"] = False
     target["undone"] = True
     target["undone_at"] = timestamp
-    target["undone_by"] = str(reviewer or "").strip()
+    target["undone_by"] = reviewer
     restored = None
     if target.get("supersedes"):
         previous = next((row for row in store["decisions"]
@@ -132,7 +135,7 @@ def undo_decision(path, decision_id, *, reviewer="", undone_at=None, run_id=None
             restored = previous
     store["history"].append({
         "action": "undo", "decision_id": decision_id, "journey_number": target["journey_number"],
-        "reviewer": str(reviewer or "").strip(), "at": timestamp,
+        "reviewer": reviewer, "at": timestamp,
         "restored": restored["decision_id"] if restored else None,
     })
     save_store(path, store)
