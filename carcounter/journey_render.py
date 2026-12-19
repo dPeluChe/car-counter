@@ -100,7 +100,8 @@ class JourneyOverlay:
     """Mantiene estelas por recorrido y dibuja puntos, cortes y panel."""
 
     def __init__(self, *, access="", fps=30.0, start_frame=1, trail_length=45,
-                 transform=None, show_boxes=False, show_panel=True, journeys=None):
+                 transform=None, show_boxes=False, show_panel=True, journeys=None,
+                 provisional=False):
         if trail_length < 2:
             raise ValueError("La estela del render debe cubrir al menos dos observaciones")
         self.access = access or "todos"
@@ -122,6 +123,7 @@ class JourneyOverlay:
         self.statuses = {}
         self.frame_number = 0
         self.source_frame = None
+        self.provisional = bool(provisional)
 
     def update(self, frame_number, observations, statuses=None, source_frame=None):
         """Absorbe un cuadro completo; debe llamarse aunque no haya observaciones."""
@@ -329,7 +331,10 @@ class JourneyOverlay:
         ShapeDrawer.panel_bg(frame, x0, y0, panel_w, panel_h, (12, 12, 12), 0.68, (75, 75, 75))
         x = x0 + pad
         y = y0 + pad + 12
-        TextStyler.draw(frame, f"ACCESO {self.access}", (x, y), (240, 240, 240), scale=0.44, thickness=1)
+        title = f"ACCESO {self.access}"
+        if self.provisional:
+            title += "  PROVISIONAL"
+        TextStyler.draw(frame, title, (x, y), (240, 240, 240), scale=0.44, thickness=1)
         source = self.source_frame if self.source_frame is not None else self.frame_number + self.start_frame - 1
         seconds = max(0.0, (source - 1) / self.fps) if self.fps else 0.0
         y += 17
@@ -354,6 +359,10 @@ class JourneyOverlay:
         if len(rows) > max_rows:
             y += 12
             TextStyler.draw(frame, f"+{len(rows) - max_rows} recorridos", (x, y), (180, 180, 180), scale=0.3)
+        if self.provisional:
+            y += 12
+            TextStyler.draw(frame, "estados provisionales: el cierre lo define el render offline",
+                            (x, y), (150, 180, 220), scale=0.28)
 
 
 def runtime_observations(tracked_boxes, monitor):

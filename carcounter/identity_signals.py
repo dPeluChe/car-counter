@@ -300,7 +300,9 @@ def evaluate_candidate(ended, candidate, settings, config=None, frame_provider=N
         evidence["flow"] = flow
         evidence["appearance"] = appearance
         if flow:
-            if flow.get("texture_points", 0) < settings["min_texture_points"]:
+            if flow.get("status") == "frame_error":
+                warnings.append("flujo_degradado")
+            elif flow.get("texture_points", 0) < settings["min_texture_points"]:
                 warnings.append("flujo_sin_textura")
             elif flow.get("error_px") is not None and flow["error_px"] > settings["flow_warning_px"]:
                 warnings.append("desacuerdo_flujo")

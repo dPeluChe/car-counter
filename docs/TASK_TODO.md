@@ -154,13 +154,26 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P0 · Cuarta entrega del ciclo de correcciones.** Hallazgo M8 y cierre del ciclo. Prepara TODO-028, TODO-030 y TODO-031 sin sustituir la revisión humana.
 
-- [ ] Cierre del panel en vivo (M8). Presentar el cierre a partir del resumen final o etiquetar el panel como provisional; el render offline define el estado final. Hoy una pérdida queda en "tránsito sin señal" en el video en vivo.
-- [ ] Errores degradados explícitos (M8). Propagar fallo de dibujo, cuadro ilegible, falta de espacio y escritura fallida; el resultado incompleto se comunica en el manifiesto. Completar los parámetros de `tests/test_calibration_background.py` y fallar ante excepciones de hilos (`KeyError: cross_class_iou` en `setup_panels/calib_tests.py`).
-- [ ] Una regresión versionada por hallazgo A1–A7 y M1–M8: cada prueba sintética falla antes de la corrección y pasa después.
-- [ ] Documentar los comandos con sus manifiestos para la nueva revisión; rotular resultados históricos por rama o commit; unificar la raíz de ejemplo de la guía de regresión; registrar las opciones necesarias para reconstruir la semilla de IDs.
-- [ ] Preparar el paquete de validación independiente: minuto reservado sin solapamiento ni reutilización para ajustes, etiquetado en dos pasadas sobre imagen limpia, límites acordados antes de evaluar (intercambios de identidad, uniones erróneas, aforo por ruta y grupo) y comparación de base/sugerencias/recuperación contra las mismas etiquetas, incluidos omitidos, duplicados, entradas limítrofes e indeterminados.
+- [x] Cierre del panel en vivo (M8). Presentar el cierre a partir del resumen final o etiquetar el panel como provisional; el render offline define el estado final. Hoy una pérdida queda en "tránsito sin señal" en el video en vivo.
+- [x] Errores degradados explícitos (M8). Propagar fallo de dibujo, cuadro ilegible, falta de espacio y escritura fallida; el resultado incompleto se comunica en el manifiesto. Completar los parámetros de `tests/test_calibration_background.py` y fallar ante excepciones de hilos (`KeyError: cross_class_iou` en `setup_panels/calib_tests.py`).
+- [x] Una regresión versionada por hallazgo A1–A7 y M1–M8: cada prueba sintética falla antes de la corrección y pasa después.
+- [x] Documentar los comandos con sus manifiestos para la nueva revisión; rotular resultados históricos por rama o commit; unificar la raíz de ejemplo de la guía de regresión; registrar las opciones necesarias para reconstruir la semilla de IDs.
+- [x] Preparar el paquete de validación independiente: minuto reservado sin solapamiento ni reutilización para ajustes, etiquetado en dos pasadas sobre imagen limpia, límites acordados antes de evaluar (intercambios de identidad, uniones erróneas, aforo por ruta y grupo) y comparación de base/sugerencias/recuperación contra las mismas etiquetas, incluidos omitidos, duplicados, entradas limítrofes e indeterminados.
 
 **Cierre técnico.** Suite completa sin excepciones silenciosas; comandos reproducibles entregados con manifiestos; el sistema queda listo para la validación humana en video nuevo sin recalibrar.
+
+## TODO-050 · Compatibilidad de velocidad en tráfico detenido `added: 2026-12-18`
+
+**P1 · Encontrado verificando el minuto reservado; no bloquea la validación, la informa.** La recuperación de identidad mide la compatibilidad de velocidad con un ajuste lineal sobre los últimos 20 cuadros. En tráfico que se detiene y arranca — el caso normal de esta glorieta — el ajuste del track terminado queda dominado por ruido de posición y la razón de velocidades divide ruido entre números pequeños.
+
+Caso real documentado en el minuto reservado (`run-44136300b4f1`): el recorrido 28 (track 410) permaneció detenido 35 segundos en la fila dentro del anillo, arrancó y se perdió en el cuadro 2,359. El track 1048 aparece en el cuadro 2,350 y durante diez cuadros simultáneos ambos registran posiciones a 2-3 píxeles de distancia — físicamente imposible para dos vehículos distintos en vista aérea: es el mismo vehículo duplicado por el tracker. El ajuste del 410 da 0.056 px/cuadro (apenas sobre el mínimo de 0.05) contra 0.189 del candidato; la razón 3.4x supera el tope de 2.5 y el enlace quedó rechazado por `velocidad_incompatible` pese a la evidencia de solape. La dirección conservadora es la correcta (la duda quedó para revisión humana, riesgo 100 en la auditoría), pero por la razón equivocada: la velocidad no informa cuando el vehículo arranca desde detención.
+
+- [ ] Cuando el track terminado queda bajo el mínimo de velocidad o cerca de él, la razón y el ángulo de velocidad no son medibles: no deben rechazar; registrar `arranque_desde_detencion` y derivar a revisión.
+- [ ] Valorar el solape simultáneo consistente (posiciones a pocos píxeles en varios cuadros compartidos) como evidencia positiva en la decisión, no solo su ausencia como no-rechazo. Hoy el solape que coincide no suma nada.
+- [ ] Regresión versionada con el caso 410/1048: ventana de ajuste, umbrales y evidencia de solape documentados.
+- [ ] No aplicar retroactivamente al minuto reservado ni a la regresión del primer minuto: sus paquetes quedan congelados con la lógica vigente al generarse; la comparación documenta la versión de reglas usada.
+
+**Cierre técnico.** La velocidad solo decide cuando ambos extremos se mueven de forma medible; los casos de arranque se resuelven por solape, apariencia y flujo, o quedan pendientes.
 
 ## Auditoría de código y video: 2026-10-30
 

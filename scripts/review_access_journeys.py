@@ -155,10 +155,16 @@ def main(argv=None):
                 final_frame=final_frame, crop_px=args.crop_px, clips=args.export_clips,
                 clip_window=args.clip_window, fps=float(run.get("source_fps") or 30.0))
         except (OSError, ValueError) as error:
-            media = {"available": False, "reason": str(error)}
+            media = {"available": False, "reason": str(error), "degraded": True}
+    media_degraded = list(media.get("degraded_cases") or [])
+    if media.get("degraded") and not media_degraded:
+        media_degraded = ["*"]
     for case in filtered:
         case["media"] = (media.get("cases") or {}).get(
             str(case["journey_number"]), {"available": False, "reason": media.get("reason", "")})
+    if media_degraded:
+        print(f"AVISO: evidencia incompleta en {len(media_degraded)} caso(s): "
+              f"{', '.join(media_degraded[:6])}; el reporte lo declara en summary.media_degraded_cases")
 
     reference = reconcile_reference(cases, args.reference_dir, rows=rows)
     candidate_diff = candidate_differences(package, candidate_package) if candidate_package else {"available": False}
@@ -166,6 +172,8 @@ def main(argv=None):
     reviewed_true = sum(bool(case.get("reviewed")) for case in filtered)
     summary = {
         "cases_total": len(cases), "cases_filtered": len(filtered),
+        "media_degraded_cases": media_degraded,
+        "media_write_errors": media.get("write_errors") or {},
         "risk": {
             "alto": sum(case["risk_score"] >= 80 for case in filtered),
             "medio": sum(0 < case["risk_score"] < 80 for case in filtered),

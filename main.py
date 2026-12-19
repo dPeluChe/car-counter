@@ -203,7 +203,8 @@ def main():
         signature=signature if cache_writer is not None or cache_reader is not None else None)
     if cache_writer is not None or cache_reader is not None:
         cfg["run_metadata"]["cache_signature"] = signature
-    journey_run_id = new_journey_run_id(journey_run_seed(args, cfg)) if journey_requested(args) else None
+    journey_run_id = (new_journey_run_id(journey_run_seed(args, cfg, sahi_enabled=use_sahi))
+                      if journey_requested(args) else None)
     journey_monitor = build_journey_monitor(
         args, cfg, start_frame=args.start_frame, fps=vid_fps, run_id=journey_run_id)
     journey_overlay = build_journey_overlay(args, fps=vid_fps, start_frame=args.start_frame)
@@ -362,6 +363,15 @@ def main():
         cfg["run_metadata"]["camera_check"] = camera_summary
     cfg["run_metadata"]["processed_duration_seconds"] = round(frame_count / vid_fps, 3) if vid_fps > 0 else None
     cfg["run_metadata"]["processed_frames"] = frame_count
+    if journey_overlay is not None and getattr(journey_overlay, "degraded", 0):
+        cfg["run_metadata"]["journey_render"] = {
+            "degraded": True,
+            "frames_with_errors": int(journey_overlay.degraded),
+            "first_error": getattr(journey_overlay, "degraded_error", ""),
+            "note": "El video de recorridos quedo incompleto; regenerar offline para evidencia",
+        }
+        log.error("Render de recorridos degradado en %d cuadros: %s",
+                  int(journey_overlay.degraded), getattr(journey_overlay, "degraded_error", ""))
     finish_journey_outputs(
         args, journey_monitor, final_frame=frame_count,
         counting_events=counter.counting_events, run_metadata=cfg["run_metadata"])
