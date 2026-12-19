@@ -11,7 +11,7 @@ from carcounter.identity_signals import (
 )
 
 MODES = ("diagnostic", "suggestions", "recovery")
-RISK_WARNINGS = {"cambio_de_carril", "sin_movimiento"}
+RISK_WARNINGS = {"cambio_de_carril", "sin_movimiento", "proyeccion_fuera_de_escena"}
 
 
 def _journey_map(journeys):
@@ -65,7 +65,8 @@ def _gap_incidents(profiles, settings, frame_provider, log_by_track, journey_by_
 
 
 def _candidate_search(ended, number, profiles, settings, config, frame_provider,
-                      counted_tracks, journey_by_track):
+                      counted_tracks, journey_by_track, global_exits=None,
+                      global_entries=None, frame_size=None):
     window_start = ended["last_frame"] - settings["before_end_frames"]
     window_end = ended["last_frame"] + settings["after_end_frames"]
     candidates = []
@@ -78,7 +79,8 @@ def _candidate_search(ended, number, profiles, settings, config, frame_provider,
             continue
         metrics = evaluate_candidate(
             ended, candidate, settings, config=config, frame_provider=frame_provider,
-            counted_tracks=counted_tracks)
+            counted_tracks=counted_tracks, global_exits=global_exits,
+            global_entries=global_entries, frame_size=frame_size)
         other_journey = journey_by_track.get(candidate["track_id"])
         if other_journey is not None and other_journey != number:
             metrics["rejected"] = True
@@ -164,8 +166,14 @@ def _fragment_cause(journey, ended, record, gap_by_track, settings, config, fina
 
 
 def analyze_identities(rows, journeys, config, *, mode="diagnostic", settings=None,
-                       frame_provider=None, track_log=None, final_frame=None):
-    """Evalúa fragmentos sin destino y candidatos; nunca cambia el aforo por sí solo."""
+                       frame_provider=None, track_log=None, final_frame=None,
+                       global_exits=None, global_entries=None, frame_size=None):
+    """Evalúa fragmentos sin destino y candidatos; nunca cambia el aforo por sí solo.
+
+    ``global_exits`` y ``global_entries`` son los IDs con salida registrada o
+    entrada confirmada en la corrida completa (no solo la muestra): un candidato
+    así ya representa a otro vehículo y se excluye antes de decidir.
+    """
     if mode not in MODES:
         raise ValueError(f"Modo de recuperación desconocido: {mode}")
     settings = _normalize_settings(settings)
@@ -226,7 +234,8 @@ def analyze_identities(rows, journeys, config, *, mode="diagnostic", settings=No
             continue
         candidates = _candidate_search(
             ended, number, profiles, settings, config, frame_provider,
-            counted_tracks, journey_by_track)
+            counted_tracks, journey_by_track, global_exits=global_exits,
+            global_entries=global_entries, frame_size=frame_size)
         decision, selected, reason = _decide(candidates)
         records.append({
             "journey_number": number, "track_id": track_id, "ended_track": ended["track_id"],

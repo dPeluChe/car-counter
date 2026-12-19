@@ -36,7 +36,8 @@ def prepare_render_rows(rows, journeys):
         analysis_end = journey.get("analysis_end_frame")
         analysis_end = int(analysis_end) if analysis_end not in (None, "") else None
         kind = row.get("kind") or "original"
-        past_end = kind == "original" and analysis_end is not None and frame > analysis_end
+        bounded = kind in ("original", "association_accepted")
+        past_end = bounded and analysis_end is not None and frame > analysis_end
         if frame < int(admission) or past_end:
             continue
         copied = dict(row)

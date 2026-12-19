@@ -254,12 +254,24 @@ def build_cases(package, rows, config, *, identity_report=None, candidate_packag
     if not original:
         raise ValueError("No hay observaciones originales para auditar")
     final_frame = int(run.get("processed_frames") or max(row["frame"] for row in original))
+    # La secuencia auditada es la canónica: originales más aceptadas, un punto por
+    # cuadro y la fila original primero, igual que el replay y el resumen derivado.
+    canonical = [row for row in rows
+                 if row.get("kind", "original") in ("original", "association_accepted")]
     by_journey, by_track = {}, {}
-    for row in original:
+    for row in canonical:
         by_track.setdefault(int(row["track_id"]), []).append(row)
         number = row.get("journey_number")
         if number not in (None, ""):
             by_journey.setdefault(int(number), []).append(row)
+    for number, grouped_rows in by_journey.items():
+        deduped = {}
+        for row in grouped_rows:
+            priority = 0 if row.get("kind", "original") == "original" else 1
+            current = deduped.get(row["frame"])
+            if current is None or (priority, int(row["track_id"])) < current[0]:
+                deduped[row["frame"]] = ((priority, int(row["track_id"])), row)
+        by_journey[number] = [entry[1] for _frame, entry in sorted(deduped.items())]
     for grouped in (by_journey, by_track):
         for track_rows in grouped.values():
             track_rows.sort(key=lambda row: row["frame"])
