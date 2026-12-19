@@ -56,10 +56,18 @@ Las variantes se generan con `scripts/recover_identities.py` en modos `diagnosti
 
 ## Referencia humana en dos pasadas
 
-Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos:
+Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos. La herramienta de anotación recorre el clip cuadro a cuadro y guarda cada marca al instante; las dos pasadas son archivos separados y ninguna ve la otra ni predicciones del detector:
 
-1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos.
-2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelviendo mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
+```bash
+env/bin/python -m scripts.annotate_minute \
+  --video output/validacion-independiente/minuto-reservado.mp4 \
+  --output output/validacion-independiente/referencia-pasada-1.csv
+```
+
+Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1`/`2`/`3` marcan la salida a Norte / Derecha superior / Derecha inferior, `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `m` limítrofe, `i` indeterminado, `q` sale. Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
+
+1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce su `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos; quien conoce los resultados del sistema no debe ser el único anotador ciego.
+2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelve mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
 3. Los casos que no se pueden resolver se marcan `indeterminado=si` con el motivo y se reportan aparte en todos los denominadores.
 
 Formato por vehículo (una fila por auto, clave humana propia):
