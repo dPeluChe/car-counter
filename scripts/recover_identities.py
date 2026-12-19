@@ -15,6 +15,7 @@ from carcounter.identity_apply import (
 from carcounter.identity_flow import VideoFrameProvider
 from carcounter.identity_recovery import MODES, analyze_identities
 from carcounter.identity_signals import recovery_settings
+from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import (
     frame_size_from_video, infer_frame_offset, read_observation_rows,
@@ -63,6 +64,8 @@ def build_parser():
     parser.add_argument("--frame-height", type=int, default=None)
     parser.add_argument("--no-video-signals", action="store_true",
                         help="No leer video; solo geometría y cinemática")
+    parser.add_argument("--allow-unprovenanced", action="store_true",
+                        help="Aceptar insumos sin firma de corrida (formato histórico, trazable)")
     for flag, key, kind, help_text in OVERRIDE_OPTIONS:
         parser.add_argument(flag, dest=key, type=kind, default=None, help=help_text)
     return parser
@@ -212,6 +215,14 @@ def main(argv=None):
         else:
             frame_size = frame_size_from_video({"video_path": video_path}, None, None)
         offset = infer_frame_offset(rows)
+        validate_audit_inputs(
+            package, rows,
+            video_path=video_path if video_path and not args.no_video_signals else None,
+            observations_path=args.observations, package_path=args.journey_package,
+            allow_unprovenanced=args.allow_unprovenanced)
+    except ProvenanceError as error:
+        print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

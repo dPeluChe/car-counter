@@ -14,8 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from carcounter.independent_evaluation import (
-    evaluate_recovery_links, evaluate_variant, read_reference)
+from carcounter.evaluation_variant import evaluate_recovery_links, evaluate_variant
+from carcounter.independent_evaluation import read_reference
+from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_render import load_journey_package
 
@@ -39,6 +40,10 @@ def parse_args(argv=None):
     parser.add_argument("--exit-tolerance", type=int, default=LIMITS_DEFAULT["exit_tolerance"])
     parser.add_argument("--position-tolerance", type=float, default=LIMITS_DEFAULT["position_tolerance"])
     parser.add_argument("--group", default="ligeros")
+    parser.add_argument("--frozen-criteria",
+                        help="criterios-congelados.json acordados; las tolerancias y el tramo deben coincidir")
+    parser.add_argument("--allow-unprovenanced", action="store_true",
+                        help="Aceptar insumos sin firma de corrida (formato histórico, trazable)")
     return parser.parse_args(argv)
 
 
@@ -49,6 +54,9 @@ def _load_json(path):
 def _evaluate(name, package_path, observations_path, reference, args):
     package = load_journey_package(package_path)
     rows = read_observation_rows(observations_path)
+    validate_audit_inputs(
+        package, rows, observations_path=str(observations_path),
+        package_path=str(package_path), allow_unprovenanced=args.allow_unprovenanced)
     evaluation = evaluate_variant(
         reference, package["journeys"], rows,
         entry_before=args.entry_before, entry_after=args.entry_after,
@@ -68,7 +76,7 @@ def _summary_rows(evaluations):
             "variant": name,
             "matched": counts.get("emparejado", 0),
             "omitted": counts.get("omitido", 0),
-            "ambiguous": counts.get("entrada_ambigua", 0),
+            "not_evaluable": counts.get("no_evaluable", 0),
             "wrong_vehicle": counts.get("vehiculo_distinto", 0),
             "destination_correct": counts.get("destino_correcto", 0),
             "destination_offset": counts.get("destino_correcto_desfasado", 0),
@@ -85,6 +93,62 @@ def _summary_rows(evaluations):
     return rows
 
 
+def _verify_frozen_criteria(args, base_package):
+    """La evaluación de aceptación debe usar las tolerancias y el tramo acordados.
+
+    Compara los parámetros efectivos contra el documento de criterios y el
+    tramo contra la corrida base: video, cuadro inicial y grupo principal.
+    """
+    criteria = _load_json(args.frozen_criteria)
+    tolerances = criteria.get("tolerancias") or criteria.get("tolerancias_propuestas") or {}
+    expected = {
+        "--entry-before": (tolerances.get("admision_antes_del_cruce_cuadros"), args.entry_before),
+        "--entry-after": (tolerances.get("admision_despues_del_cruce_cuadros"), args.entry_after),
+        "--exit-tolerance": (tolerances.get("cuadro_salida"), args.exit_tolerance),
+        "--position-tolerance": (tolerances.get("posicion_control_mediana_px"), args.position_tolerance),
+    }
+    mismatches = [
+        f"{flag}: criterios {frozen} != evaluación {actual}"
+        for flag, (frozen, actual) in expected.items()
+        if frozen is not None and float(frozen) != float(actual)
+    ]
+    group_rule = (criteria.get("reglas") or {}).get("grupo_principal")
+    if group_rule and group_rule != args.group:
+        mismatches.append(f"--group: criterios {group_rule} != evaluación {args.group}")
+    run = base_package.get("run") or {}
+    tramo = criteria.get("tramo") or {}
+    video_sha = tramo.get("video_sha256")
+    if video_sha and run.get("video_sha256") and video_sha != run["video_sha256"]:
+        mismatches.append("el video de los criterios no es el video de la corrida base")
+    start = tramo.get("cuadro_inicial_fuente")
+    if start is not None and run.get("start_frame") not in (None, "") and int(start) != int(run["start_frame"]):
+        mismatches.append(
+            f"el cuadro inicial de los criterios ({start}) no es el de la corrida ({run['start_frame']})")
+    if mismatches:
+        raise ProvenanceError("los criterios congelados no coinciden: " + "; ".join(mismatches))
+    agreement = criteria.get("acuerdo_humano") or {}
+    return {
+        "path": str(args.frozen_criteria),
+        "estado": criteria.get("estado") or "",
+        "firmado": bool(agreement.get("revisor")),
+        "verificado": True,
+    }
+
+
+def _verify_recovery_derivation(base_package, recovery_package):
+    """La variante de recuperación debe derivar de la misma corrida base."""
+    base_run = (base_package.get("run") or {}).get("run_id") or ""
+    recovery_run = recovery_package.get("run") or {}
+    derivation = recovery_run.get("derivation") or recovery_package.get("derivation") or {}
+    parent = derivation.get("parent_run_id") or ""
+    if base_run and parent and parent != base_run:
+        raise ProvenanceError(
+            f"el paquete de recuperación deriva de la corrida {parent}, no de {base_run}")
+    if base_run and not parent and not recovery_run.get("run_id") == base_run:
+        raise ProvenanceError(
+            "el paquete de recuperación no registra derivación de la corrida base")
+
+
 def main(argv=None):
     args = parse_args(argv)
     reference = read_reference(args.reference)
@@ -96,12 +160,27 @@ def main(argv=None):
     if args.recovery_report and not args.recovery_package:
         raise SystemExit("--recovery-report requiere --recovery-package")
 
-    evaluations = {
-        "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
-    }
-    if args.recovery_package:
-        evaluations["recuperacion"] = _evaluate(
-            "recuperacion", args.recovery_package, args.recovery_observations, reference, args)
+    try:
+        base_package = load_journey_package(args.base_package)
+        criteria_status = None
+        if args.frozen_criteria:
+            criteria_status = _verify_frozen_criteria(args, base_package)
+        if args.recovery_package:
+            _verify_recovery_derivation(base_package, load_journey_package(args.recovery_package))
+    except ProvenanceError as error:
+        print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
+
+    try:
+        evaluations = {
+            "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
+        }
+        if args.recovery_package:
+            evaluations["recuperacion"] = _evaluate(
+                "recuperacion", args.recovery_package, args.recovery_observations, reference, args)
+    except ProvenanceError as error:
+        print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
 
     payload = {
         "schema_version": 1,
@@ -114,6 +193,7 @@ def main(argv=None):
             "group": args.group,
         },
         "reviewed": False,
+        "frozen_criteria": criteria_status,
         "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
                  "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "
                  "su juicio esta en recovery_links por enlace."),
@@ -129,12 +209,12 @@ def main(argv=None):
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     lines = ["# Evaluación del minuto reservado", ""]
-    lines.append("| variante | emparejados | omitidos | destino correcto | destino incorrecto | sin salida | espurias | duplicados | uniones |")
+    lines.append("| variante | emparejados | omitidos | no evaluable | destino correcto | destino incorrecto | espurias | duplicados | uniones |")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in payload["summary"]:
         lines.append(
-            f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['destination_correct']} "
-            f"| {row['destination_wrong']} | {row['exit_missing']} | {row['exit_spurious']} "
+            f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['not_evaluable']} "
+            f"| {row['destination_correct']} | {row['destination_wrong']} | {row['exit_spurious']} "
             f"| {row['duplicates']} | {row['unions']} |")
     lag = evaluations["base"].get("entry_lag_frames") or []
     if lag:
