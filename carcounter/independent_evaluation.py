@@ -150,7 +150,6 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
     """
     positions = positions_index(observation_rows)
     entry_matches = match_entries(reference_rows, journeys, frame_tolerance=frame_tolerance)
-    journey_map = {int(journey["journey_number"]): journey for journey in journeys}
     journey_to_keys = defaultdict(list)
     vehicles = []
     for row in reference_rows:
@@ -242,6 +241,20 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
         if number not in matched_numbers:
             system_only.append(number)
 
+    human_routes = defaultdict(int)
+    system_routes = defaultdict(int)
+    for row in reference_rows:
+        if row["borderline"] or row["indeterminate"] or row["group"] not in ("", group):
+            continue
+        route = f"{row['access'] or '?'} -> {row['destination'] or 'sin salida'}"
+        human_routes[route] += 1
+    for record in vehicles:
+        if record.get("status") != "emparejado" or record["group"] not in ("", group):
+            continue
+        access = next((row["access"] for row in reference_rows if row["key"] == record["key"]), "?")
+        destination = record.get("system_destination") or "sin salida"
+        system_routes[f"{access or '?'} -> {destination}"] += 1
+
     main = [record for record in vehicles if record["status"] != "aparte"]
     main_group = [record for record in main if record["group"] in ("", group)]
     counts = defaultdict(int)
@@ -255,6 +268,10 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
         "unions": unions,
         "system_only_journeys": sorted(system_only),
         "counts": dict(counts),
+        "routes": {
+            "human": dict(sorted(human_routes.items())),
+            "system": dict(sorted(system_routes.items())),
+        },
         "coverage": {
             "human_vehicles": len(reference_rows),
             "in_main_evaluation": len(main_group),
@@ -263,18 +280,6 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, frame_tolera
                 1 for record in main_group if not record["control_samples"]),
         },
     }
-
-
-def route_counts(rows, *, key_destination="destination", key_access="access", group="ligeros"):
-    """Aforo por ruta acceso -> destino de un conjunto de filas ya emparejadas."""
-    totals = defaultdict(int)
-    for row in rows:
-        if row.get("group", "") not in ("", group) and "grupo_eps" in row:
-            continue
-        access = row.get("access") or row.get("acceso") or ""
-        destination = row.get(key_destination) or "sin salida"
-        totals[f"{access} -> {destination}".strip()] += 1
-    return dict(sorted(totals.items()))
 
 
 def evaluate_recovery_links(report, base_evaluation, recovery_evaluation):

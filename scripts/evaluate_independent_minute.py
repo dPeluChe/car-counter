@@ -132,6 +132,15 @@ def main(argv=None):
             f"| {row['destination_wrong']} | {row['exit_missing']} | {row['exit_spurious']} "
             f"| {row['duplicates']} | {row['unions']} |")
     lines.append("")
+    lines.append("## Aforo por ruta (humano contra sistema, variante base)")
+    lines.append("")
+    base_routes = evaluations["base"]["routes"]
+    all_routes = sorted(set(base_routes["human"]) | set(base_routes["system"]))
+    lines.append("| ruta | humano | sistema |")
+    lines.append("|---|---:|---:|")
+    for route in all_routes:
+        lines.append(f"| {route} | {base_routes['human'].get(route, 0)} | {base_routes['system'].get(route, 0)} |")
+    lines.append("")
     lines.append("Los limítrofes e indeterminados se reportan aparte en `evaluacion.json`; "
                  "los vehículos sin puntos de control no permiten descartar uniones.")
     (output / "evaluacion.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

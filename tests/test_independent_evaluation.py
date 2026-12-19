@@ -244,3 +244,20 @@ def test_duplicate_detected_when_two_journeys_match_one_key():
     assert len(result["duplicates"]) == 1
     assert result["duplicates"][0]["journey_numbers"] == [1, 2]
     assert result["system_only_journeys"] == []
+
+
+def test_route_counts_compare_human_and_system():
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, destination="Norte"),
+        ref_row("H2", 200, destination="Norte"),
+        ref_row("H3", 300, destination="Sur"),
+    ])
+    journeys = [
+        journey(1, 100, destination="Norte", exit_frame=150),
+        journey(2, 200, destination="Norte", exit_frame=250),
+        journey(3, 300, destination="", exit_frame=""),
+    ]
+    rows = obs_rows(1, range(90, 160)) + obs_rows(2, range(190, 260)) + obs_rows(3, range(290, 310))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    assert result["routes"]["human"] == {"Oeste -> Norte": 2, "Oeste -> Sur": 1}
+    assert result["routes"]["system"] == {"Oeste -> Norte": 2, "Oeste -> sin salida": 1}
