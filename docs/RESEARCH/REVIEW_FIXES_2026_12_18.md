@@ -50,9 +50,20 @@ Resultados de la regeneración con las correcciones aplicadas:
 - La re-lectura de las observaciones derivadas reproduce los mismos 42 eventos.
 - La auditoría reporta las observaciones canónicas correctas (1476/1496/843/1303) y el hueco de 40 cuadros del auto 30 como incidente en 2418→2459.
 
-## Paquete de validación independiente (en preparación)
+## Paquete de validación independiente
 
-`output/validacion-independiente/` (local, no versionado): clip limpio del minuto reservado (cuadros fuente 10,800-15,299, sin solapamiento), plantillas de anotación en dos pasadas, criterios propuestos pendientes de acuerdo humano y caché de detecciones de la corrida base. Protocolo y evaluación en [../GUIDES/INDEPENDENT_VALIDATION.md](../GUIDES/INDEPENDENT_VALIDATION.md). La evaluación no corre hasta tener la referencia humana reconciliada.
+`output/validacion-independiente/` (local, no versionado): clip limpio del minuto reservado (cuadros fuente 10,800-15,299, sin solapamiento), plantillas de anotación en dos pasadas, criterios propuestos pendientes de acuerdo humano, caché de detecciones y corrida base completa. Protocolo y evaluación en [../GUIDES/INDEPENDENT_VALIDATION.md](../GUIDES/INDEPENDENT_VALIDATION.md).
+
+Corrida base del minuto (2026-12-18, inferencia real, `run-44136300b4f1`):
+
+- 33 recorridos, 32 con salida contada (Norte 6, Derecha superior 20, Derecha inferior 6), un incompleto.
+- El incompleto es el recorrido 28: continuo sin huecos por 1,800 cuadros desde su admisión y perdido en el cuadro 2,359 sin salida; su único candidato de continuación quedó **rechazado** por velocidad incompatible, de modo que base y recuperación coinciden en 32 eventos y la duda queda para la revisión humana, como corresponde.
+- 5 recorridos presentes al inicio (limítrofes de entrada); 963,145 filas de observaciones.
+- 644 huecos del mismo ID analizados, 4 con aviso de posible cambio de vehículo.
+
+Reproducibilidad verificada el mismo día: el replay desde `detecciones.sqlite` (`--replay-detections`, mismo tramo y selección) terminó en 1m42s y produjo `recorridos.csv` byte por byte idéntico, los mismos 33 recorridos y 32 eventos con los mismos destinos y cuadros, y las 963,145 filas de `observaciones.csv` idénticas salvo la columna `run_id`. Esa columna difiere por diseño: la semilla incluye el origen de detecciones (inferencia real contra replay), de modo que una corrida de replay nunca se confunde con la de inferencia.
+
+La evaluación no corre hasta tener la referencia humana reconciliada. La plomería del evaluador (`scripts/evaluate_independent_minute.py`) se verificó de punta a punta contra una referencia sintética derivada de la regresión del primer minuto: emparejamientos, aforo por ruta, desfase de admisión y veredicto de enlaces coherentes; los pelotones de entrada simultánea (admisiones 964/971/973 del primer minuto) quedan correctamente reportados como duplicados/uniones indesligables sin puntos de control.
 
 ## Límites que siguen abiertos
 
