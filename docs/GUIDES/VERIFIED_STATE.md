@@ -18,6 +18,8 @@ Tercera actualización 2026-12-18: calibración de accesos por carril con roles 
 
 Cuarta actualización 2026-12-18: diagnóstico y recuperación opcional de fragmentos de identidad en `scripts/recover_identities.py`. Sobre la misma caché, sin recuperación y solo sugerencias conservaron 38 eventos; con recuperación se agregaron los recorridos 14, 17, 30 y 36 hasta 42, sin pérdidas ni empates. El recorrido 20 mantuvo su hueco de 18 cuadros con aviso de flujo de 18.65 px. La recuperación automática sigue apagada por defecto y no es validación humana. Detalles en [IDENTITY_RECOVERY_2026_12_18.md](../RESEARCH/IDENTITY_RECOVERY_2026_12_18.md).
 
+Quinta actualización 2026-12-18: auditoría por recorrido en `scripts/review_access_journeys.py`, invocable también desde `scripts/review_incomplete_tracks.py` con `--journey-package`. Ordenó 42 recorridos por riesgo (10 altos, 17 medios, 15 sin alertas), exportó recortes limpios y marcados de antes, durante y después, reconcilió panel, eventos y OD con `results.json`, y contrastó contra `comparativa-42.csv`, `cortes.csv` y `huecos-42.csv` sin ocultar diferencias. Las decisiones humanas se guardan aparte en `decisiones.json` con revisor, fecha, motivo, versión de corrida y deshacer; el reporte automático dejó 0 de 42 con `reviewed=true`. Detalles en [JOURNEY_AUDIT_2026_12_18.md](../RESEARCH/JOURNEY_AUDIT_2026_12_18.md).
+
 ## Capacidades y evidencia
 
 | Área | Implementación existente | Evidencia y límite |
@@ -36,6 +38,7 @@ Cuarta actualización 2026-12-18: diagnóstico y recuperación opcional de fragm
 | Video de recorridos | Render opcional en corrida y regeneración offline con puntos numerados, estelas, X de ausencias, panel de estados y estilos de capas; admite recorte, escala, reducción de cuadros y panel lateral | MP4 local de la regresión ajustada: 42 recorridos, 38 salidas y 4 interrupciones finales; equivalencia de eventos/exportaciones con dibujo encendido/apagado; cancelación y error de escritura comprobados. En vivo una ausencia se ve como tránsito sin señal hasta conocer el cierre; no es validación humana |
 | Calibración por carril | Roles `entry`/`exit`/`transit`, carril, vectores de sentido, incidencias de cobertura, comparación antes/después por recorrido y guardado confirmado de una copia | Perfil inicial contra ajustado: 30 → 38 eventos, ocho ganados, cero perdidos/cambiados de destino; replays 30/30 y 38/38 exactos. Pruebas sintéticas de sentido contrario, anillo sin salida, cruce parcial y solape de tránsito. La GUI de calibración no tuvo validación visual de escritorio |
 | Identidad y fragmentos | Búsqueda de continuaciones antes/después del corte, proyección, velocidad, dirección, tamaño, carril, solapes, flujo óptico local y apariencia; competencia uno a uno, modo diagnóstico, sugerencias y recuperación opcional | Regresión sobre la misma caché: 38 eventos sin recuperación y con sugerencias; 42 con recuperación (14, 17, 30 y 36), sin pérdidas ni empates; aviso de flujo en el hueco de 18 cuadros del recorrido 20. Recuperación apagada por defecto; no es validación humana |
+| Auditoría de recorridos | Casos por recorrido con filtros, riesgo, recortes antes/durante/después en limpio y marcado, clips opcionales, reportes por caso, reconciliación con referencias y decisiones humanas separadas con deshacer | 42 casos auditados, panel y OD consistentes con `results.json`; 4 diferencias base/candidato (38 a 42 eventos); 54/54 huecos y 4/4 cortes emparejados con diferencias documentadas; 0 revisados por humano. La GUI Tk general sigue en TODO-037 |
 | Automatización | Instalador de cron y consulta de cuota | Pruebas simuladas de condiciones. Cron no instalado; consulta real bloqueada al iniciar estado local de Codex |
 
 ## Caso reproducible local
@@ -73,7 +76,7 @@ Los máximos estimados de deriva fueron 7.8113 px en el normal y 85.2845 px en e
 
 ## Validación automática y límites
 
-La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 596 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
+La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 600 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
 
 No hay porcentaje de precisión humana confirmado, nueva calibración de todas las entradas/salidas, estabilización automática, entrenamiento de pesos, benchmark de ONNX/TensorRT ni despliegue verificado. Sus criterios están en el backlog.
 

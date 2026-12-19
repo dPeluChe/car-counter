@@ -95,10 +95,10 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P0 · Integra TODO-042 a TODO-044.** Ampliar `scripts/review_incomplete_tracks.py` y conectar la revisión con los resultados del flujo actual. El rediseño general sigue en TODO-037.
 
-- [ ] Abrir una corrida y filtrar por acceso, carril, destino, número, ID y causa. Incluir casos con destino pero con huecos o indicios de intercambio. Ordenar por riesgo y permitir inspeccionar también recorridos sin alertas.
-- [ ] Mostrar antes, durante y después en video limpio y con marcas. Poder ir al cuadro original, comparar candidatos e identificar el hueco más largo. Exportar recortes y reporte por recorrido. Contrastar con `cortes.csv`, `huecos-42.csv` y `comparativa-42.csv`.
-- [ ] Guardar decisiones humanas por separado con revisor, fecha, motivo, versión de corrida y opción de deshacer. Reabrir sin perder decisiones ni sobrescribir los datos de origen. Solo el revisor humano puede marcar `reviewed=true`. Mantener independiente la referencia ciega de TODO-028.
-- [ ] Entregar instrucciones reproducibles, versiones, perfiles, resultados base y candidato, diferencias por auto, MP4, incidencias abiertas y ejemplos de errores. Ejecutar `env/bin/python -m pytest -q`, pruebas de escritorio y replay sobre la misma caché. Verificar compatibilidad con líneas, direcciones, zonas, grupos EPS y exportaciones anteriores.
+- [x] Abrir una corrida y filtrar por acceso, carril, destino, número, ID y causa. Incluir casos con destino pero con huecos o indicios de intercambio. Ordenar por riesgo y permitir inspeccionar también recorridos sin alertas.
+- [x] Mostrar antes, durante y después en video limpio y con marcas. Poder ir al cuadro original, comparar candidatos e identificar el hueco más largo. Exportar recortes y reporte por recorrido. Contrastar con `cortes.csv`, `huecos-42.csv` y `comparativa-42.csv`.
+- [x] Guardar decisiones humanas por separado con revisor, fecha, motivo, versión de corrida y opción de deshacer. Reabrir sin perder decisiones ni sobrescribir los datos de origen. Solo el revisor humano puede marcar `reviewed=true`. Mantener independiente la referencia ciega de TODO-028.
+- [x] Entregar instrucciones reproducibles, versiones, perfiles, resultados base y candidato, diferencias por auto, MP4, incidencias abiertas y ejemplos de errores. Ejecutar `env/bin/python -m pytest -q`, pruebas de escritorio y replay sobre la misma caché. Verificar compatibilidad con líneas, direcciones, zonas, grupos EPS y exportaciones anteriores.
 
 **Cierre para revisión.** Otra persona puede reproducir la corrida, ubicar cada incidente y reconciliar panel, eventos y matriz origen/destino. Documentar aparte resultados de regresión, validación humana y limitaciones pendientes. La aceptación de exactitud corresponde a TODO-028, TODO-030 y TODO-031.
 
