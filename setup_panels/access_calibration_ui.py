@@ -199,8 +199,18 @@ def _comparison_text(report, incidents=None):
         if len(incidents) > 12:
             incident_lines += f"\n… y {len(incidents) - 12} más"
         incident_lines += "\n"
+    validity = report.get("validity") or {}
+    levels = []
+    if validity.get("requires_inference"):
+        levels.append("requiere repetir inferencia: " + ", ".join(validity["requires_inference"]))
+    if validity.get("requires_tracker"):
+        levels.append("requiere repetir tracker: " + ", ".join(validity["requires_tracker"]))
+    if validity.get("manifest_mismatches"):
+        levels.append("no coincide con la corrida grabada: " + ", ".join(validity["manifest_mismatches"][:6]))
+    level_text = "\n".join(levels) + "\n" if levels else ""
     return (
-        f"Válida: {'sí' if report['valid'] else 'no'} (cambios de inferencia: {invalid})\n"
+        f"Válida: {'sí' if report['valid'] else 'no'} (cambios de inferencia/tracker: {invalid})\n"
+        f"{level_text}"
         f"Eventos antes → después: {report['events_before']} → {report['events_after']}\n"
         f"Exactos: {totals['matches']}\n"
         f"Salidas ganadas: {totals['unexpected_actual']}  {report['unexpected_actual']}\n"
@@ -269,6 +279,9 @@ def compare_calibration_profiles(app):
     if not getattr(app, "_loaded_config", None):
         messagebox.showinfo("Comparar perfiles", "Carga primero el perfil base que quieres calibrar.")
         return
+    if getattr(app, "_calibration_compare_result", None) == "running":
+        app.status_var.set("La comparación anterior sigue en curso…")
+        return
     after = app._build_current_config()
     errors = AppConfig.from_dict(after).validate()
     if errors:
@@ -276,12 +289,52 @@ def compare_calibration_profiles(app):
         return
     rows = calibration["rows"]
     frame_size = (app.img_w, app.img_h)
-    try:
-        report = compare_access_profiles(app._loaded_config, after, rows, frame_size=frame_size)
-    except ValueError as error:
-        messagebox.showerror("Comparar perfiles", str(error))
-        return
+    before = app._loaded_config
+    manifest = ((calibration.get("package") or {}).get("run") or {}).get("config_snapshot")
+    generation = getattr(app, "_calibration_compare_generation", 0) + 1
+    app._calibration_compare_generation = generation
+    app._calibration_compare_result = "running"
+    app.status_var.set("Comparando perfiles sobre las mismas observaciones…")
 
+    def worker():
+        try:
+            report = compare_access_profiles(before, after, rows, frame_size=frame_size,
+                                             manifest=manifest)
+            incidents = coverage_incidents(rows, calibration["journeys"], after)
+            app._calibration_compare_result = (generation, "ok",
+                                               {"report": report, "incidents": incidents})
+        except ValueError as error:
+            app._calibration_compare_result = (generation, "error", str(error))
+
+    threading.Thread(target=worker, daemon=True).start()
+    app.after(100, lambda: _finish_compare(app, generation, after, rows, frame_size))
+
+
+def _finish_compare(app, generation, after, rows, frame_size):
+    result = getattr(app, "_calibration_compare_result", None)
+    if generation != getattr(app, "_calibration_compare_generation", 0):
+        return
+    if result == "running" or result is None:
+        app.after(100, lambda: _finish_compare(app, generation, after, rows, frame_size))
+        return
+    app._calibration_compare_result = None
+    _generation, status, payload = result
+    if status == "error":
+        app.status_var.set("Comparación no realizada")
+        messagebox.showerror("Comparar perfiles", payload)
+        return
+    report = payload["report"]
+    incidents = payload["incidents"]
+    calibration = getattr(app, "access_calibration", None)
+    if calibration is not None:
+        calibration["incidents"] = incidents
+    app.status_var.set(
+        f"Comparación lista: {report['events_before']} → {report['events_after']} eventos"
+        + ("" if report.get("valid") else " (invalidada)"))
+    _show_comparison_dialog(app, after, rows, frame_size, report, incidents)
+
+
+def _show_comparison_dialog(app, after, rows, frame_size, report, incidents):
     dialog = tk.Toplevel(app)
     dialog.title("Comparación antes/después")
     dialog.geometry("680x430")
@@ -290,7 +343,7 @@ def compare_calibration_profiles(app):
              anchor="w").pack(fill="x", padx=10, pady=(8, 0))
     text = tk.Text(dialog, wrap="word", height=18)
     text.pack(fill="both", expand=True, padx=10, pady=8)
-    text.insert("1.0", _comparison_text(report, refresh_calibration_incidents(app)))
+    text.insert("1.0", _comparison_text(report, incidents))
     text.configure(state="disabled")
     buttons = tk.Frame(dialog)
     buttons.pack(fill="x", pady=8)

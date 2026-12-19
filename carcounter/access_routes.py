@@ -27,31 +27,40 @@ def zone_role_errors(zones, roles):
     return errors
 
 
-def _direction_allows_exit(counter, track_id, zone):
+def _direction_exit_state(counter, track_id, zone):
+    """compatible/reverse/pending según el vector calibrado de la salida.
+
+    Sin vector la regla es geométrica (compatible). Con vector, el destino
+    queda pendiente hasta que el desplazamiento dentro de la zona alcanza
+    5 px; solo entonces se separa compatible de contrario. El segmento usa
+    las posiciones contiguas en la zona desde el primer punto disponible,
+    de modo que un vehículo que entra bien y luego se detiene conserva la
+    evidencia de su avance.
+    """
     reference = counter.zone_roles.get(zone, {}).get("direction")
     vector = counter._dir_vectors.get(reference)
     if vector is None:
-        return True
+        return "compatible"
     vx, vy = vector
     expected_norm = (vx * vx + vy * vy) ** 0.5
     trail = counter.trails.get(track_id)
     if expected_norm <= 0 or not trail or len(trail) < 2:
-        return True
+        return "pending"
     segment = []
-    for position in reversed(list(trail)[-20:]):
+    for position in reversed(list(trail)):
         if counter.get_zone_for_point(position[0], position[1]) == zone:
             segment.insert(0, position)
         else:
             break
     if len(segment) < 2:
-        return True
+        return "pending"
     dx = segment[-1][0] - segment[0][0]
     dy = segment[-1][1] - segment[0][1]
     movement_norm = (dx * dx + dy * dy) ** 0.5
     if movement_norm < 5:
-        return True
+        return "pending"
     projection = (dx * vx + dy * vy) / (movement_norm * expected_norm)
-    return projection >= -0.25
+    return "compatible" if projection >= -0.25 else "reverse"
 
 
 def update_access_route(counter, track_id, zone, cls_name):
@@ -80,12 +89,15 @@ def update_access_route(counter, track_id, zone, cls_name):
     if role != "exit":
         info.update(dest_zone=None, dest_frames=0)
         return
-    if not _direction_allows_exit(counter, track_id, zone):
+    direction_state = _direction_exit_state(counter, track_id, zone)
+    if direction_state == "reverse":
         info.update(dest_zone=None, dest_frames=0)
         return
     if zone == info["dest_zone"]:
         info["dest_frames"] += 1
     else:
         info.update(dest_zone=zone, dest_frames=1)
+    if direction_state == "pending":
+        return
     if info["dest_frames"] >= counter.min_dest_frames:
         counter._register_route(track_id, info["origin"], zone, info["class"])

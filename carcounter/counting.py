@@ -21,6 +21,10 @@ def _bbox_text(bbox):
     return " ".join(str(int(value)) for value in bbox) if bbox else ""
 
 
+PURGE_INTERVAL_FRAMES = 120
+MAX_MISSING_FRAMES = 200
+
+
 class VehicleCounter(LinesDirectionsMixin):
     """Contador de vehiculos con soporte para modos zones, lines y directions."""
 
@@ -285,7 +289,7 @@ class VehicleCounter(LinesDirectionsMixin):
 
     # ── Purge stale ───────────────────────────
 
-    def purge_stale(self, max_missing_frames=200):
+    def purge_stale(self, max_missing_frames=MAX_MISSING_FRAMES):
         """Purga tracks que no se han visto en max_missing_frames."""
         stale_ids = [
             tid for tid, tinfo in self.tracks_info.items()
