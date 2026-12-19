@@ -18,7 +18,7 @@ Tercera actualización 2026-12-18: calibración de accesos por carril con roles 
 
 Cuarta actualización 2026-12-18: diagnóstico y recuperación opcional de fragmentos de identidad en `scripts/recover_identities.py`. Sobre la misma caché, sin recuperación y solo sugerencias conservaron 38 eventos; con recuperación se agregaron los recorridos 14, 17, 30 y 36 hasta 42, sin pérdidas ni empates. El recorrido 20 mantuvo su hueco de 18 cuadros con aviso de flujo de 18.65 px. La recuperación automática sigue apagada por defecto y no es validación humana. Detalles en [IDENTITY_RECOVERY_2026_12_18.md](../RESEARCH/IDENTITY_RECOVERY_2026_12_18.md).
 
-Cuarta actualización 2026-12-18: auditoría por recorrido en `scripts/review_access_journeys.py`, invocable también desde `scripts/review_incomplete_tracks.py` con `--journey-package`. Ordenó 42 recorridos por riesgo (10 altos, 17 medios, 15 sin alertas), exportó recortes limpios y marcados de antes, durante y después, reconcilió panel, eventos y OD con `results.json`, y contrastó contra `comparativa-42.csv`, `cortes.csv` y `huecos-42.csv` sin ocultar diferencias. Las decisiones humanas se guardan aparte en `decisiones.json` con revisor, fecha, motivo, versión de corrida y deshacer; el reporte automático dejó 0 de 42 con `reviewed=true`. Detalles en [JOURNEY_AUDIT_2026_12_18.md](../RESEARCH/JOURNEY_AUDIT_2026_12_18.md).
+Quinta actualización 2026-12-18: auditoría por recorrido en `scripts/review_access_journeys.py`, invocable también desde `scripts/review_incomplete_tracks.py` con `--journey-package`. Ordenó 42 recorridos por riesgo (10 altos, 17 medios, 15 sin alertas), exportó recortes limpios y marcados de antes, durante y después, reconcilió panel, eventos y OD con `results.json`, y contrastó contra `comparativa-42.csv`, `cortes.csv` y `huecos-42.csv` sin ocultar diferencias. Las decisiones humanas se guardan aparte en `decisiones.json` con revisor, fecha, motivo, versión de corrida y deshacer; el reporte automático dejó 0 de 42 con `reviewed=true`. Detalles en [JOURNEY_AUDIT_2026_12_18.md](../RESEARCH/JOURNEY_AUDIT_2026_12_18.md).
 
 ## Capacidades y evidencia
 
@@ -76,7 +76,7 @@ Los máximos estimados de deriva fueron 7.8113 px en el normal y 85.2845 px en e
 
 ## Validación automática y límites
 
-La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 596 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
+La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 600 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
 
 No hay porcentaje de precisión humana confirmado, nueva calibración de todas las entradas/salidas, estabilización automática, entrenamiento de pesos, benchmark de ONNX/TensorRT ni despliegue verificado. Sus criterios están en el backlog.
 
