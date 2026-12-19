@@ -1,6 +1,6 @@
 # Correcciones del segundo review (`d6e8671`): evidencia y reproducción
 
-2026-12-18. Índice de verificación de la quinta entrega (TODO-051), sobre los hallazgos R1-R6 del segundo informe (`output/review-d6e8671/INFORME.md`, local no versionado). Cada reproducción del reviewer tiene aquí su corrección y su regresión versionada. Suite: 748 pruebas sin wizard, 765 con las 17 de wizard, en `fix/review-evaluator-hardening`.
+2026-12-18. Índice de verificación de la quinta entrega (TODO-051), sobre los hallazgos R1-R6 del segundo informe (`output/review-d6e8671/INFORME.md`, local no versionado). Cada reproducción del reviewer tiene aquí su corrección y su regresión versionada. Suite: 752 pruebas sin wizard, 769 con las 17 de wizard, en `fix/review-evaluator-hardening`.
 
 ## Estado por hallazgo
 
@@ -9,7 +9,7 @@
 | R1 duplicados y uniones inventados | Asignación global uno a uno (húngaro) por entrada y controles, sin usar destino para elegir; duplicado/unión solo con evidencia de control verificada; coincidencias de ventana reportadas como potenciales | `tests/test_evaluator_review_regressions.py` (5 casos test_r1) |
 | R2 aforo del sistema incorrecto | Matrices humano/sistema independientes del emparejamiento; `present_at_start` limítrofe siempre; discrepancias de grupo/acceso reportadas sin convertir la clase | 4 casos test_r2 |
 | R3 acreditación sin evidencia | Controles verificados obligatorios para acreditar identidad; cobertura insuficiente es `no_evaluable`; enlaces exigen misma clave humana estable entre variantes | 5 casos test_r3 |
-| R4 mezcla de corridas | Recuperación y evaluación comparten la procedencia del auditor; derivación verificada contra la corrida base; tolerancias y tramo contra criterios congelados | 7 casos test_r4 |
+| R4 mezcla de corridas | Recuperación y evaluación comparten la procedencia del auditor; derivación contra la corrida base; perfil efectivo contra config_snapshot; derivado con CSV base detectado; truncados con error limpio; tolerancias y tramo contra criterios congelados | 11 casos test_r4 |
 | R5 candidatos por existencia | Candidato restringido a los del incidente (elegido o alternativas); propuesta humana nueva exige `--propose-new-candidate` y evidencia en el motivo | `tests/test_audit_review_regressions.py` (4 casos test_r5) |
 | R6 comandos y congelados | Salidas de evidencia no se pisan sin `--overwrite-outputs`; verificador de hashes; evaluación admite reporte de cero enlaces como variante idéntica explícita; auditoría documentada en dos vistas | `tests/test_validation_package_protection.py` (6 casos) |
 
@@ -21,7 +21,7 @@
 
 **R3.** Referencia con solo clave, entrada y destino se lee pero nada se acredita (`no_evaluable`); dos controles con cero o una observación cubierta tampoco acreditan; enlace con clave humana distinta entre variantes es `no_evaluable`, nunca `consistente`.
 
-**R4 end-to-end.** Verificado con los datos reales del minuto: `--frozen-criteria output/validacion-independiente/criterios-congelados.json` valida tolerancias, grupo, video y cuadro inicial contra la corrida base antes de calcular; el resultado queda registrado en `evaluacion.json` (`frozen_criteria.verificado`, incluido si el acuerdo humano está firmado).
+**R4 end-to-end.** Verificado con los datos reales del minuto: la recuperación corre en modo estricto y el cruce exacto del review (observaciones del primer minuto contra el paquete del segundo) se rechaza nombrando ambos run_ids y el desplazamiento inconsistente. `--frozen-criteria output/validacion-independiente/criterios-congelados.json` valida tolerancias, grupo, video y cuadro inicial contra la corrida base antes de calcular; el resultado queda registrado en `evaluacion.json` (`frozen_criteria.verificado`, incluido si el acuerdo humano está firmado). Los cuatro cruces de la aceptación tienen regresión: corridas cruzadas, archivo truncado, derivado con CSV base y perfil distinto.
 
 **R5 end-to-end.** Verificado con datos reales del primer minuto: al auditar el paquete derivado sin `--identity-report`, las asociaciones incrustadas se cargan solas y los cuatro casos (14/17/30/36) muestran `accepted` con sus candidatos correctos en ambas vistas documentadas.
 
