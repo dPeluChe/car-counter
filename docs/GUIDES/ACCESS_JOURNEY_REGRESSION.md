@@ -104,6 +104,75 @@ Cada comando devuelve distinto de cero si cambia un destino, un cuadro de salida
 
 El comando también acepta el `observaciones.csv` nuevo exportado por `main.py`. En ese caso toma los números de `journey_number`; las correspondencias son opcionales. Las filas anteriores a la admisión del mismo ID se conservan para reproducir la confirmación de origen.
 
+
+## Calibración por carril sin repetir inferencia
+
+TODO-043 añade una capa de análisis sobre el configurador. No cambia el detector ni el tracker: usa las observaciones ya exportadas para ver dónde terminaron los recorridos y para comparar dos geometrías.
+
+### Modelo del perfil
+
+Cada zona puede guardar en `zone_roles`:
+
+- `role`: `entry`, `exit` o `transit`. Las entradas y salidas requieren `access`; el tránsito no cuenta como origen ni destino, pero permanece visible para seguir el anillo.
+- `lane`: texto libre para separar carriles o sentidos de una misma bocacalle.
+- `direction`: nombre de un vector guardado en `directions`. El vector se dibuja en el Paso 2 con "Dibujar vector de sentido" y representa el sentido esperado dentro de la salida. Si la referencia no existe, el perfil no se guarda.
+
+El esquema no limita el mapa a una sola relación: un acceso puede tener varias entradas o salidas y una salida puede recibir vehículos de varios orígenes. Las zonas `transit` no generan rutas; si se solapan con una entrada o salida, la zona de conteo tiene prioridad y el solape queda como aviso geométrico. Dos zonas de entrada/salida solapadas siguen siendo ambiguas.
+
+Cuando una salida tiene `direction`, el contador mide el desplazamiento local del track dentro de esa zona. Solo rechaza la salida si el movimiento es claramente contrario al vector; si no hay vector, movimiento suficiente o evidencia clara, conserva el comportamiento geométrico anterior. Esto evita que un carril adyacente en sentido contrario sume una salida indebida sin convertir una trayectoria curva en rechazo automático.
+
+### Vista de calibración
+
+En el Paso 2 del configurador:
+
+1. Dibuja las zonas de entrada/salida y los tramos de anillo que sean necesarios como `transit`. Mantén la ROI y las exclusiones fuera de esta comparación si no quieres invalidarla.
+2. Define roles, acceso, carril y sentido en "Definir entradas y salidas por acceso".
+3. Pulsa "Cargar recorridos para calibrar" y elige `recorridos.json`. Si `observaciones.csv` está en la misma carpeta se usa automáticamente; ambos deben pertenecer al mismo `run_id` cuando ese identificador existe.
+4. La vista superpone las trayectorias numeradas de los últimos 120 cuadros y una X por incidencia. "Siguiente X" salta al cuadro original y muestra motivo, recorrido y distancia.
+5. Edita la copia del perfil y pulsa "Comparar". El diálogo compara el perfil cargado contra la geometría actual con las mismas observaciones, sin inferencia. "Guardar copia calibrada" exige confirmación, escribe una copia, la reabre y comprueba que la comparación tras reabrir no cambie. El perfil original no se sobrescribe.
+
+La capa se recalcula cuando cambian zonas, roles, direcciones o `min_dest_frames`. Las observaciones se indexan por cuadro absoluto para no recorrer todo el CSV en cada redraw.
+
+### Incidencias reportadas
+
+| Motivo | Interpretación operativa |
+|---|---|
+| `omitted_lane` | El último punto queda fuera de la salida, pero a una distancia menor o igual que el margen configurado; sospecha de carril o polígono omitido |
+| `outside_coverage` | El último punto queda lejos de cualquier salida y fuera de las zonas de tránsito definidas |
+| `premature_exit` | El track entra en la salida menos cuadros consecutivos que `min_dest_frames` o termina ahí sin registrar salida |
+| `reverse_direction` | El desplazamiento local dentro de la salida va claramente contra el vector de sentido asignado |
+| `interrupted_in_transit` | El track se pierde dentro de una zona de tránsito; apunta más a continuidad de identidad que a cobertura de salida |
+
+El margen de carril omitido es configurable en CLI (`--lane-margin-px`, 30 por defecto). Las incidencias son hipótesis de inspección, no correcciones automáticas. Si el monitor de cámara reporta deriva o una estimación no fiable, primero aplica el diagnóstico por tramos/referencia de TODO-029: un punto "fuera de cobertura" puede ser geometría desplazada y no una zona faltante.
+
+### Comparación y cobertura por CLI
+
+```bash
+env/bin/python -m scripts.compare_access_profiles   --observations output/validacion-42-Ie8Sjs/observaciones.csv   --correspondences output/validacion-42-Ie8Sjs/correspondencias.csv   --before-config output/validacion-42-Ie8Sjs/perfil-completo.json   --after-config output/validacion-42-Ie8Sjs/perfil-ajustado.json   --output-json output/access-west/comparacion-perfiles.json   --frame-width 1920 --frame-height 1080 --fail-on-regression
+```
+
+Devuelve 1 con `--fail-on-regression` si desaparece una salida anterior, cambia un destino, hay empate/eventos múltiples o la comparación es inválida. Las salidas nuevas se reportan como ganadas y los cambios solo de cuadro se muestran aparte porque el cierre permite que varíen.
+
+```bash
+env/bin/python -m scripts.analyze_access_coverage   --observations output/agent-check-final/observaciones.csv   --journey-package output/agent-check-final/recorridos.json   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json   --output-json output/access-west/cobertura-incidencias.json   --lane-margin-px 30
+```
+
+La comparación se invalida cuando cambian video, modelo, modo, ROI, `imgsz`, confianza/filtros, exclusiones o SAHI. Esas entradas ya están horneadas en las observaciones, así que repetir el contador no representaría el perfil nuevo. Cambiar zonas, roles, carriles o vectores de sentido sí es comparable.
+
+### Evidencia de cierre local
+
+Con las observaciones fijas de la regresión oeste, perfil inicial contra ajustado:
+
+- eventos de muestra: 30 → 38;
+- ocho salidas ganadas: recorridos 7, 12, 13, 18, 20, 26, 38 y 39;
+- cero salidas perdidas, cero cambios de destino y cero empates;
+- ocho recorridos conservaron destino pero cambiaron el cuadro de salida (3, 4, 22, 25, 28, 31, 32 y 42), permitido por el criterio;
+- comparación no invalidada y `--fail-on-regression` devolvió 0.
+
+Los replays independientes posteriores al cambio de contador siguieron exactos: 30/30 con el perfil inicial y 38/38 con el ajustado. Las pruebas sintéticas cubren carril en sentido contrario, tránsito solo por el anillo, cruce parcial y prioridad de entrada/salida sobre tránsito; ninguno suma una salida indebida.
+
+El análisis de cobertura con el perfil ajustado vigente clasificó cuatro recorridos incompletos como `outside_coverage` (14, 17, 30 y 36). Eso no prueba que falte un carril físico: esos casos también son los fragmentos de identidad de TODO-044 y el perfil no tenía zonas de tránsito del anillo. Sirven como puntos de inspección, no como corrección automática.
+
 ## Nivel 2: comparar el tracker desde la caché completa
 
 Después de la corrida normal, este comando compara la muestra fija contra las observaciones automáticas. El emparejamiento es uno a uno por cuadro y posición en el acceso, por lo que no depende de que el ID del tracker se conserve. Reporta entradas faltantes, adicionales y empates sin forzar el total.

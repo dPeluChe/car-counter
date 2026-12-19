@@ -11,7 +11,7 @@ lines y directions viven en carcounter/counting_modes.py.
 from collections import deque
 from carcounter.constants import class_group
 from carcounter.logging_config import get_logger
-from carcounter.geometry import point_in_zone, point_in_zone_mask, build_zone_masks
+from carcounter.geometry import point_in_zone, build_zone_masks
 from carcounter.counting_modes import LinesDirectionsMixin
 
 log = get_logger("counting")
@@ -74,13 +74,22 @@ class VehicleCounter(LinesDirectionsMixin):
         self.frame_count = frame_count
 
     def get_zone_for_point(self, x, y):
-        """Retorna la zona donde cae (x,y). Usa masks si disponibles."""
+        """Zona activa; el tránsito nunca tapa una entrada o salida superpuesta."""
+        matches = []
         if self._zone_masks:
-            return point_in_zone_mask(x, y, self._zone_masks)
-        for name, pts in self.zones_np.items():
-            if point_in_zone(x, y, pts):
-                return name
-        return None
+            ix, iy = int(x), int(y)
+            for name, mask in self._zone_masks.items():
+                if 0 <= iy < mask.shape[0] and 0 <= ix < mask.shape[1] and mask[iy, ix]:
+                    matches.append(name)
+        else:
+            matches = [name for name, pts in self.zones_np.items() if point_in_zone(x, y, pts)]
+        if not matches:
+            return None
+        if self.zone_roles:
+            for name in matches:
+                if self.zone_roles.get(name, {}).get("role") != "transit":
+                    return name
+        return matches[0]
 
     def update(self, trk_id, cx, cy, cls_name, mode, bbox=None):
         """Dispatch al modo correcto. bbox=(x1,y1,x2,y2) opcional para multi-anchor."""

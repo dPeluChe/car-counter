@@ -72,9 +72,9 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P0 · Usa TODO-041 y los controles de TODO-033.** Ampliar `setup_panels/step2_zones.py` y `carcounter/geometry_validation.py` sobre las validaciones existentes de TODO-031.
 
-- [ ] Permitir planear un origen con una o varias salidas, o varios orígenes hacia una salida. Guardar exclusiones, sentido, accesos y destinos del análisis. Mantener visible el anillo necesario para conservar identidad. Filtrar rutas en el reporte sin eliminar el tránsito necesario para seguirlas.
-- [ ] Superponer en la vista de calibración trayectorias y últimos puntos sin destino sobre varios cuadros. Avisar de carriles omitidos, salida prematura, zonas en sentido contrario y puntos fuera de cobertura. Mostrar el motivo y el cuadro para inspección. Si la cámara desplaza la geometría, aplicar el diagnóstico de TODO-029.
-- [ ] Editar una copia del perfil, guardar, reabrir y comparar los eventos antes/después por recorrido con las mismas observaciones. Exigir confirmación para aplicar cambios. Si cambia la ROI o la inferencia, invalidar la comparación que requiera otra caché.
+- [x] Permitir planear un origen con una o varias salidas, o varios orígenes hacia una salida. Guardar exclusiones, sentido, accesos y destinos del análisis. Mantener visible el anillo necesario para conservar identidad. Filtrar rutas en el reporte sin eliminar el tránsito necesario para seguirlas.
+- [x] Superponer en la vista de calibración trayectorias y últimos puntos sin destino sobre varios cuadros. Avisar de carriles omitidos, salida prematura, zonas en sentido contrario y puntos fuera de cobertura. Mostrar el motivo y el cuadro para inspección. Si la cámara desplaza la geometría, aplicar el diagnóstico de TODO-029.
+- [x] Editar una copia del perfil, guardar, reabrir y comparar los eventos antes/después por recorrido con las mismas observaciones. Exigir confirmación para aplicar cambios. Si cambia la ROI o la inferencia, invalidar la comparación que requiera otra caché.
 
 **Cierre técnico.** Reproducir los ocho destinos adicionales sin perder ni cambiar los otros 30 destinos. Comparar también sus cuadros de salida, que pueden variar. Probar carril adyacente en sentido contrario, vehículo que solo circula por el anillo y cruce parcial. Ninguno debe sumar una salida indebida.
 
