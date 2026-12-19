@@ -112,7 +112,7 @@ def test_simultaneous_fragment_is_suggested_but_only_recovery_changes_count():
     assert variants["recuperacion"]["events"] == 1
     assert variants["recuperacion"]["gained_journeys"] == [1]
     assert variants["recuperacion"]["links_confirmed_by_exit"] == [1]
-    updated = updated_journeys(journeys, recovered, applied["associations"])
+    updated = updated_journeys(journeys, recovered, applied["associations"], derived)
     assert updated[0]["status"] == "exit_counted"
     assert updated[0]["recovered_track_ids"] == [20]
 

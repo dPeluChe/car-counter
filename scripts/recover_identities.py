@@ -216,6 +216,20 @@ def main(argv=None):
         print(f"error: {error}", file=sys.stderr)
         return 2
 
+    mapping = {}
+    for row in rows:
+        if row.get("kind", "original") == "original" and row.get("journey_number") not in (None, ""):
+            mapping.setdefault(int(row["track_id"]), int(row["journey_number"]))
+    original_counter = replay_counter(config, rows, frame_size=frame_size, frame_offset=offset)
+    original_events = sample_events(original_counter, mapping)
+    # La corrida completa decide qué candidatos ya representan a otro vehículo:
+    # con salida registrada o con entrada propia confirmada, dentro o fuera de la muestra.
+    global_exits = {int(event["track_id"]) for event in original_counter.counting_events}
+    global_entries = {
+        int(row["track_id"]) for row in original_counter.get_track_data()
+        if row.get("origin_confirmed")
+    }
+
     provider = None
     if not args.no_video_signals and video_path:
         try:
@@ -226,17 +240,11 @@ def main(argv=None):
         report = analyze_identities(
             rows, journeys, config, mode=args.mode, settings=settings,
             frame_provider=provider, track_log=args.track_log,
-            final_frame=run.get("processed_frames") or None)
+            final_frame=run.get("processed_frames") or None,
+            global_exits=global_exits, global_entries=global_entries, frame_size=frame_size)
     finally:
         if provider is not None:
             provider.close()
-
-    mapping = {}
-    for row in rows:
-        if row.get("kind", "original") == "original" and row.get("journey_number") not in (None, ""):
-            mapping.setdefault(int(row["track_id"]), int(row["journey_number"]))
-    original_events = sample_events(
-        replay_counter(config, rows, frame_size=frame_size, frame_offset=offset), mapping)
     if report["accepted_links"]:
         derived, _identity_map = build_derived_rows(rows, report["associations"])
         _counter, recovered_events = replay_recovered(
@@ -267,7 +275,7 @@ def main(argv=None):
 
     if args.mode == "recovery" and report["accepted_links"]:
         _write_observations(output / "observaciones-recuperadas.csv", derived)
-        updated = updated_journeys(journeys, recovered_events, report["associations"], fps=fps)
+        updated = updated_journeys(journeys, recovered_events, report["associations"], derived, fps=fps)
         derived_package = dict(package)
         derived_package["journeys"] = updated
         derived_package["events"] = recovered_events

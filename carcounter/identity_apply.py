@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from carcounter.journeys import continuity_metrics
 from carcounter.journey_replay import replay_counter, sample_events
 
 ACCEPTED_KINDS = ("original", "association_accepted")
@@ -84,8 +85,39 @@ def replay_recovered(config, derived_rows, associations, *, frame_size, frame_of
     return counter, events
 
 
-def updated_journeys(journeys, events, associations, *, fps=30.0):
-    """Resumen derivado que conserva los recorridos originales y agrega la salida recuperada."""
+def canonical_positions(rows, number, analysis_end):
+    """Secuencia canónica acotada de un recorrido derivado.
+
+    Mismas filas que usa el replay: originales y aceptadas del recorrido hasta
+    ``analysis_end``, una por cuadro y con la fila original del ID primario
+    primero cuando dos comparten cuadro.
+    """
+    by_frame = {}
+    for row in rows:
+        if row.get("kind", "original") not in ACCEPTED_KINDS:
+            continue
+        if int(row.get("journey_number") or 0) != int(number):
+            continue
+        frame = int(row["frame"])
+        if frame > int(analysis_end):
+            continue
+        key = (0 if row.get("kind", "original") == "original" else 1, int(row["track_id"]))
+        current = by_frame.get(frame)
+        if current is None or key < current[0]:
+            by_frame[frame] = (key, row)
+    ordered = sorted(by_frame.items())
+    return [(frame, entry[1]["x"], entry[1]["y"]) for frame, entry in ordered]
+
+
+def updated_journeys(journeys, events, associations, derived_rows=None, *, fps=30.0):
+    """Resumen derivado que conserva los recorridos originales y agrega la salida recuperada.
+
+    Los recorridos con evento o enlace se recalculan sobre la secuencia
+    canónica acotada (admisión a salida, fragmentos unidos, un punto por
+    cuadro), de modo que observaciones, último punto y huecos describen al
+    vehículo completo y no al fragmento anterior. Sin las filas derivadas el
+    resumen de un recorrido recuperado sería incompleto y se rechaza.
+    """
     journey_map = _journey_map(journeys)
     events_by_number = defaultdict(list)
     for event in events:
@@ -94,10 +126,13 @@ def updated_journeys(journeys, events, associations, *, fps=30.0):
         int(row["journey_number"]): row for row in associations
         if row.get("decision") == "accepted" and row.get("candidate_track")
     }
+    if links and derived_rows is None:
+        raise ValueError("Las filas derivadas son obligatorias para resumir recorridos recuperados")
     updated = []
     for number, original in sorted(journey_map.items()):
         row = dict(original)
         found = events_by_number.get(number, [])
+        frame_offset = int(original.get("admission_source_frame") or 0) - int(original.get("admission_frame") or 0)
         if found and row.get("exit_frame") in (None, ""):
             event = found[0]
             row.update({
@@ -107,8 +142,6 @@ def updated_journeys(journeys, events, associations, *, fps=30.0):
                 "exit_time_seconds": round((event["frame"] - 1) / float(fps), 3),
                 "analysis_end_frame": event["frame"],
                 "analysis_end_source_frame": event.get("source_frame", ""),
-                "last_observation_frame": event["frame"],
-                "last_observation_source_frame": event.get("source_frame", ""),
                 "event_count": len(found),
             })
             if number in links:
@@ -117,6 +150,18 @@ def updated_journeys(journeys, events, associations, *, fps=30.0):
         elif number in links:
             row["recovered_track_ids"] = [int(links[number]["candidate_track"])]
             row["recovery_status"] = "pending"
+        if (number in links or found) and derived_rows is not None:
+            end = row.get("analysis_end_frame")
+            if end in (None, "") and row.get("last_observation_frame") not in (None, ""):
+                end = row["last_observation_frame"]
+            positions = canonical_positions(derived_rows, number, int(end)) if end not in (None, "") else []
+            if positions:
+                metrics = continuity_metrics(positions)
+                last_frame, last_x, last_y = positions[-1]
+                row.update(metrics)
+                row["last_x"], row["last_y"] = last_x, last_y
+                row["last_observation_frame"] = last_frame
+                row["last_observation_source_frame"] = last_frame + frame_offset
         updated.append(row)
     return updated
 
