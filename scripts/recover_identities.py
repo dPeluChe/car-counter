@@ -15,6 +15,7 @@ from carcounter.identity_apply import (
 from carcounter.identity_flow import VideoFrameProvider
 from carcounter.identity_recovery import MODES, analyze_identities
 from carcounter.identity_signals import recovery_settings
+from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import (
     frame_size_from_video, infer_frame_offset, read_observation_rows,
@@ -63,6 +64,8 @@ def build_parser():
     parser.add_argument("--frame-height", type=int, default=None)
     parser.add_argument("--no-video-signals", action="store_true",
                         help="No leer video; solo geometría y cinemática")
+    parser.add_argument("--allow-unprovenanced", action="store_true",
+                        help="Aceptar insumos sin firma de corrida (formato histórico, trazable)")
     for flag, key, kind, help_text in OVERRIDE_OPTIONS:
         parser.add_argument(flag, dest=key, type=kind, default=None, help=help_text)
     return parser
@@ -212,6 +215,14 @@ def main(argv=None):
         else:
             frame_size = frame_size_from_video({"video_path": video_path}, None, None)
         offset = infer_frame_offset(rows)
+        validate_audit_inputs(
+            package, rows,
+            video_path=video_path if video_path and not args.no_video_signals else None,
+            observations_path=args.observations, package_path=args.journey_package,
+            config=config, allow_unprovenanced=args.allow_unprovenanced)
+    except ProvenanceError as error:
+        print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -259,6 +270,9 @@ def main(argv=None):
         "inputs": {
             "observations": args.observations, "journey_package": args.journey_package,
             "config": args.config, "video": video_path, "track_log": args.track_log,
+            "run_id": (package.get("run") or {}).get("run_id") or "",
+            "observations_sha256": sha256_file(args.observations),
+            "journey_package_sha256": sha256_file(args.journey_package),
         },
         "video_signals": provider is not None,
         "summary": report["summary"], "variants": variants,
@@ -267,8 +281,6 @@ def main(argv=None):
         "recovered_event_count": len(recovered_events),
         "recovered_events": recovered_events,
     }
-    (output / "report.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / "report.md").write_text(_markdown(payload), encoding="utf-8")
     _write_associations(output / "asociaciones.csv", report["associations"])
     _write_gaps(output / "huecos.csv", report["gap_incidents"])
@@ -312,6 +324,20 @@ def main(argv=None):
         proposed, _identity_map = build_derived_rows(
             rows, report["associations"], kind="proposed", skip_overlap=False)
         _write_observations(output / "propuestas-observaciones.csv", proposed)
+
+    # el reporte acredita lo que produjo: sin estas huellas la variante no puede
+    # demostrar que es exactamente lo que escribió la herramienta (quinto review)
+    observations_out = output / "observaciones-recuperadas.csv"
+    package_out = output / "recorridos-recuperados.json"
+    if observations_out.exists() and package_out.exists():
+        payload["outputs"] = {
+            "observations": str(observations_out),
+            "journey_package": str(package_out),
+            "observations_sha256": sha256_file(observations_out),
+            "journey_package_sha256": sha256_file(package_out),
+        }
+    (output / "report.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     print(output / "report.md")
     return 0

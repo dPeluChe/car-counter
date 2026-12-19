@@ -41,6 +41,9 @@ def add_journey_arguments(parser):
                        help="Capas base del render: completo, solo cajas, solo zonas o imagen limpia")
     group.add_argument("--journey-trail-length", type=int, default=45,
                        help="Observaciones recientes dibujadas por recorrido")
+    group.add_argument("--overwrite-outputs", action="store_true",
+                       help="Permitir sobrescribir salidas de evidencia existentes; "
+                            "sin esta bandera se rechazan para proteger corridas congeladas")
 
 
 def validate_journey_args(args, cfg):
@@ -52,6 +55,24 @@ def validate_journey_args(args, cfg):
     outputs = (args.output_journeys_csv or args.output_journey_events_json)
     if outputs and not cfg["raw_config"].get("zone_roles"):
         errors.append("Los reportes de recorridos requieren zone_roles en el perfil")
+    if not getattr(args, "overwrite_outputs", False):
+        from pathlib import Path as _Path
+        evidence = {
+            "--output-journey-observations-csv": args.output_journey_observations_csv,
+            "--output-journeys-csv": args.output_journeys_csv,
+            "--output-journey-events-json": args.output_journey_events_json,
+            "--output-json": getattr(args, "output_json", None)
+            if not getattr(args, "no_output_json", False) else None,
+            "--output-csv": getattr(args, "output_csv", None),
+            "--output-tracks-csv": getattr(args, "output_tracks_csv", None),
+            "--output-od-csv": getattr(args, "output_od_csv", None),
+            "--output-od-group-csv": getattr(args, "output_od_group_csv", None),
+        }
+        for flag, target in evidence.items():
+            if target and _Path(target).exists():
+                errors.append(
+                    f"{flag}: {target} ya existe; usa una carpeta nueva o "
+                    "--overwrite-outputs explícito (las salidas de evidencia no se pisan)")
     if args.journey_access and not cfg["raw_config"].get("zone_roles"):
         errors.append("--journey-access requiere zone_roles en el perfil")
     if args.journey_render and not cfg["raw_config"].get("zone_roles"):

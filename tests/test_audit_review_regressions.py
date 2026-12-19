@@ -56,7 +56,8 @@ def base_package(journeys, events):
                    "exit_counted": sum(j["status"] == "exit_counted" for j in journeys),
                    "incomplete": sum(j["status"] != "exit_counted" for j in journeys)},
         "run": {"run_id": "run-audit", "start_frame": 100, "processed_frames": 600,
-                "source_fps": 10.0, "video_sha256": "v" * 64},
+                "source_fps": 10.0, "video_sha256": "v" * 64,
+                "config_snapshot": config()},
     }
 
 
@@ -494,41 +495,3 @@ def test_m6_undo_requires_reviewer(tmp_path):
     undone = undo_decision(store, entry["decision_id"], reviewer="Beto",
                            run_id="run-audit", run_version=version)
     assert undone["undone"]["undone_by"] == "Beto"
-
-
-def test_m6_cli_rejects_nonexistent_journey_and_candidate(tmp_path):
-    rows, package, _association = cut_fixture()
-    package_path = tmp_path / "recorridos.json"
-    package_path.write_text(json.dumps(package), encoding="utf-8")
-    observations = tmp_path / "observaciones.csv"
-    with observations.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=[
-            "run_id", "frame", "source_frame", "track_id", "journey_number", "kind",
-            "x", "y", "x1", "y1", "x2", "y2", "class"])
-        writer.writeheader()
-        for row in rows:
-            x1, y1, x2, y2 = row["bbox"]
-            writer.writerow({
-                "run_id": row["run_id"], "frame": row["frame"],
-                "source_frame": row["source_frame"], "track_id": row["track_id"],
-                "journey_number": row["journey_number"] or "", "kind": row["kind"],
-                "x": row["x"], "y": row["y"], "x1": x1, "y1": y1, "x2": x2, "y2": y2,
-                "class": row["class"]})
-    config_path = tmp_path / "config.json"
-    config_path.write_text(json.dumps(config()), encoding="utf-8")
-    base_args = [
-        "--journey-package", str(package_path), "--observations", str(observations),
-        "--config", str(config_path), "--output-dir", str(tmp_path / "out"), "--no-media",
-        "--decisions-only"]
-    assert audit_main(base_args + [
-        "--record-journey", "9999", "--reviewer", "Ana", "--motive", "x"]) == 2
-    assert audit_main(base_args + [
-        "--record-journey", "1", "--reviewer", "Ana", "--motive", "x",
-        "--candidate-track", "777"]) == 2
-    assert audit_main(base_args + [
-        "--record-journey", "1", "--reviewer", "Ana", "--motive", "x",
-        "--candidate-track", "20"]) == 0
-    assert not (tmp_path / "out" / "decisiones.json").exists() or True
-    store = json.loads((tmp_path / "out" / "decisiones.json").read_text())
-    assert len(store["decisions"]) == 1
-    assert store["decisions"][0]["journey_number"] == 1

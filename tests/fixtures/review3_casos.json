@@ -1,0 +1,472 @@
+{
+ "asignacion_forzada": {
+  "humanos": [
+   {
+    "key": "A",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 100,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 30,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 30,
+      "y": 90
+     }
+    ]
+   },
+   {
+    "key": "B",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 130,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 100,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 100,
+      "y": 90
+     }
+    ]
+   }
+  ],
+  "recorridos": [
+   {
+    "journey_number": 1,
+    "admission_frame": 100,
+    "track_id": 1,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   },
+   {
+    "journey_number": 2,
+    "admission_frame": 60,
+    "track_id": 2,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   }
+  ],
+  "observaciones": [
+   {
+    "track_id": 1,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 1,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 140,
+    "x": 180,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 150,
+    "x": 180,
+    "y": 90
+   }
+  ]
+ },
+ "orden_AB": {
+  "humanos": [
+   {
+    "key": "A",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 100,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 30,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 30,
+      "y": 90
+     }
+    ]
+   },
+   {
+    "key": "B",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 101,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 80,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 80,
+      "y": 90
+     }
+    ]
+   }
+  ],
+  "recorridos": [
+   {
+    "journey_number": 1,
+    "admission_frame": 100,
+    "track_id": 1,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   },
+   {
+    "journey_number": 2,
+    "admission_frame": 100,
+    "track_id": 2,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Sur",
+    "exit_frame": 200
+   }
+  ],
+  "observaciones": [
+   {
+    "track_id": 1,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 1,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   }
+  ]
+ },
+ "orden_BA": {
+  "humanos": [
+   {
+    "key": "B",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 101,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 80,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 80,
+      "y": 90
+     }
+    ]
+   },
+   {
+    "key": "A",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 100,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 30,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 30,
+      "y": 90
+     }
+    ]
+   }
+  ],
+  "recorridos": [
+   {
+    "journey_number": 1,
+    "admission_frame": 100,
+    "track_id": 1,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   },
+   {
+    "journey_number": 2,
+    "admission_frame": 100,
+    "track_id": 2,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Sur",
+    "exit_frame": 200
+   }
+  ],
+  "observaciones": [
+   {
+    "track_id": 1,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 1,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   }
+  ]
+ },
+ "cercanos": {
+  "humanos": [
+   {
+    "key": "A",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 100,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 30,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 30,
+      "y": 90
+     }
+    ]
+   },
+   {
+    "key": "B",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 101,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 35,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 35,
+      "y": 90
+     }
+    ]
+   }
+  ],
+  "recorridos": [
+   {
+    "journey_number": 1,
+    "admission_frame": 100,
+    "track_id": 1,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   },
+   {
+    "journey_number": 2,
+    "admission_frame": 101,
+    "track_id": 2,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   }
+  ],
+  "observaciones": [
+   {
+    "track_id": 1,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 1,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 140,
+    "x": 35,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 150,
+    "x": 35,
+    "y": 90
+   }
+  ]
+ },
+ "separados": {
+  "humanos": [
+   {
+    "key": "A",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 100,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 30,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 30,
+      "y": 90
+     }
+    ]
+   },
+   {
+    "key": "B",
+    "group": "ligeros",
+    "access": "Oeste",
+    "borderline": false,
+    "indeterminate": false,
+    "entry_frame": 101,
+    "destination": "Norte",
+    "exit_frame": 200,
+    "control_points": [
+     {
+      "frame": 140,
+      "x": 80,
+      "y": 90
+     },
+     {
+      "frame": 150,
+      "x": 80,
+      "y": 90
+     }
+    ]
+   }
+  ],
+  "recorridos": [
+   {
+    "journey_number": 1,
+    "admission_frame": 100,
+    "track_id": 1,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   },
+   {
+    "journey_number": 2,
+    "admission_frame": 101,
+    "track_id": 2,
+    "access": "Oeste",
+    "group": "ligeros",
+    "exit_destination": "Norte",
+    "exit_frame": 200
+   }
+  ],
+  "observaciones": [
+   {
+    "track_id": 1,
+    "frame": 140,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 1,
+    "frame": 150,
+    "x": 30,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 140,
+    "x": 80,
+    "y": 90
+   },
+   {
+    "track_id": 2,
+    "frame": 150,
+    "x": 80,
+    "y": 90
+   }
+  ]
+ }
+}
