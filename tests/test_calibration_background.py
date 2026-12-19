@@ -277,9 +277,20 @@ def test_calibration_and_preview_never_infer_at_the_same_time(monkeypatch):
     params["use_sahi"], params["load_sahi"] = False, None
     frame = np.zeros((4, 4, 3), np.uint8)
     entries = [calib_tests.infer_with_params, CalibTestsMixin._infer_with_params]
-    consumers = [threading.Thread(target=entries[i % 2], args=(frame, params)) for i in range(4)]
+    results, errors = {}, {}
+
+    def consume(index, fn):
+        try:
+            results[index] = fn(frame, params)
+        except Exception as error:  # pragma: no cover - falla via la asercion final
+            errors[index] = error
+
+    consumers = [threading.Thread(target=consume, args=(i, entries[i % 2])) for i in range(4)]
     for consumer in consumers:
         consumer.start()
     for consumer in consumers:
         consumer.join()
     assert peak[0] == 1
+    assert not errors, f"los trabajadores fallaron: {errors}"
+    assert sorted(results) == [0, 1, 2, 3]
+    assert all(isinstance(value, list) for value in results.values())
