@@ -154,10 +154,10 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P0 · Cuarta entrega del ciclo de correcciones.** Hallazgo M8 y cierre del ciclo. Prepara TODO-028, TODO-030 y TODO-031 sin sustituir la revisión humana.
 
-- [ ] Cierre del panel en vivo (M8). Presentar el cierre a partir del resumen final o etiquetar el panel como provisional; el render offline define el estado final. Hoy una pérdida queda en "tránsito sin señal" en el video en vivo.
-- [ ] Errores degradados explícitos (M8). Propagar fallo de dibujo, cuadro ilegible, falta de espacio y escritura fallida; el resultado incompleto se comunica en el manifiesto. Completar los parámetros de `tests/test_calibration_background.py` y fallar ante excepciones de hilos (`KeyError: cross_class_iou` en `setup_panels/calib_tests.py`).
-- [ ] Una regresión versionada por hallazgo A1–A7 y M1–M8: cada prueba sintética falla antes de la corrección y pasa después.
-- [ ] Documentar los comandos con sus manifiestos para la nueva revisión; rotular resultados históricos por rama o commit; unificar la raíz de ejemplo de la guía de regresión; registrar las opciones necesarias para reconstruir la semilla de IDs.
+- [x] Cierre del panel en vivo (M8). Presentar el cierre a partir del resumen final o etiquetar el panel como provisional; el render offline define el estado final. Hoy una pérdida queda en "tránsito sin señal" en el video en vivo.
+- [x] Errores degradados explícitos (M8). Propagar fallo de dibujo, cuadro ilegible, falta de espacio y escritura fallida; el resultado incompleto se comunica en el manifiesto. Completar los parámetros de `tests/test_calibration_background.py` y fallar ante excepciones de hilos (`KeyError: cross_class_iou` en `setup_panels/calib_tests.py`).
+- [x] Una regresión versionada por hallazgo A1–A7 y M1–M8: cada prueba sintética falla antes de la corrección y pasa después.
+- [x] Documentar los comandos con sus manifiestos para la nueva revisión; rotular resultados históricos por rama o commit; unificar la raíz de ejemplo de la guía de regresión; registrar las opciones necesarias para reconstruir la semilla de IDs.
 - [ ] Preparar el paquete de validación independiente: minuto reservado sin solapamiento ni reutilización para ajustes, etiquetado en dos pasadas sobre imagen limpia, límites acordados antes de evaluar (intercambios de identidad, uniones erróneas, aforo por ruta y grupo) y comparación de base/sugerencias/recuperación contra las mismas etiquetas, incluidos omitidos, duplicados, entradas limítrofes e indeterminados.
 
 **Cierre técnico.** Suite completa sin excepciones silenciosas; comandos reproducibles entregados con manifiestos; el sistema queda listo para la validación humana en video nuevo sin recalibrar.

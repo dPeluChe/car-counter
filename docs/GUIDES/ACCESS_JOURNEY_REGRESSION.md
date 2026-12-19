@@ -44,6 +44,18 @@ Para otro tramo o perfil, cambia los archivos y límites. Para medir un solo car
 
 En la corrida local de integración se obtuvieron 42 recorridos, 38 salidas y cuatro recorridos incompletos. Eso reproduce la regresión ajustada; no demuestra exactitud física ni descarta intercambios de identidad.
 
+### Reconstruir el identificador de corrida
+
+`run_id` es el SHA-256 acortado de la semilla canónica. Para que dos corridas produzcan el mismo identificador deben coincidir todas las entradas efectivas:
+
+- contenido del perfil completo (`config_snapshot`), incluidos umbrales y geometría;
+- `video_sha256` y `model_sha256` (o ruta si el archivo no existe), detector, variante RF-DETR y dispositivo;
+- SAHI efectivo (`sahi_enabled`): combina perfil y `--no-sahi`; el flag crudo no basta porque un perfil puede desactivarlo;
+- tracker y sus parámetros, confianza efectiva, `imgsz`, origen de detecciones y versiones de Python/OpenCV/NumPy/SciPy/Ultralytics;
+- fps fuente, cuadro inicial, máximo de cuadros y la selección del recorrido (acceso, zonas, grupo, admisión y seguimiento).
+
+Una versión distinta de cualquiera de estas piezas produce otro identificador aunque las trayectorias coincidan. Las corridas históricas anteriores a este registro no incluían `sahi_enabled` efectivo, por lo que su identificador no se reconstruye con la semilla actual.
+
 ## Video numerado sin repetir inferencia
 
 Hay dos modos. Para dibujar durante la corrida, quita `--no-save`, elige `--output` y añade `--journey-render`; `--journey-render-style` acepta `full` (render normal completo), `boxes`, `zones` o `clean`, y `--journey-trail-length` controla la estela. El dibujo se hace después de actualizar contador y monitor, por lo que no participa en detección, tracking ni conteo. Sin `--journey-render` el render actual se mantiene igual.
