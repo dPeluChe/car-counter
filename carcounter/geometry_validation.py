@@ -92,13 +92,19 @@ def _exclusion_findings(kind, shapes, exclusions, errors, warnings):
                             "las detecciones con centro ahí se descartan. Revisa la exclusión.")
 
 
-def _overlap_findings(shapes, errors, warnings):
+def _overlap_findings(shapes, errors, warnings, roles=None):
+    roles = roles or {}
     names = list(shapes)
     for i, first in enumerate(names):
         for second in names[i + 1:]:
             smaller = min(shapes[first].area, shapes[second].area)
             share = shapes[first].intersection(shapes[second]).area / smaller if smaller else 0.0
-            if share >= OVERLAP_ERROR:
+            pair_roles = {roles.get(first, {}).get("role"), roles.get(second, {}).get("role")}
+            if "transit" in pair_roles:
+                if share >= OVERLAP_WARNING:
+                    warnings.append(f"Las zonas '{first}' y '{second}' se solapan {share:.0%} de la menor: "
+                                    "la entrada/salida tiene prioridad sobre el tránsito. Reduce el solape si no es intencional.")
+            elif share >= OVERLAP_ERROR:
                 errors.append(f"Las zonas '{first}' y '{second}' se solapan {share:.0%} de la menor: "
                               "un auto cae en ambas y el origen o destino es ambiguo. Sepáralas o fusiónalas.")
             elif share >= OVERLAP_WARNING:
@@ -109,6 +115,11 @@ def _overlap_findings(shapes, errors, warnings):
 def geometry_findings(config):
     """(errores, avisos) de un AppConfig; cada texto dice qué corregir."""
     errors, warnings = coordinate_errors(config), []
+    for zone, spec in (config.zone_roles or {}).items():
+        reference = spec.get("direction") if isinstance(spec, dict) else None
+        if reference and reference not in config.directions:
+            errors.append(f"Zona '{zone}' referencia el sentido '{reference}', pero ese vector no existe: "
+                          "dibuja el sentido en el Paso 2 o corrige la asignación de accesos.")
     kind, elements = _spatial_elements(config)
     roi = config.settings.inference_roi
     if roi is not None and (len(roi) != 4 or not roi[0] < roi[2] or not roi[1] < roi[3]):
@@ -122,5 +133,5 @@ def geometry_findings(config):
     if exclusions:
         _exclusion_findings(kind, shapes, exclusions, errors, warnings)
     if kind == "zona":
-        _overlap_findings(shapes, errors, warnings)
+        _overlap_findings(shapes, errors, warnings, config.zone_roles)
     return errors, warnings

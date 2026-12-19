@@ -72,6 +72,10 @@ class ZonesMixin:
         from setup_panels.access_roles import edit_access_roles
         tk.Button(self.subpanel_zones, text="Definir entradas y salidas por acceso",
                   command=lambda: edit_access_roles(self)).pack(fill="x", pady=4)
+        from setup_panels.access_directions import build_lane_direction_controls
+        build_lane_direction_controls(self.subpanel_zones, self)
+        from setup_panels.access_calibration_ui import build_access_calibration_controls
+        build_access_calibration_controls(self.subpanel_zones, self)
         self.subpanel_zones.pack(fill="x")
 
         # ── Subpanel líneas ──
@@ -306,6 +310,15 @@ class ZonesMixin:
             cx = int(np.mean(np_pts[:, 0]))
             cy = int(np.mean(np_pts[:, 1]))
             cv2.putText(base, name, (cx, cy), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+        if getattr(self, "access_calibration", None):
+            from carcounter.access_calibration import draw_calibration_overlay
+            from setup_panels.access_calibration_ui import calibration_window_rows, refresh_calibration_incidents
+            incidents = refresh_calibration_incidents(self)
+            window_rows = calibration_window_rows(self.access_calibration, self.current_frame_idx + 1, 120)
+            draw_calibration_overlay(
+                base, window_rows, incidents,
+                current_frame=self.current_frame_idx + 1, window=120, use_source_frames=True)
 
         self.display_frame_zones = base
         self._redraw()
