@@ -313,3 +313,16 @@ def test_admission_too_far_after_crossing_does_not_match():
     rows = obs_rows(1, range(150, 260))
     result = evaluate_variant(reference_rows, journeys, rows)
     assert result["vehicles"][0]["status"] == "omitido"
+
+
+def test_present_at_start_journeys_reported_as_borderline_not_spurious():
+    reference_rows = read_reference_rows([ref_row("H1", 200, destination="Norte")])
+    journeys = [
+        journey(1, 200, destination="Norte", exit_frame=250),
+        {**journey(2, 5, destination="Sur", exit_frame=100), "present_at_start": True},
+        journey(3, 400, destination="Norte", exit_frame=450),
+    ]
+    rows = obs_rows(1, range(190, 260))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    assert result["system_borderline_journeys"] == [2]
+    assert result["system_only_journeys"] == [3]

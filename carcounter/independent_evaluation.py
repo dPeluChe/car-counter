@@ -254,13 +254,18 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
             })
 
     system_only = []
+    system_borderline = []
     matched_numbers = {record.get("journey_number") for record in vehicles if record.get("journey_number") is not None}
     for record in vehicles:
         for item in record.get("extra_system_matches") or []:
             matched_numbers.add(item["journey_number"])
     for journey in journeys:
         number = int(journey["journey_number"])
-        if number not in matched_numbers:
+        if number in matched_numbers:
+            continue
+        if journey.get("present_at_start"):
+            system_borderline.append(number)
+        else:
             system_only.append(number)
 
     human_routes = defaultdict(int)
@@ -289,6 +294,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         "duplicates": duplicates,
         "unions": unions,
         "system_only_journeys": sorted(system_only),
+        "system_borderline_journeys": sorted(system_borderline),
         "counts": dict(counts),
         "routes": {
             "human": dict(sorted(human_routes.items())),

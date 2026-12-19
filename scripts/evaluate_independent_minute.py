@@ -78,6 +78,7 @@ def _summary_rows(evaluations):
             "duplicates": len(evaluation["duplicates"]),
             "unions": len(evaluation["unions"]),
             "system_only": len(evaluation["system_only_journeys"]),
+            "system_borderline": len(evaluation.get("system_borderline_journeys", [])),
             "human_vehicles": coverage["human_vehicles"],
             "in_main": coverage["in_main_evaluation"],
         })
@@ -151,6 +152,11 @@ def main(argv=None):
     lines.append("|---|---:|---:|")
     for route in all_routes:
         lines.append(f"| {route} | {base_routes['human'].get(route, 0)} | {base_routes['system'].get(route, 0)} |")
+    borderline = evaluations["base"].get("system_borderline_journeys") or []
+    spurious = evaluations["base"]["system_only_journeys"]
+    lines.append("")
+    lines.append(f"Recorridos del sistema sin referencia en la variante base: {len(spurious)} espurios "
+                 f"({spurious}) y {len(borderline)} limítrofes de inicio ({borderline}), reportados aparte.")
     lines.append("")
     lines.append("Los limítrofes e indeterminados se reportan aparte en `evaluacion.json`; "
                  "los vehículos sin puntos de control no permiten descartar uniones.")
