@@ -193,9 +193,29 @@ Criterios por defecto: ventana de ±10 cuadros y distancia máxima de 6 px en el
 
 En la corrida local de integración el reporte fue 42/42 entradas, 38 salidas exactas, cuatro sin salida en ambos lados, sin faltantes, adicionales ni empates. La admisión automática ocurrió entre 6 y 57 cuadros antes del cuadro físico de acceso anotado (mediana aproximada: 12; media: 14.98), conservando exactamente el mismo orden. Es una regresión sobre la misma caché; no es evidencia independiente de exactitud.
 
+## Recuperación opcional de identidad
+
+TODO-044 evalúa fragmentos sin destino contra inicios cercanos sin tocar el aforo. La búsqueda usa ventanas configurables (`--before-frames`, `--after-frames`), mínimo de observaciones, proyección de los últimos cuadros y comparación de velocidad, dirección, tamaño, grupo, carril, solapes, flujo óptico local y apariencia. El flujo y el color se registran como señales auxiliares: no deciden solos.
+
+```bash
+env/bin/python -m scripts.recover_identities \
+  --observations output/agent-check-final/observaciones.csv \
+  --journey-package output/agent-check-final/recorridos.json \
+  --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
+  --output-dir output/agent-identity-diagnostic \
+  --mode diagnostic
+```
+
+- `--mode diagnostic` es el valor por defecto: evalúa y reporta sin modificar el conteo.
+- `--mode suggestions` conserva el aforo original y escribe `propuestas-observaciones.csv` con las continuaciones propuestas en estilo `proposed`.
+- `--mode recovery` aplica solo enlaces aceptados, escribe `observaciones-recuperadas.csv` y `recorridos-recuperados.json` sin sobrescribir los archivos originales. Una sugerencia pendiente nunca suma una ruta.
+- El reporte incluye `variants` para comparar sin recuperación, solo sugerencias y recuperación habilitada sobre la misma caché, además de asociaciones, alternativas, motivos de rechazo y huecos del mismo ID.
+
+En la regresión local con la misma caché se obtuvieron 38 eventos sin recuperación y con sugerencias, y 42 con recuperación. Los cuatro recorridos recuperados fueron 14, 17, 30 y 36; no se perdieron eventos ni aparecieron empates. Los recorridos 14, 17 y 36 tienen candidatos que inician 1, 8 y 1 cuadros antes del corte; el 30 inicia 41 cuadros después. El recorrido 20 conserva un hueco de 18 cuadros del mismo ID con aviso de desacuerdo de flujo (18.65 px). Evidencia y límites en [IDENTITY_RECOVERY_2026_12_18](../RESEARCH/IDENTITY_RECOVERY_2026_12_18.md).
+
 ## Qué no está cubierto
 
-- No se unen fragmentos ni se recuperan cambios de ID; eso corresponde a TODO-044.
-- Las sugerencias de continuación no suman rutas.
-- El color o la apariencia no participan en la correspondencia de esta etapa.
+- La recuperación automática está apagada por defecto; los enlaces aceptados en la regresión no fueron validados por un revisor humano.
+- Las sugerencias pendientes no suman rutas.
+- El color o la apariencia no deciden solos; el flujo solo agrega avisos y no bloquea una asociación geométricamente compatible.
 - Una salida exacta en la regresión no implica que el destino físico sea correcto. La aceptación requiere la referencia humana de TODO-028 y las métricas de TODO-030/TODO-031.
