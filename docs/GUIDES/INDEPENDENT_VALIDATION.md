@@ -24,9 +24,19 @@ Reglas del tramo, fijadas antes del ensayo:
 
 ## Corrida base desde la caché
 
-La primera ejecución grabó la caché con inferencia real; toda repetición posterior usa `--replay-detections` y es determinista:
+La primera ejecución grabó la caché con inferencia real y escribió el paquete congelado **una sola vez**. Nunca se repite contra las mismas rutas: `main.py` rechaza sobrescribir salidas de evidencia existentes sin `--overwrite-outputs`, y repetir la creación invalida la comparación. Toda verificación posterior corre en una carpeta nueva y contrasta contra el manifiesto.
+
+Verificación de integridad antes y después de cualquier replay (solo lectura):
 
 ```bash
+env/bin/python -m scripts.verify_validation_package \
+  --package-dir output/validacion-independiente
+```
+
+Replay de verificación en carpeta nueva (determinista, desde caché):
+
+```bash
+mkdir -p output/replay-validacion
 env/bin/python main.py \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
   --replay-detections output/validacion-independiente/detecciones.sqlite \
@@ -34,13 +44,15 @@ env/bin/python main.py \
   --headless --no-save \
   --journey-access Oeste --journey-group ligeros \
   --journey-admission-frames 1799 --journey-followup-frames 2701 \
-  --output-journey-observations-csv output/validacion-independiente/observaciones.csv \
-  --output-journeys-csv output/validacion-independiente/recorridos.csv \
-  --output-journey-events-json output/validacion-independiente/recorridos.json \
-  --output-json output/validacion-independiente/results.json
+  --output-journey-observations-csv output/replay-validacion/observaciones.csv \
+  --output-journeys-csv output/replay-validacion/recorridos.csv \
+  --output-journey-events-json output/replay-validacion/recorridos.json \
+  --output-json output/replay-validacion/results.json
 ```
 
-Las variantes se generan con `scripts/recover_identities.py` en modos `diagnostic`, `suggestions` y `recovery` sobre las mismas observaciones, igual que en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md). La recuperación sigue apagada por defecto y sus enlaces son hipótesis hasta la revisión humana.
+El replay es correcto si `recorridos.csv` es idéntico byte a byte al congelado y las observaciones solo difieren en la columna `run_id` (la semilla incluye el origen de detecciones por diseño). Si la carpeta de replay ya tiene archivos, el comando se rechaza: cada verificación estrena carpeta o declara el pisado con `--overwrite-outputs`.
+
+Las variantes se generan con `scripts/recover_identities.py` en modos `diagnostic`, `suggestions` y `recovery` sobre las mismas observaciones, igual que en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md). La recuperación sigue apagada por defecto y sus enlaces son hipótesis hasta la revisión humana. La recuperación y la evaluación verifican la procedencia igual que el auditor: observaciones y paquete de la misma corrida, derivación contra la corrida base; insumos históricos sin firma solo con `--allow-unprovenanced` explícito.
 
 ## Referencia humana en dos pasadas
 
@@ -90,15 +102,33 @@ Los valores de esta tabla se congelan antes de correr la evaluación y se copian
 
 ## Evaluación
 
+La evaluación de aceptación verifica las tolerancias y el tramo contra los criterios congelados; un desacuerdo la detiene antes de calcular:
+
 ```bash
 env/bin/python -m scripts.evaluate_independent_minute \
   --reference output/validacion-independiente/referencia-humana.csv \
   --base-package output/validacion-independiente/recorridos.json \
   --base-observations output/validacion-independiente/observaciones.csv \
+  --frozen-criteria output/validacion-independiente/criterios-congelados.json \
+  --output-dir output/validacion-independiente/evaluacion
+```
+
+**Caso sin enlaces aceptados.** Cuando la recuperación no acepta ningún enlace no existen `recorridos-recuperados.json` ni `observaciones-recuperadas.csv`; la variante recuperada es la corrida base y no hay nada que confrontar. El comando anterior es suficiente y correcto. Si se quiere dejar constancia explícita, se admite el reporte solo:
+
+```bash
+  # argumentos adicionales, sin paquete ni observaciones derivadas
+  --recovery-report output/validacion-independiente/recuperacion/report.json
+```
+
+El reporte queda registrado como variante `identica_a_base` con sus enlaces rechazados contados; un reporte **con** enlaces aceptados exige el paquete derivado real y nunca se declara idéntico.
+
+**Caso con enlaces aceptados.** Si una recuperación futura acepta enlaces, la evaluación agrega la variante real:
+
+```bash
+  # argumentos adicionales al comando base
   --recovery-report output/validacion-independiente/recuperacion/report.json \
   --recovery-package output/validacion-independiente/recuperacion/recorridos-recuperados.json \
-  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv \
-  --output-dir output/validacion-independiente/evaluacion
+  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv
 ```
 
 El reporte compara base y recuperación contra las mismas etiquetas y desglosa (no hay variante de solo sugerencias porque las propuestas no alteran el conteo; su juicio va enlace por enlace en `recovery_links`):

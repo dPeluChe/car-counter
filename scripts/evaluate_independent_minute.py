@@ -156,9 +156,19 @@ def main(argv=None):
     output.mkdir(parents=True, exist_ok=True)
 
     if args.recovery_package and not args.recovery_observations:
-        raise SystemExit("--recovery-package requiere --recovery-observations")
+        print("error: --recovery-package requiere --recovery-observations", file=sys.stderr)
+        return 2
+
+    zero_link_report = None
     if args.recovery_report and not args.recovery_package:
-        raise SystemExit("--recovery-report requiere --recovery-package")
+        zero_link_report = _load_json(args.recovery_report)
+        accepted = [row for row in zero_link_report.get("associations", [])
+                    if row.get("applied") or row.get("decision") == "accepted"]
+        if accepted:
+            print("error: --recovery-report sin --recovery-package solo se admite con cero "
+                  "enlaces aceptados; este reporte tiene enlaces aplicados y la variante "
+                  "derivada es real", file=sys.stderr)
+            return 2
 
     try:
         base_package = load_journey_package(args.base_package)
@@ -182,6 +192,15 @@ def main(argv=None):
         print(f"error de procedencia: {error}", file=sys.stderr)
         return 2
 
+    identical_variant = None
+    if zero_link_report is not None:
+        identical_variant = {
+            "status": "identica_a_base",
+            "reason": "el reporte de recuperación no tiene enlaces aceptados; "
+                      "la variante recuperada es la corrida base, sin salidas inventadas",
+            "report": str(args.recovery_report),
+        }
+
     payload = {
         "schema_version": 1,
         "reference": str(args.reference),
@@ -194,6 +213,7 @@ def main(argv=None):
         },
         "reviewed": False,
         "frozen_criteria": criteria_status,
+        "recovery_variant": identical_variant,
         "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
                  "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "
                  "su juicio esta en recovery_links por enlace."),
@@ -204,6 +224,13 @@ def main(argv=None):
         report = _load_json(args.recovery_report)
         payload["recovery_links"] = evaluate_recovery_links(
             report, evaluations["base"], evaluations["recuperacion"])
+    elif zero_link_report is not None:
+        rejected = [row for row in zero_link_report.get("associations", [])
+                    if not row.get("applied") and row.get("decision") != "accepted"]
+        payload["recovery_links"] = {
+            "note": "sin enlaces aceptados; nada que confrontar contra la referencia",
+            "rejected_count": len(rejected),
+        }
 
     (output / "evaluacion.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -216,6 +243,9 @@ def main(argv=None):
             f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['not_evaluable']} "
             f"| {row['destination_correct']} | {row['destination_wrong']} | {row['exit_spurious']} "
             f"| {row['duplicates']} | {row['unions']} |")
+    if identical_variant:
+        lines.append("")
+        lines.append(f"Variante recuperación: {identical_variant['status']} — {identical_variant['reason']}.")
     lag = evaluations["base"].get("entry_lag_frames") or []
     if lag:
         median = lag[len(lag) // 2] if len(lag) % 2 else (lag[len(lag) // 2 - 1] + lag[len(lag) // 2]) / 2
