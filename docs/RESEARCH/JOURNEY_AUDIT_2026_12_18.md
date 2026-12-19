@@ -47,4 +47,4 @@ Ejemplos de diferencias registradas, no ocultadas:
 - Las pruebas verifican que el reporte automático deja `reviewed=false`, que solo el comando explícito con revisor y motivo puede marcarlo, que deshacer conserva el historial y que reabrir el directorio no pierde decisiones.
 - No se ejecutó una revisión humana real ni se crearon decisiones en la salida de evidencia. La aceptación de exactitud sigue en TODO-028, TODO-030 y TODO-031.
 - La interfaz Tk de escritorio no se rediseñó; eso corresponde a TODO-037. Las pruebas de escritorio disponibles son las de la suite y la exportación/lectura de recortes y clips con OpenCV. Las pruebas Tk ocultas siguen colgadas en este entorno.
-- `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` aprobó 580 pruebas, incluidas 4 nuevas de `tests/test_journey_audit.py`. Las 10 pruebas no gráficas del wizard mantienen su estado previo.
+- `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` aprobó 580 pruebas en la rama `feat/journey-audit` (600 en `main` tras la integración en `00065b6`), incluidas 4 nuevas de `tests/test_journey_audit.py`. Las 10 pruebas no gráficas del wizard mantienen su estado previo.

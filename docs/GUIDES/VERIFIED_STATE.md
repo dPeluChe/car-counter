@@ -82,7 +82,7 @@ Los máximos estimados de deriva fueron 7.8113 px en el normal y 85.2845 px en e
 
 ## Validación automática y límites
 
-La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18) aprobó 600 pruebas. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real.
+La última ejecución de `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` (2026-12-18, rama `fix/review-validation-package`) aprobó 662 pruebas. Conteos históricos por commit: 580 en la rama `feat/journey-audit`, 600 en `main` tras la integración `00065b6`, 621 con TODO-046, 640 con TODO-047 y 652 con TODO-048. Además aprobaron las 10 pruebas no gráficas de `tests/test_wizard.py`; al entrar en las pruebas Tk ocultas el proceso quedó colgado en este entorno, limitación ya conocida y pendiente en el trabajo de UI. Las de API usan `TestClient`: no validan el servicio durante un procesamiento real. `pytest.ini` convierte las excepciones de hilos en fallos de la suite.
 
 No hay porcentaje de precisión humana confirmado, nueva calibración de todas las entradas/salidas, estabilización automática, entrenamiento de pesos, benchmark de ONNX/TensorRT ni despliegue verificado. Sus criterios están en el backlog.
 

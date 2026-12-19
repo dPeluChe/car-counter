@@ -17,7 +17,7 @@ La admisión automática usa la geometría del perfil. No afirma que ese cuadro 
 
 ## Corrida normal desde la caché del acceso oeste
 
-El material local de la regresión está en `output/validacion-42-Ie8Sjs/`. No se versiona. La corrida de abajo reproduce el tramo del prototipo: original desde el cuadro 5396, 4,500 cuadros procesados, un minuto de admisión (1,799 cuadros) y 2,701 cuadros posteriores. La caché se rechaza si cambian video, modelo, ROI, resolución, SAHI, confianza o cuadro inicial.
+El material local de la regresión está en `output/validacion-42-Ie8Sjs/`. No se versiona. Convención de esta guía: `validacion-42-Ie8Sjs` es el paquete de evidencia histórica y solo se lee; todo lo que generan los comandos del ejemplo queda bajo una sola raíz, `output/access-west/`, y los pasos posteriores consumen esa raíz. La corrida de abajo reproduce el tramo del prototipo: original desde el cuadro 5396, 4,500 cuadros procesados, un minuto de admisión (1,799 cuadros) y 2,701 cuadros posteriores. La caché se rechaza si cambian video, modelo, ROI, resolución, SAHI, confianza o cuadro inicial.
 
 ```bash
 env/bin/python main.py \
@@ -154,7 +154,7 @@ env/bin/python -m scripts.compare_access_profiles   --observations output/valida
 Devuelve 1 con `--fail-on-regression` si desaparece una salida anterior, cambia un destino, hay empate/eventos múltiples o la comparación es inválida. Las salidas nuevas se reportan como ganadas y los cambios solo de cuadro se muestran aparte porque el cierre permite que varíen.
 
 ```bash
-env/bin/python -m scripts.analyze_access_coverage   --observations output/agent-check-final/observaciones.csv   --journey-package output/agent-check-final/recorridos.json   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json   --output-json output/access-west/cobertura-incidencias.json   --lane-margin-px 30
+env/bin/python -m scripts.analyze_access_coverage   --observations output/access-west/observaciones.csv   --journey-package output/access-west/recorridos.json   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json   --output-json output/access-west/cobertura-incidencias.json   --lane-margin-px 30
 ```
 
 La comparación se invalida cuando cambian video, modelo, modo, ROI, `imgsz`, confianza/filtros, exclusiones o SAHI. Esas entradas ya están horneadas en las observaciones, así que repetir el contador no representaría el perfil nuevo. Cambiar zonas, roles, carriles o vectores de sentido sí es comparable.
@@ -199,10 +199,10 @@ TODO-044 evalúa fragmentos sin destino contra inicios cercanos sin tocar el afo
 
 ```bash
 env/bin/python -m scripts.recover_identities \
-  --observations output/agent-check-final/observaciones.csv \
-  --journey-package output/agent-check-final/recorridos.json \
+  --observations output/access-west/observaciones.csv \
+  --journey-package output/access-west/recorridos.json \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
-  --output-dir output/agent-identity-diagnostic \
+  --output-dir output/access-west/recuperacion \
   --mode diagnostic
 ```
 
@@ -219,15 +219,15 @@ TODO-045 amplía `scripts/review_incomplete_tracks.py`: cuando recibe `--journey
 
 ```bash
 env/bin/python -m scripts.review_access_journeys \
-  --journey-package output/agent-check-final/recorridos.json \
-  --observations output/agent-check-final/observaciones.csv \
+  --journey-package output/access-west/recorridos.json \
+  --observations output/access-west/observaciones.csv \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
-  --identity-report output/agent-identity-recovery-v2/report.json \
-  --candidate-package output/agent-identity-recovery-v2/recorridos-recuperados.json \
+  --identity-report output/access-west/recuperacion/report.json \
+  --candidate-package output/access-west/recuperacion/recorridos-recuperados.json \
   --reference-dir output/validacion-42-Ie8Sjs \
-  --results-json output/agent-check-final/results.json \
+  --results-json output/access-west/results.json \
   --video assets/glorieta_normal.mp4 \
-  --output-dir output/agent-journey-audit
+  --output-dir output/access-west/auditoria
 ```
 
 Filtros disponibles: `--access`, `--lane`, `--destination`, `--cause`, `--journey-number` y `--track-id` (estos dos repetibles). Sin filtros se muestran también los recorridos sin alertas. Cada caso incluye `risk_score` y `risk_reasons`, incidentes separados por tipo (corte de identidad, hueco, salida, fin), asociación de identidad, candidatos, resultado candidato si se entrega, y momentos `antes`, `durante` y `despues` por incidente con cuadro relativo y original.
@@ -253,11 +253,11 @@ Las decisiones humanas se guardan aparte en `decisiones.json` (o `--decisions`).
 
 ```bash
 env/bin/python -m scripts.review_access_journeys --journey-package ... --observations ... --config ... \
-  --output-dir output/agent-journey-audit --record-journey 14 --record-decision confirmed \
+  --output-dir output/access-west/auditoria --record-journey 14 --record-decision confirmed \
   --reviewer "Nombre del revisor" --motive "Revisado en video limpio y marcado" --reviewed --decisions-only
 
 env/bin/python -m scripts.review_access_journeys --journey-package ... --observations ... --config ... \
-  --output-dir output/agent-journey-audit --undo-decision d0001 --reviewer "Nombre del revisor" --decisions-only
+  --output-dir output/access-west/auditoria --undo-decision d0001 --reviewer "Nombre del revisor" --decisions-only
 ```
 
 Deshacer una decisión reactiva la anterior si existía y conserva el historial. El archivo de decisiones registra `run_id`, versión de corrida, revisor, fecha, motivo y `reviewed`; rechaza mezclar corridas o versiones distintas. La referencia ciega de TODO-028 y los archivos de la corrida no se modifican.

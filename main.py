@@ -203,7 +203,8 @@ def main():
         signature=signature if cache_writer is not None or cache_reader is not None else None)
     if cache_writer is not None or cache_reader is not None:
         cfg["run_metadata"]["cache_signature"] = signature
-    journey_run_id = new_journey_run_id(journey_run_seed(args, cfg)) if journey_requested(args) else None
+    journey_run_id = (new_journey_run_id(journey_run_seed(args, cfg, sahi_enabled=use_sahi))
+                      if journey_requested(args) else None)
     journey_monitor = build_journey_monitor(
         args, cfg, start_frame=args.start_frame, fps=vid_fps, run_id=journey_run_id)
     journey_overlay = build_journey_overlay(args, fps=vid_fps, start_frame=args.start_frame)
