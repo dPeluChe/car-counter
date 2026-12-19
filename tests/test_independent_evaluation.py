@@ -9,7 +9,8 @@ import json
 
 import pytest
 
-from carcounter.evaluation_variant import evaluate_recovery_links, evaluate_variant
+from carcounter.evaluation_links import evaluate_recovery_links
+from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import (
     match_entries, positions_index, read_reference)
 from scripts.evaluate_independent_minute import main as evaluate_main
@@ -72,7 +73,7 @@ def read_reference_rows(rows):
                 for chunk in (row.get("puntos_control") or "").split(";") if chunk.strip()],
             "destination": row["destino"],
             "exit_frame": int(row["cuadro_salida"]) if row["cuadro_salida"] not in ("", None) else None,
-            "end_frame": None,
+            "end_frame": int(row["cuadro_fin"]) if row.get("cuadro_fin") not in ("", None) else None,
             "borderline": row.get("entrada_limitrofe", "").lower() == "si",
             "indeterminate": row.get("indeterminado", "").lower() == "si",
             "notes": row.get("notas", ""),
@@ -384,3 +385,116 @@ def test_cli_end_to_end(tmp_path):
     result = json.loads((output / "evaluacion.json").read_text(encoding="utf-8"))
     assert result["reviewed"] is False
     assert result["summary"][0]["matched"] == 1
+
+
+# --- Regresiones del tercer review: reglas de borde y cierre al importar ---
+
+def test_review3_entry_after_admission_close_becomes_borderline_automatically(tmp_path):
+    """La entrada del cuadro 2040 con admisión hasta 1799 no puede quedar
+    como omitida del denominador: se vuelve limítrofe al importar."""
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [ref_row("H1", 2040, cuadro_salida=2100, cuadro_fin=2105)])
+    rows = read_reference(reference, admission_end=1799, total_frames=4500)
+    assert rows[0]["borderline"] is True
+    assert rows[0]["auto_borderline"] is True
+    result = evaluate_variant(rows, [], [])
+    assert result["vehicles"][0]["status"] == "aparte"
+
+
+def test_review3_admission_boundary_frames_1_and_1799_count(tmp_path):
+    """Los cuadros 1 y 1799 entran en la ventana; el cierre no los excluye."""
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [ref_row("H1", 1), ref_row("H2", 1799, cuadro_salida=1850, cuadro_fin=1855)])
+    rows = read_reference(reference, admission_end=1799, total_frames=4500)
+    assert all(not row["borderline"] for row in rows)
+
+
+def test_review3_frame_1800_is_the_first_late_entry(tmp_path):
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [ref_row("H1", 1800, cuadro_salida=1900, cuadro_fin=1905)])
+    rows = read_reference(reference, admission_end=1799, total_frames=4500)
+    assert rows[0]["auto_borderline"] is True
+
+
+def test_review3_frame_beyond_clip_end_is_an_error(tmp_path):
+    """El cuadro 4501 no existe en un clip de 4500: error, no silencio."""
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [ref_row("H1", 100, cuadro_salida=4501, cuadro_fin=4501)])
+    with pytest.raises(ValueError, match="fuera del tramo"):
+        read_reference(reference, admission_end=1799, total_frames=4500)
+    # y el cuadro 4500 sí es válido
+    reference2 = tmp_path / "ref2.csv"
+    write_reference(reference2, [ref_row("H1", 100, cuadro_salida=4500, cuadro_fin=4500)])
+    rows = read_reference(reference2, admission_end=1799, total_frames=4500)
+    assert rows[0]["exit_frame"] == 4500
+
+
+def test_review3_draft_without_closure_is_rejected(tmp_path):
+    """Entrada y dos controles sin salida ni fin: el borrador no es referencia."""
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [
+        ref_row("H1", 100, puntos_control="120:30:10;135:30:10",
+                destino="", cuadro_salida="", cuadro_fin=""),
+    ])
+    with pytest.raises(ValueError, match="borrador sin cierre"):
+        read_reference(reference)
+
+
+def test_review3_no_exit_with_end_frame_is_a_valid_closure(tmp_path):
+    """Sin salida observada con fin de visibilidad: cierre legítimo."""
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [
+        ref_row("H1", 100, destino="", cuadro_salida="", cuadro_fin=4400),
+    ])
+    rows = read_reference(reference)
+    assert rows[0]["exit_frame"] is None
+    assert rows[0]["end_frame"] == 4400
+
+
+def test_review3_indeterminate_requires_motive(tmp_path):
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [ref_row("H1", 100, indeterminado="si", notas="")])
+    with pytest.raises(ValueError, match="indeterminado sin motivo"):
+        read_reference(reference)
+    reference2 = tmp_path / "ref2.csv"
+    write_reference(reference2, [ref_row("H1", 100, indeterminado="si",
+                                         notas="oculto en peloton")])
+    rows = read_reference(reference2)
+    assert rows[0]["indeterminate"] is True
+
+
+def test_review3_system_exit_after_human_observation_end_is_not_spurious(tmp_path):
+    """Sin salida observada hasta el 4000 y salida del sistema en 4200: la
+    referencia no cubre ese tramo, no puede declararse espuria."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, destino="", cuadro_salida="", cuadro_fin=4000,
+                puntos_control="120:30:10;135:30:10"),
+    ])
+    journeys = [journey(1, 100, destination="Norte", exit_frame=4200)]
+    rows = obs_rows(1, range(95, 4250), x=30, y=10)
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record.get("destination_check") == "fuera_de_observacion"
+    # pero una salida del sistema dentro de la observación sí es evidencia espuria
+    journeys2 = [journey(1, 100, destination="Norte", exit_frame=3000)]
+    result2 = evaluate_variant(reference_rows, journeys2, rows)
+    assert result2["vehicles"][0].get("destination_check") == "salida_espuria"
+
+
+def test_review3_empty_reference_requires_explicit_confirmation(tmp_path):
+    """La plantilla vacía no puede evaluarse sin confirmación explícita."""
+    from scripts.evaluate_independent_minute import main as evaluate_main
+    reference = tmp_path / "ref.csv"
+    write_reference(reference, [])
+    package_path = tmp_path / "recorridos.json"
+    package_path.write_text(json.dumps({
+        "journeys": [], "events": [], "totals": {},
+        "run": {"run_id": "run-a", "processed_frames": 100},
+    }), encoding="utf-8")
+    observations = tmp_path / "obs.csv"
+    observations.write_text("run_id,frame,source_frame,track_id,kind,x,y\n", encoding="utf-8")
+    code = evaluate_main([
+        "--reference", str(reference), "--base-package", str(package_path),
+        "--base-observations", str(observations), "--output-dir", str(tmp_path / "eval")])
+    assert code == 2
+    assert not (tmp_path / "eval" / "evaluacion.json").exists()

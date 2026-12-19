@@ -204,7 +204,7 @@ def test_r3_two_controls_one_covered_gives_no_credit():
 def test_r3_link_not_consistent_when_reference_key_changes_between_variants():
     """Caso del reviewer: la base vincula el recorrido con H1 y la
     recuperación con H2. No puede acreditarse como consistente."""
-    from carcounter.evaluation_variant import evaluate_recovery_links
+    from carcounter.evaluation_links import evaluate_recovery_links
     report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 99}]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente", "status": "emparejado"},
@@ -220,7 +220,7 @@ def test_r3_link_not_consistent_when_reference_key_changes_between_variants():
 def test_r3_no_overwrite_of_records_with_same_journey_number():
     """Dos registros humanos no pueden compartir un número de recorrido sin
     que salte un error en vez de sobrescribirse uno al otro."""
-    from carcounter.evaluation_variant import evaluate_recovery_links
+    from carcounter.evaluation_links import evaluate_recovery_links
     import pytest
     report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 1}]}
     base = {"vehicles": [
@@ -261,7 +261,7 @@ def _signed_inputs(tmp_path, run_id="run-a", obs_run_id=None):
                       "exit_destination": "Norte", "exit_frame": 25, "status": "exit_counted",
                       "access": "Oeste", "group": "ligeros"}],
         "events": [], "totals": {"journeys": 1},
-        "run": {"run_id": run_id, "source_fps": 30.0, "processed_frames": 100},
+        "run": {"run_id": run_id, "source_fps": 30.0, "processed_frames": 200},
     }), encoding="utf-8")
     return observations, package_path
 
@@ -387,6 +387,7 @@ def test_r4_frozen_criteria_agreement_is_verified_and_recorded(tmp_path):
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     criteria = tmp_path / "criterios.json"
     criteria.write_text(json.dumps({
+        "schema_version": 1,
         "estado": "acordado",
         "tolerancias_propuestas": {
             "admision_antes_del_cruce_cuadros": 60,
@@ -407,6 +408,73 @@ def test_r4_frozen_criteria_agreement_is_verified_and_recorded(tmp_path):
     payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
     assert payload["frozen_criteria"]["verificado"] is True
     assert payload["frozen_criteria"]["firmado"] is True
+
+
+def test_r4_unsigned_criteria_make_the_result_provisional(tmp_path):
+    """Sin acuerdo humano firmado el resultado no puede leerse como aceptación."""
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    criteria = tmp_path / "criterios.json"
+    criteria.write_text(json.dumps({
+        "schema_version": 1,
+        "estado": "propuesto_pendiente_de_acuerdo_humano",
+        "acuerdo_humano": {"revisor": "", "fecha": ""},
+    }), encoding="utf-8")
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--frozen-criteria", str(criteria),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 0
+    payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
+    assert payload["resultado"]["nivel"] == "provisional"
+    assert any("acuerdo humano" in reason for reason in payload["resultado"]["razones"])
+
+
+def test_r4_signed_criteria_with_registered_reference_give_acceptance_level(tmp_path):
+    """Criterios firmados con el sha256 de la referencia registrada: nivel aceptación."""
+    import hashlib
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    digest = hashlib.sha256(reference.read_bytes()).hexdigest()
+    criteria = tmp_path / "criterios.json"
+    criteria.write_text(json.dumps({
+        "schema_version": 1,
+        "estado": "acordado",
+        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
+        "referencia": {"sha256": digest, "reconciliada_por": "revisor-eps"},
+    }), encoding="utf-8")
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--frozen-criteria", str(criteria),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 0
+    payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
+    assert payload["resultado"]["nivel"] == "aceptacion"
+    assert payload["resultado"]["razones"] == []
+
+
+def test_r4_reference_other_than_the_registered_one_stays_provisional(tmp_path):
+    """Una referencia distinta de la reconciliada registrada no da aceptación."""
+    reference, package_path, observations = _evaluation_fixture(tmp_path)
+    criteria = tmp_path / "criterios.json"
+    criteria.write_text(json.dumps({
+        "schema_version": 1,
+        "estado": "acordado",
+        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
+        "referencia": {"sha256": "0" * 64, "reconciliada_por": "revisor-eps"},
+    }), encoding="utf-8")
+    code = evaluate_main([
+        "--reference", str(reference),
+        "--base-package", str(package_path),
+        "--base-observations", str(observations),
+        "--frozen-criteria", str(criteria),
+        "--output-dir", str(tmp_path / "eval")])
+    assert code == 0
+    payload = json.loads((tmp_path / "eval" / "evaluacion.json").read_text(encoding="utf-8"))
+    assert payload["resultado"]["nivel"] == "provisional"
+    assert any("no es la reconciliada" in reason for reason in payload["resultado"]["razones"])
 
 
 # --- R4 aceptación: los cuatro cruces del informe ---
@@ -473,3 +541,178 @@ def test_r4_run_cross_rejected_in_evaluation(tmp_path):
         "--base-package", str(package_path),
         "--base-observations", str(observations),
         "--output-dir", str(tmp_path / "eval")]) == 2
+
+
+# --- R1: el acceso pesa en la asignación y las alternativas se conservan ---
+
+def test_r1_access_consistent_candidate_wins_without_control_evidence():
+    """Dos admisiones en ventana y ningún control verificable: la del acceso
+    anotado gana aunque la del otro acceso caiga más cerca en cuadros. La
+    discrepancia del perdedor no desaparece: queda en las alternativas."""
+    reference_rows = read_reference_rows([ref_row("H1", 100)])
+    journeys = [
+        journey(1, 100, access="Sur"),   # delta 0 pero acceso en conflicto
+        journey(2, 108, access="Oeste"),  # delta +8 con acceso consistente
+    ]
+    rows = obs_rows(1, range(90, 130)) + obs_rows(2, range(90, 130))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["journey_number"] == 2
+    assert record["access_conflict"] is False
+    alternatives = record["alternatives"]
+    assert len(alternatives) == 1
+    assert alternatives[0]["journey_number"] == 1
+    assert alternatives[0]["access_conflict"] is True
+    assert alternatives[0]["control_state"] == "sin_controles"
+
+
+def test_r1_access_conflict_does_not_prevent_verified_assignment():
+    """Un conflicto de acceso no impide emparejar cuando los controles
+    verifican: es el mismo vehículo con clasificación errónea, y la
+    discrepancia se reporta aparte."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, puntos_control="120:30:10;135:30:10"),
+    ])
+    journeys = [journey(1, 100, access="Sur")]
+    rows = obs_rows(1, range(95, 190), x=30, y=10)
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["status"] == "emparejado"
+    assert record["access_conflict"] is True
+    kinds = [d["kind"] for d in result["classification_discrepancies"]]
+    assert "acceso" in kinds
+
+
+def test_r1_verified_evidence_beats_access_consistency():
+    """La evidencia de control verificada pesa más que el acceso: si el
+    recorrido en conflicto verifica y el consistente no tiene cobertura,
+    gana el verificado y el acceso queda como discrepancia reportada."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, puntos_control="120:30:10;135:30:10"),
+    ])
+    journeys = [
+        journey(1, 100, access="Sur"),   # verificado pero acceso en conflicto
+        journey(2, 105, access="Oeste"),  # acceso consistente sin cobertura
+    ]
+    rows = obs_rows(1, range(95, 190), x=30, y=10) + obs_rows(2, range(200, 210))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["journey_number"] == 1
+    assert record["status"] == "emparejado"
+
+
+# --- R2: los residuales de grupo no inflan ni se esconden ---
+
+def test_r2_ungrouped_and_other_group_journeys_reconcile_without_inflating():
+    """Un recorrido sin grupo y uno pesado no entran a la matriz de ligeros:
+    quedan en los residuales y la reconciliación sigue cuadrando."""
+    reference_rows = read_reference_rows([ref_row("H1", 100)])
+    journeys = [
+        journey(1, 100),
+        journey(2, 200, group=""),               # sin grupo
+        journey(3, 300, group="pesados"),        # otro grupo
+        journey(4, 400, present_at_start=True),  # limítrofe del grupo
+    ]
+    rows = obs_rows(1, range(90, 130))
+    result = evaluate_variant(reference_rows, journeys, rows)
+    matrix_total = sum(result["routes"]["system"].values())
+    assert matrix_total == 1  # solo el recorrido ligero 1; el 4 es limítrofe
+    assert sum(result["routes"]["system_borderline"].values()) == 1
+    residuals = result["routes"]["residuals"]
+    assert residuals["system_ungrouped"] == 1
+    assert residuals["system_other_groups"] == {"pesados": 1}
+    reconciliation = result["reconciliation"]
+    assert reconciliation["consistent"] is True
+    assert reconciliation["journeys"] == 4
+    assert reconciliation["in_main_group"] == 2  # el 1 y el limítrofe 4
+
+
+# --- Tercer review, punto 3: trayectoria evaluable con identidades recuperadas ---
+
+def test_review3_recovered_identity_positions_count_toward_coverage():
+    """Caso exacto del reviewer: control antes del cambio de ID (track original)
+    y otro después (filas aceptadas del candidato). Cobertura 2/2."""
+    reference_rows = read_reference_rows([
+        ref_row("S14", 1241, puntos_control="1800:1126:574;1900:1140:537"),
+    ])
+    journeys = [journey(14, 1241, track_id=664)]
+    rows = []
+    # track original numerado hasta 1824
+    for frame, x, y in [(1800, 1126, 574), (1810, 1130, 570)]:
+        rows.append({"kind": "original", "journey_number": 14, "frame": frame,
+                     "track_id": 664, "x": x, "y": y})
+    # filas aceptadas del candidato desde 1825: otro track, mismo recorrido
+    for frame, x, y in [(1825, 1132, 561), (1900, 1140, 537)]:
+        rows.append({"kind": "association_accepted", "journey_number": 14, "frame": frame,
+                     "track_id": 951, "x": x, "y": y})
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["control_check"]["covered"] == 2
+    assert record["control_check"]["state"] == "verificado"
+    assert record["status"] == "emparejado"
+
+
+def test_review3_rejected_candidate_positions_never_enter_the_trajectory():
+    """Un candidato rechazado no existe en la trayectoria: sus filas no llevan
+    el número del recorrido."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, puntos_control="150:30:10;200:999:999"),
+    ])
+    journeys = [journey(1, 100, track_id=10)]
+    rows = [{"kind": "original", "journey_number": 1, "frame": 150,
+             "track_id": 10, "x": 30, "y": 10}]
+    # el candidato rechazado existe como track independiente sin número
+    rows.append({"kind": "original", "journey_number": "", "frame": 200,
+                 "track_id": 99, "x": 999, "y": 999})
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["control_check"]["covered"] == 1
+    # la posición del candidato rechazado no cubre el segundo control
+    assert record["status"] in ("no_evaluable", "vehiculo_distinto")
+
+
+def test_review3_reused_track_id_does_not_inject_foreign_positions():
+    """Si el tracker reutiliza un ID, las filas de otro recorrido no contaminan:
+    la trayectoria se construye por número, no por ID."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, puntos_control="150:30:10;160:30:10"),
+    ])
+    journeys = [journey(1, 100, track_id=10)]
+    rows = [{"kind": "original", "journey_number": 1, "frame": frame,
+             "track_id": 10, "x": 30, "y": 10} for frame in (150, 160)]
+    # el mismo track_id aparece en otro recorrido con posiciones lejanas
+    rows += [{"kind": "original", "journey_number": 2, "frame": frame,
+              "track_id": 10, "x": 900, "y": 900} for frame in (150, 160)]
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["control_check"]["state"] == "verificado"
+    assert record["control_check"]["median_px"] == 0.0
+
+
+def test_review3_overlap_frame_prefers_original_over_accepted():
+    """En un cuadro con fila original y aceptada simultáneas, gana la original."""
+    from carcounter.independent_evaluation import journey_positions, trajectory_index
+    rows = [
+        {"kind": "original", "journey_number": 1, "frame": 100, "track_id": 10, "x": 30, "y": 10},
+        {"kind": "association_accepted", "journey_number": 1, "frame": 100, "track_id": 99, "x": 35, "y": 10},
+    ]
+    index = trajectory_index(rows)
+    positions = journey_positions({"journey_number": 1, "track_id": 10}, index)
+    assert positions[100] == (30.0, 10.0)
+
+
+def test_review3_pre_admission_positions_of_the_initial_track_survive():
+    """Las posiciones anteriores a la admisión del propio track sí pertenecen
+    a la trayectoria: un control temprano puede verificar."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, puntos_control="95:30:10;150:30:10"),
+    ])
+    journeys = [journey(1, 100, track_id=10)]
+    rows = [
+        {"kind": "original", "journey_number": "", "frame": 95, "track_id": 10, "x": 30, "y": 10},
+        {"kind": "original", "journey_number": 1, "frame": 150, "track_id": 10, "x": 30, "y": 10},
+    ]
+    result = evaluate_variant(reference_rows, journeys, rows)
+    record = result["vehicles"][0]
+    assert record["control_check"]["covered"] == 2
+    assert record["control_check"]["state"] == "verificado"

@@ -23,13 +23,16 @@ KNOWN_GROUPS = {"ligeros", "pesados", "dos_ruedas"}
 MIN_CONTROL_POINTS = 2
 
 
-def read_reference(path, *, frame_size=None):
+def read_reference(path, *, frame_size=None, total_frames=None, admission_end=None):
     """Lee la referencia humana y valida el formato antes de cualquier comparación.
 
     Una referencia incompleta se rechaza con fila y motivo: el evaluador no
-    puede distinguir después entre un dato ausente y uno inválido. Los casos
-    limítrofes e indeterminados sí pueden llevar campos vacíos porque se
-    reportan aparte.
+    puede distinguir después entre un dato ausente y uno inválido. Toda fila
+    debe cerrarse en una de tres formas: salida con destino, sin salida
+    observada con fin de visibilidad, o indeterminado con motivo en notas.
+    Las reglas de borde se aplican al importar: una entrada posterior al
+    cierre de admisión queda limítrofe aunque el anotador no la marcara, y
+    los cuadros fuera del tramo son error.
     """
     rows = []
     with Path(path).open(newline="", encoding="utf-8-sig") as stream:
@@ -38,14 +41,15 @@ def read_reference(path, *, frame_size=None):
         if missing:
             raise ValueError(f"La referencia no tiene las columnas obligatorias: {', '.join(missing)}")
         for line, row in enumerate(reader, start=2):
-            rows.append(_parse_row(row, line, frame_size))
+            rows.append(_parse_row(row, line, frame_size,
+                                   total_frames=total_frames, admission_end=admission_end))
     keys = [row["key"] for row in rows]
     if len(keys) != len(set(keys)):
         raise ValueError("La referencia repite claves humanas")
     return rows
 
 
-def _parse_row(row, line, frame_size):
+def _parse_row(row, line, frame_size, *, total_frames=None, admission_end=None):
     key = (row.get("clave") or "").strip()
     if not key:
         raise ValueError(f"Fila {line}: clave humana vacía")
@@ -84,6 +88,30 @@ def _parse_row(row, line, frame_size):
         if outside:
             raise ValueError(
                 f"Fila {line} ({key}): {len(outside)} punto(s) de control fuera del tramo del vehículo")
+    if total_frames is not None:
+        frames = {"cuadro_entrada": entry, "cuadro_salida": exit_frame, "cuadro_fin": end_frame}
+        for name, value in frames.items():
+            if value is not None and not 1 <= value <= total_frames:
+                raise ValueError(
+                    f"Fila {line} ({key}): {name} {value} fuera del tramo del clip (1-{total_frames})")
+        for point in points:
+            if not 1 <= point["frame"] <= total_frames:
+                raise ValueError(
+                    f"Fila {line} ({key}): control en cuadro {point['frame']} fuera del clip (1-{total_frames})")
+    auto_borderline = False
+    if (admission_end is not None and entry is not None and not indeterminate
+            and entry > admission_end and not borderline):
+        borderline = True
+        auto_borderline = True
+    if indeterminate and not (row.get("notas") or "").strip():
+        raise ValueError(f"Fila {line} ({key}): indeterminado sin motivo en notas")
+    if not indeterminate:
+        has_exit = exit_frame is not None and bool(destination)
+        has_observed_end = end_frame is not None
+        if not has_exit and not has_observed_end:
+            raise ValueError(
+                f"Fila {line} ({key}): borrador sin cierre — falta salida con destino, "
+                "fin de visibilidad (sin salida observada) o marca de indeterminado con motivo")
     return {
         "key": key,
         "group": group,
@@ -96,6 +124,7 @@ def _parse_row(row, line, frame_size):
         "exit_frame": exit_frame,
         "end_frame": end_frame,
         "borderline": borderline,
+        "auto_borderline": auto_borderline,
         "indeterminate": indeterminate,
         "notes": (row.get("notas") or "").strip(),
     }
@@ -151,6 +180,53 @@ def positions_index(rows, kinds=("original", "association_accepted")):
         if frame not in index[key]:
             index[key][frame] = (float(row["x"]), float(row["y"]))
     return index
+
+
+def trajectory_index(rows, kinds=("original", "association_accepted")):
+    """Índice de trayectorias evaluables: recorrido y pre-admisión por separado.
+
+    Las filas numeradas se indexan por número de recorrido, no por ID del
+    tracker: una identidad recuperada cambia de ID pero conserva el número, y
+    sus filas aceptadas pertenecen a la trayectoria del recorrido dentro de
+    su intervalo autorizado. En el mismo cuadro gana la fila original sobre
+    la aceptada. Las filas sin número son la pre-admisión y se indexan por
+    el ID inicial, porque todavía no pertenecen a ningún recorrido.
+    """
+    by_number = defaultdict(dict)
+    unnumbered_by_track = defaultdict(dict)
+    for row in rows:
+        if row.get("kind", "original") not in kinds:
+            continue
+        frame = int(row["frame"])
+        position = (float(row["x"]), float(row["y"]))
+        number = row.get("journey_number")
+        if number not in (None, ""):
+            key = int(number)
+            existing = by_number[key].get(frame)
+            if existing is None or (row.get("kind", "original") == "original"
+                                    and existing[1] != "original"):
+                by_number[key][frame] = (position, row.get("kind", "original"))
+        else:
+            track = row.get("track_id")
+            if track not in (None, ""):
+                unnumbered_by_track[int(track)].setdefault(frame, position)
+    return {"by_number": by_number, "unnumbered_by_track": unnumbered_by_track}
+
+
+def journey_positions(journey, index):
+    """cuadro -> (x, y) de la trayectoria autorizada del recorrido.
+
+    Filas numeradas del recorrido (originales y aceptadas) más la pre-admisión
+    de su propio ID inicial. La historia independiente del candidato antes del
+    enlace nunca entra: no lleva el número del recorrido.
+    """
+    positions = {}
+    track = journey.get("track_id")
+    if track not in (None, ""):
+        positions.update(index["unnumbered_by_track"].get(int(track), {}))
+    for frame, item in index["by_number"].get(int(journey["journey_number"]), {}).items():
+        positions[frame] = item[0]
+    return positions
 
 
 def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MIN_CONTROL_POINTS):

@@ -9,6 +9,8 @@ limpio y producen archivos separados.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from carcounter.annotation_store import (
     GROUPS, VISIBLE_CLASSES, empty_vehicle, load_annotations, save_annotations,
 )
@@ -26,25 +28,81 @@ def _next_key(vehicles):
 class AnnotationSession:
     """Estado de una pasada de anotación con autoguardado tras cada marca."""
 
-    def __init__(self, path, total_frames, access="Oeste"):
+    def __init__(self, path, total_frames, access="Oeste", admission_end=None):
         self.path = path
         self.total_frames = int(total_frames)
         self.access = access
+        self.admission_end = int(admission_end) if admission_end else None
         self.vehicles = load_annotations(path)
-        self.frame = 1
-        self.selected = len(self.vehicles) - 1 if self.vehicles else None
+        cursor = self._load_cursor()
+        self.frame = min(cursor.get("frame", 1), self.total_frames)
+        self.selected = self._restore_selection(cursor)
         self.pending_position = None
         self.message = ""
         self._delete_armed = False
+
+    def _state_path(self):
+        return Path(str(self.path) + ".estado.json")
+
+    def _load_cursor(self):
+        import json
+        try:
+            return json.loads(self._state_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _restore_selection(self, cursor):
+        if not self.vehicles:
+            return None
+        key = cursor.get("selected_key")
+        for index, vehicle in enumerate(self.vehicles):
+            if vehicle["key"] == key:
+                return index
+        return len(self.vehicles) - 1
+
+    def _save_cursor(self):
+        import json
+        key = None
+        vehicle = self.current_vehicle()
+        if vehicle is not None:
+            key = vehicle["key"]
+        self._state_path().write_text(
+            json.dumps({"frame": self.frame, "selected_key": key}), encoding="utf-8")
+
+    def phase(self):
+        """Fase del cuadro actual: admisión (cuenta nuevas entradas) o seguimiento."""
+        if self.admission_end is not None and self.frame > self.admission_end:
+            return "seguimiento"
+        return "admision"
+
+    def set_pending_position(self, x, y):
+        """El clic queda ligado al cuadro y vehículo actuales.
+
+        Se consume al guardar un control y se invalida al navegar o cambiar
+        de vehículo: ninguna coordenada se reutiliza sin un clic nuevo.
+        """
+        vehicle = self.current_vehicle()
+        self.pending_position = {
+            "x": float(x), "y": float(y), "frame": self.frame,
+            "vehicle_key": vehicle["key"] if vehicle else None,
+        }
+        self.message = f"posicion ({float(x):.0f}, {float(y):.0f}) en cuadro {self.frame}"
+
+    def _invalidate_pending(self):
+        self.pending_position = None
 
     # --- navegación ---
 
     def jump(self, delta):
         self.frame = max(1, min(self.total_frames, self.frame + int(delta)))
+        self._invalidate_pending()
+        self._save_cursor()
         return self.frame
 
     def go_to(self, frame):
         self.frame = max(1, min(self.total_frames, int(frame)))
+        self._invalidate_pending()
+        self._save_cursor()
         return self.frame
 
     # --- selección de vehículo ---
@@ -59,6 +117,7 @@ class AnnotationSession:
         self.vehicles.append(vehicle)
         self.selected = len(self.vehicles) - 1
         self._delete_armed = False
+        self._invalidate_pending()
         self._save(f"{vehicle['key']} creado en el cuadro {self.frame}")
         return vehicle
 
@@ -70,6 +129,8 @@ class AnnotationSession:
         else:
             self.selected = (self.selected + delta) % len(self.vehicles)
         self._delete_armed = False
+        self._invalidate_pending()
+        self._save_cursor()
         return self.current_vehicle()
 
     def request_delete(self):
@@ -111,16 +172,23 @@ class AnnotationSession:
 
     def add_control_point(self):
         vehicle = self._require_vehicle()
-        if self.pending_position is None:
+        pending = self.pending_position
+        if pending is None:
             raise ValueError("marca la posición del vehículo con un clic antes del punto de control")
-        x, y = self.pending_position
-        point = {"frame": self.frame, "x": float(x), "y": float(y)}
+        if pending["frame"] != self.frame or pending["vehicle_key"] != vehicle["key"]:
+            self._invalidate_pending()
+            raise ValueError("el clic quedó de otro cuadro o vehículo; haz un clic nuevo")
+        x, y = pending["x"], pending["y"]
+        point = {"frame": self.frame, "x": x, "y": y}
         points = [p for p in vehicle["control_points"] if p["frame"] != self.frame]
+        replaced = len(points) != len(vehicle["control_points"])
         points.append(point)
         points.sort(key=lambda p: p["frame"])
         vehicle["control_points"] = points
+        self._invalidate_pending()
+        action = "corregido" if replaced else str(len(points))
         self._autosave_message(
-            f"{vehicle['key']}: control {len(points)} en cuadro {self.frame} ({x:g}, {y:g})")
+            f"{vehicle['key']}: control {action} en cuadro {self.frame} ({x:g}, {y:g})")
         return point
 
     def remove_last_control_point(self):
@@ -186,8 +254,17 @@ class AnnotationSession:
         vehicle = self._require_vehicle()
         vehicle["indeterminate"] = not vehicle["indeterminate"]
         self._autosave_message(
-            f"{vehicle['key']}: indeterminado {'si' if vehicle['indeterminate'] else 'no'}")
+            f"{vehicle['key']}: indeterminado {'si' if vehicle['indeterminate'] else 'no'}"
+            + (" - anota el motivo con la tecla de notas" if vehicle["indeterminate"] else ""))
         return vehicle["indeterminate"]
+
+    def cycle_lane(self):
+        vehicle = self._require_vehicle()
+        lanes = ["A", "B", "C"]
+        index = lanes.index(vehicle["lane"]) if vehicle["lane"] in lanes else -1
+        vehicle["lane"] = lanes[(index + 1) % len(lanes)]
+        self._autosave_message(f"{vehicle['key']}: carril {vehicle['lane']}")
+        return vehicle["lane"]
 
     def set_notes(self, notes):
         vehicle = self._require_vehicle()
@@ -219,6 +296,14 @@ class AnnotationSession:
                 warnings.append("salida sin destino")
         if vehicle["exit_frame"] is None and vehicle["destination"]:
             warnings.append("destino sin cuadro de salida")
+        if (vehicle["exit_frame"] is None and vehicle["end_frame"] is None
+                and not vehicle["indeterminate"] and vehicle["entry_frame"] is not None):
+            warnings.append("borrador sin cierre: falta salida, fin o indeterminado")
+        if vehicle["indeterminate"] and not (vehicle["notes"] or "").strip():
+            warnings.append("indeterminado sin motivo en notas")
+        if (self.admission_end is not None and entry is not None
+                and entry > self.admission_end and not vehicle["borderline"]):
+            warnings.append(f"entrada tras el cierre ({self.admission_end}): marcar limitrofe")
         return warnings
 
     def summary(self):
@@ -231,4 +316,5 @@ class AnnotationSession:
 
     def _save(self, message):
         save_annotations(self.path, self.vehicles)
+        self._save_cursor()
         self.message = message

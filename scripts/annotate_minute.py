@@ -23,8 +23,8 @@ DESTINATIONS = {"1": "Norte", "2": "Derecha superior", "3": "Derecha inferior"}
 # cv2.putText solo rinde ASCII: la ayuda en pantalla va sin acentos
 HELP = ("a/d -1/+1 cuadro  A/D -10/+10  clic posicion  e entrada  c control  "
         "1/2/3 salida  0 sin salida  b fin")
-HELP2 = ("n nuevo  [/] cambiar  u quita control  x borra x2  "
-         "g grupo  v clase  m limitrofe  i indeterminado  q salir")
+HELP2 = ("n nuevo  [/] cambiar  u quita control  x borra x2  g grupo  v clase  "
+         "k carril  m limitrofe  i indeterminado  t notas  q salir")
 
 
 def handle_key(session, key):
@@ -62,6 +62,8 @@ def handle_key(session, key):
             session.request_delete()
         elif key == ord("g"):
             session.cycle_group()
+        elif key == ord("k"):
+            session.cycle_lane()
         elif key == ord("v"):
             session.cycle_visible_class()
         elif key == ord("m"):
@@ -111,7 +113,9 @@ def draw_overlay(display, session, scale):
     cv2.rectangle(bar, (0, 0), (width, 66), (20, 20, 20), -1)
     cv2.addWeighted(bar, 0.75, display, 0.25, 0, display)
 
-    cv2.putText(display, f"cuadro {session.frame}/{session.total_frames}",
+    phase = session.phase() if hasattr(session, "phase") else ""
+    phase_text = f"  [{phase}]" if phase == "seguimiento" else ""
+    cv2.putText(display, f"cuadro {session.frame}/{session.total_frames}{phase_text}",
                 (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
     cv2.putText(display, _vehicle_line(session), (10, 50),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 230, 255), 1)
@@ -125,7 +129,8 @@ def draw_overlay(display, session, scale):
                 cv2.putText(display, f"c{point['frame']}", (x + 9, y - 8),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 200, 255), 1)
     if session.pending_position is not None:
-        x, y = int(session.pending_position[0] * scale), int(session.pending_position[1] * scale)
+        x = int(session.pending_position["x"] * scale)
+        y = int(session.pending_position["y"] * scale)
         cv2.drawMarker(display, (x, y), (60, 255, 60), cv2.MARKER_CROSS, 16, 1)
 
     bar = display.copy()
@@ -146,6 +151,8 @@ def parse_args(argv=None):
     parser.add_argument("--video", required=True, help="clip limpio del minuto reservado")
     parser.add_argument("--output", required=True, help="referencia-pasada-N.csv de esta pasada")
     parser.add_argument("--access", default="Oeste", help="acceso de entrada del ensayo")
+    parser.add_argument("--admission-end", type=int, default=None,
+                        help="último cuadro de admisión; después la interfaz marca seguimiento")
     parser.add_argument("--display-scale", type=float, default=0.5,
                         help="escala de la ventana; las coordenadas se guardan a resolución completa")
     return parser.parse_args(argv)
@@ -158,7 +165,8 @@ def main(argv=None):
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    session = AnnotationSession(args.output, source.total_frames, access=args.access)
+    session = AnnotationSession(args.output, source.total_frames, access=args.access,
+                                admission_end=args.admission_end)
     scale = float(args.display_scale)
     width = int(source.width * scale)
     height = int(source.height * scale)
@@ -166,12 +174,11 @@ def main(argv=None):
     cv2.namedWindow(window, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window, width, height)
 
-    state = {"session": session, "scale": scale}
+    state = {"session": session, "scale": scale, "text_mode": None}
 
     def on_mouse(event, x, y, _flags, _param):
         if event == cv2.EVENT_LBUTTONDOWN:
-            state["session"].pending_position = (x / state["scale"], y / state["scale"])
-            state["session"].message = f"posicion ({x / state['scale']:.0f}, {y / state['scale']:.0f})"
+            state["session"].set_pending_position(x / state["scale"], y / state["scale"])
 
     cv2.setMouseCallback(window, on_mouse)
     print(f"cuadros: {source.total_frames}; salida: {args.output}")
@@ -184,6 +191,25 @@ def main(argv=None):
             draw_overlay(display, session, scale)
             cv2.imshow(window, display)
             key = cv2.waitKey(0) & 0xFF
+            if state["text_mode"] is not None:
+                buffer = state["text_mode"]
+                if key in (13, 10):
+                    session.set_notes(buffer["text"])
+                    state["text_mode"] = None
+                elif key == 27:
+                    state["text_mode"] = None
+                    session.message = "notas sin cambios"
+                elif key in (8, 127):
+                    buffer["text"] = buffer["text"][:-1]
+                elif 32 <= key < 127:
+                    buffer["text"] += chr(key)
+                continue
+            if key == ord("t"):
+                vehicle = session.current_vehicle()
+                if vehicle is not None:
+                    state["text_mode"] = {"text": vehicle.get("notes") or ""}
+                    session.message = "escribe la nota y pulsa enter (esc cancela)"
+                continue
             if not handle_key(session, key):
                 break
     finally:

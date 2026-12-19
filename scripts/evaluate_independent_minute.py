@@ -14,7 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from carcounter.evaluation_variant import evaluate_recovery_links, evaluate_variant
+from carcounter.evaluation_links import evaluate_recovery_links
+from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
 from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
 from carcounter.journey_replay import read_observation_rows
@@ -40,6 +41,10 @@ def parse_args(argv=None):
     parser.add_argument("--exit-tolerance", type=int, default=LIMITS_DEFAULT["exit_tolerance"])
     parser.add_argument("--position-tolerance", type=float, default=LIMITS_DEFAULT["position_tolerance"])
     parser.add_argument("--group", default="ligeros")
+    parser.add_argument("--clip",
+                        help="clip del tramo: valida dimensiones de controles y longitud del tramo")
+    parser.add_argument("--allow-empty-reference", action="store_true",
+                        help="confirma un tramo sin vehículos; sin ella una referencia vacía es error")
     parser.add_argument("--frozen-criteria",
                         help="criterios-congelados.json acordados; las tolerancias y el tramo deben coincidir")
     parser.add_argument("--allow-unprovenanced", action="store_true",
@@ -126,13 +131,47 @@ def _verify_frozen_criteria(args, base_package):
             f"el cuadro inicial de los criterios ({start}) no es el de la corrida ({run['start_frame']})")
     if mismatches:
         raise ProvenanceError("los criterios congelados no coinciden: " + "; ".join(mismatches))
+    schema = criteria.get("schema_version")
+    if schema != 1:
+        raise ProvenanceError(
+            f"los criterios declaran schema_version {schema!r}; esta evaluación solo apoya la 1")
     agreement = criteria.get("acuerdo_humano") or {}
     return {
         "path": str(args.frozen_criteria),
         "estado": criteria.get("estado") or "",
         "firmado": bool(agreement.get("revisor")),
+        "revisor": agreement.get("revisor") or "",
+        "referencia registrada": bool((criteria.get("referencia") or {}).get("sha256")),
         "verificado": True,
     }
+
+
+def _result_level(criteria_status, reference_path, criteria_path):
+    """Nivel del resultado: aceptación solo con criterios firmados y referencia registrada.
+
+    El documento de criterios registra el sha256 de la referencia reconciliada
+    cuando las dos pasadas se acuerdan; sin esa firma y ese hash, el resultado
+    es provisional y no puede leerse como veredicto de aceptación (R4).
+    """
+    reasons = []
+    if criteria_status is None:
+        reasons.append("no se verificó ningún documento de criterios congelados")
+    else:
+        if not criteria_status.get("firmado"):
+            reasons.append("los criterios no tienen acuerdo humano firmado")
+        if not criteria_status.get("referencia registrada"):
+            reasons.append("los criterios no registran el sha256 de la referencia reconciliada")
+        else:
+            criteria = _load_json(criteria_path)
+            expected = (criteria.get("referencia") or {}).get("sha256") or ""
+            import hashlib
+            digest = hashlib.sha256(Path(reference_path).read_bytes()).hexdigest()
+            if expected != digest:
+                reasons.append(
+                    "la referencia evaluada no es la reconciliada registrada en los criterios")
+    if reasons:
+        return {"nivel": "provisional", "razones": reasons}
+    return {"nivel": "aceptacion", "razones": []}
 
 
 def _verify_recovery_derivation(base_package, recovery_package):
@@ -149,12 +188,52 @@ def _verify_recovery_derivation(base_package, recovery_package):
             "el paquete de recuperación no registra derivación de la corrida base")
 
 
+def _segment_metadata(package):
+    """Metadatos del tramo desde el paquete: ventana de admisión y cuadros."""
+    selection = package.get("selection") or {}
+    run = package.get("run") or {}
+    total = run.get("processed_frames") or run.get("requested_max_frames")
+    return {
+        "admission_end": selection.get("admission_end_frame"),
+        "total_frames": int(total) if total else None,
+    }
+
+
 def main(argv=None):
     args = parse_args(argv)
     try:
-        reference = read_reference(args.reference)
+        base_meta_package = load_journey_package(args.base_package)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    metadata = _segment_metadata(base_meta_package)
+    frame_size = None
+    if args.clip:
+        import cv2
+        capture = cv2.VideoCapture(str(args.clip))
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        capture.release()
+        if width < 1 or height < 1:
+            print(f"error: no se pudo leer el clip {args.clip}", file=sys.stderr)
+            return 2
+        frame_size = (width, height)
+        if metadata["total_frames"] and frames != metadata["total_frames"]:
+            print(f"error: el clip tiene {frames} cuadros y el paquete registra "
+                  f"{metadata['total_frames']}: no son el mismo tramo", file=sys.stderr)
+            return 2
+    try:
+        reference = read_reference(
+            args.reference, frame_size=frame_size,
+            total_frames=metadata["total_frames"],
+            admission_end=metadata["admission_end"])
     except (OSError, ValueError) as error:
         print(f"error en la referencia: {error}", file=sys.stderr)
+        return 2
+    if not reference and not args.allow_empty_reference:
+        print("error: la referencia no tiene ningún vehículo; si el tramo está "
+              "vacío de verdad, confírmalo con --allow-empty-reference", file=sys.stderr)
         return 2
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -175,7 +254,7 @@ def main(argv=None):
             return 2
 
     try:
-        base_package = load_journey_package(args.base_package)
+        base_package = base_meta_package
         criteria_status = None
         if args.frozen_criteria:
             criteria_status = _verify_frozen_criteria(args, base_package)
@@ -203,8 +282,11 @@ def main(argv=None):
             "report": str(args.recovery_report),
         }
 
+    level = _result_level(criteria_status, args.reference,
+                          args.frozen_criteria if args.frozen_criteria else None)
     payload = {
         "schema_version": 1,
+        "resultado": level,
         "reference": str(args.reference),
         "limits": {
             "entry_before": args.entry_before,
@@ -238,6 +320,10 @@ def main(argv=None):
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     lines = ["# Evaluación del minuto reservado", ""]
+    lines.append(f"**Resultado {level['nivel']}**" + (
+        " — " + "; ".join(level["razones"]) if level["razones"] else
+        ": criterios firmados y referencia reconciliada verificada."))
+    lines.append("")
     lines.append("| variante | emparejados | omitidos | no evaluable | destino correcto | destino incorrecto | espurias | duplicados | uniones |")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in payload["summary"]:
@@ -269,6 +355,23 @@ def main(argv=None):
     lines.append("")
     lines.append(f"Recorridos del sistema sin referencia en la variante base: {len(spurious)} espurios "
                  f"({spurious}) y {len(borderline)} limítrofes de inicio ({borderline}), reportados aparte.")
+    residuals = base_routes.get("residuals") or {}
+    residual_bits = []
+    if residuals.get("system_other_groups"):
+        residual_bits.append(f"otros grupos del sistema {residuals['system_other_groups']}")
+    if residuals.get("system_ungrouped"):
+        residual_bits.append(f"{residuals['system_ungrouped']} recorridos del sistema sin grupo")
+    if residuals.get("human_other_groups"):
+        residual_bits.append(f"otros grupos humanos {residuals['human_other_groups']}")
+    if residuals.get("human_ungrouped"):
+        residual_bits.append(f"{residuals['human_ungrouped']} vehículos humanos sin grupo")
+    reconciliation = evaluations["base"].get("reconciliation") or {}
+    if residual_bits:
+        lines.append("Fuera del grupo principal: " + "; ".join(residual_bits) + ".")
+    lines.append(f"Reconciliación de la matriz dentro del grupo principal: "
+                 f"{'consistente' if reconciliation.get('consistent') else 'INCONSISTENTE'} "
+                 f"(recorridos {reconciliation.get('journeys')}, en grupo {reconciliation.get('in_main_group')}, "
+                 f"filas de matriz {reconciliation.get('matrix_rows_total')}).")
     lines.append("")
     lines.append("Los limítrofes e indeterminados se reportan aparte en `evaluacion.json`; "
                  "los vehículos sin puntos de control no permiten descartar uniones.")
