@@ -58,10 +58,66 @@ def _verify_frozen_criteria(args, base_package):
     window = tramo.get("admision_relativa")
     selection = base_package.get("selection") or {}
     admission_end = selection.get("admission_end_frame")
-    if isinstance(window, (list, tuple)) and len(window) == 2 and admission_end is not None:
-        if int(window[1]) != int(admission_end):
+    clip = run.get("processed_frames")
+    if isinstance(window, (list, tuple)) and len(window) == 2:
+        if admission_end is not None and int(window[1]) != int(admission_end):
             mismatches.append(
                 f"la admisión de los criterios cierra en {window[1]} y la corrida en {admission_end}")
+        # ambos extremos: la ventana relativa empieza en el primer cuadro del
+        # clip y no se sale del procesado, incluido el último cuadro
+        if int(window[0]) != 1:
+            mismatches.append(
+                f"la admisión de los criterios empieza en {window[0]}: la ventana "
+                "relativa del tramo empieza en el cuadro 1 del clip")
+        if clip is not None and not 1 <= int(window[1]) <= int(clip):
+            mismatches.append(
+                f"la admisión cierra en {window[1]} fuera del clip procesado de {clip} cuadros")
+    followup = tramo.get("seguimiento_relativo")
+    if isinstance(followup, (list, tuple)) and len(followup) == 2 and isinstance(window, (list, tuple)) and len(window) == 2:
+        if int(followup[0]) != int(window[1]) + 1:
+            mismatches.append(
+                f"el seguimiento empieza en {followup[0]} y la admisión cierra en {window[1]}: "
+                "las ventanas del tramo son contiguas por diseño")
+        followup_frames = selection.get("followup_frames")
+        if followup_frames is not None and int(followup[1]) != int(window[1]) + int(followup_frames):
+            mismatches.append(
+                f"el seguimiento cierra en {followup[1]} y la corrida extrajo exactamente "
+                f"hasta el {int(window[1]) + int(followup_frames)}: el último cuadro no concilia")
+        if clip is not None and not 1 <= int(followup[1]) <= int(clip):
+            mismatches.append(
+                f"el seguimiento cierra en {followup[1]} fuera del clip de {clip} cuadros")
+    # el modelo declarado contra el que la corrida usó de verdad: la huella del
+    # archivo declarado solo prueba que ese archivo existe, no que lo ejecutó
+    signature = run.get("cache_signature") or {}
+    model_sha = (criteria.get("modelo") or {}).get("sha256")
+    signature_sha = signature.get("model_sha256")
+    if model_sha and signature_sha and not model_sha.startswith(signature_sha)             and not signature_sha.startswith(model_sha):
+        mismatches.append(
+            "el modelo de los criterios no es el que registró la corrida en su firma de caché")
+    # el perfil declarado contra la configuración efectiva congelada en la corrida
+    snapshot = run.get("config_snapshot") or {}
+    profile_info = criteria.get("perfil") or {}
+    profile_path = profile_info.get("archivo")
+    if snapshot and profile_path:
+        try:
+            declared_profile = _load_json(profile_path)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            declared_profile = None
+        if declared_profile is None or not isinstance(declared_profile, dict):
+            mismatches.append(
+                "el perfil declarado no es una configuración legible: no puede ser "
+                "la que la corrida congeló")
+        else:
+            diffs = [
+                key for key in ("counting_mode", "model_path", "tracker", "settings",
+                                "sahi", "zones", "zone_roles", "exclusion_zones")
+                if json.dumps(declared_profile.get(key), sort_keys=True)
+                != json.dumps(snapshot.get(key), sort_keys=True)
+            ]
+            if diffs:
+                mismatches.append(
+                    "el perfil declarado no es la configuración que la corrida congeló: "
+                    + ", ".join(diffs[:4]))
     artifact_errors, artifact_missing = _verify_declared_artifacts(criteria)
     mismatches.extend(artifact_errors)
     if mismatches:
@@ -85,6 +141,14 @@ def _verify_frozen_criteria(args, base_package):
         missing.append("tramo.cuadros_procesados")
     if not (isinstance(window, (list, tuple)) and len(window) == 2):
         missing.append("tramo.admision_relativa")
+    if not (isinstance(followup, (list, tuple)) and len(followup) == 2):
+        missing.append("tramo.seguimiento_relativo")
+    if not signature_sha:
+        missing.append("run.cache_signature.model_sha256")
+    if not model_sha:
+        missing.append("modelo.sha256")
+    if not snapshot:
+        missing.append("run.config_snapshot")
     missing.extend(artifact_missing)
     agreement = criteria.get("acuerdo_humano") or {}
     return {
@@ -201,43 +265,8 @@ def _evaluation_manifest(args, reference_rows_count):
     return manifest
 
 
-def verify_report_provenance(report, base_package, base_package_path, base_observations_path):
-    """El reporte debe acreditar que nació de exactamente estos insumos base.
-
-    Un reporte sin run_id o con huellas ausentes no puede demostrar su
-    procedencia y no es evidencia del minuto; uno con run_id o huellas
-    distintos es ajeno. Los conteos de eventos deben cuadrar con el paquete
-    base (cuarto review, P0.3).
-    """
-    inputs = report.get("inputs") or {}
-    base_run = (base_package.get("run") or {}).get("run_id") or ""
-    report_run = (inputs.get("run_id") or "").strip()
-    if not report_run:
-        raise ProvenanceError(
-            "el reporte de recuperación no registra el run_id de sus insumos: "
-            "no puede acreditar procedencia de esta corrida")
-    if base_run and report_run != base_run:
-        raise ProvenanceError(
-            f"el reporte de recuperación nació de la corrida {report_run}, no de {base_run}")
-    for key, target in (("observations_sha256", base_observations_path),
-                        ("journey_package_sha256", base_package_path)):
-        declared = (inputs.get(key) or "").strip()
-        if not declared:
-            raise ProvenanceError(
-                f"el reporte no registra {key}: no puede acreditar procedencia")
-        actual = sha256_file(target)
-        if declared != actual:
-            raise ProvenanceError(
-                f"el reporte consumió otros insumos ({key} no coincide): es ajeno a esta evaluación")
-    base_events = len(base_package.get("events") or [])
-    declared_events = report.get("original_event_count")
-    if declared_events is not None and int(declared_events) != base_events:
-        raise ProvenanceError(
-            f"el reporte declara {declared_events} eventos originales y el paquete base "
-            f"tiene {base_events}: no corresponden")
-
-
-def verify_origin_manifest(manifest_path, base_package_path, base_observations_path):
+def verify_origin_manifest(manifest_path, base_package_path, base_observations_path,
+                           require_inputs=True):
     """Huellas y conteos contra un manifiesto de origen independiente.
 
     El manifiesto congelado del paquete de validación registra sha256 y filas
@@ -254,7 +283,8 @@ def verify_origin_manifest(manifest_path, base_package_path, base_observations_p
         name = Path(path).name
         entry = pieces.get(name)
         if not isinstance(entry, dict) or not entry.get("sha256"):
-            problems.append(f"el manifiesto no registra huella para {name}")
+            if require_inputs:
+                problems.append(f"el manifiesto no registra huella para {name}")
             continue
         digest = sha256_file(path)
         if digest != entry["sha256"]:
@@ -279,46 +309,24 @@ def verify_origin_manifest(manifest_path, base_package_path, base_observations_p
     if problems:
         raise ProvenanceError(
             "la integridad contra el manifiesto de origen falló: " + "; ".join(problems))
+    # cobertura completa: las demás piezas que existen junto al manifiesto se
+    # verifican también — dos entradas correctas no prueban el resto del paquete
+    base_dir = Path(manifest_path).parent
+    skipped = []
+    for name, entry in sorted(pieces.items()):
+        if name in checked or not isinstance(entry, dict) or not entry.get("sha256"):
+            continue
+        target = base_dir / name
+        if not target.exists():
+            skipped.append(name)
+            continue
+        if sha256_file(target) != entry["sha256"]:
+            raise ProvenanceError(
+                f"la integridad contra el manifiesto de origen falló: {name} "
+                "no coincide con la huella registrada")
+        checked.append(name)
     return {"path": str(manifest_path), "verificados": checked,
+            "ausentes": skipped,
             "schema_version": manifest.get("schema_version")}
-
-
-def _verify_report_correspondence(report, recovery_rows):
-    """El reporte debe ser el que produjo exactamente estas observaciones derivadas.
-
-    Los enlaces aceptados del reporte y los tramos aceptados de las
-    observaciones son dos caras del mismo hecho: si difieren, el reporte es
-    ajeno aunque comparta la corrida base (tercer review, punto 6).
-    """
-    accepted_report = {
-        (int(row["journey_number"]), int(row.get("candidate_track") or 0))
-        for row in report.get("associations", [])
-        if row.get("applied") or row.get("decision") == "accepted"
-    }
-    accepted_rows = {
-        (int(row["journey_number"]), int(row["track_id"]))
-        for row in recovery_rows
-        if str(row.get("kind", "")).strip() == "association_accepted"
-        and row.get("journey_number") not in (None, "")
-    }
-    if accepted_report != accepted_rows:
-        raise ProvenanceError(
-            "el reporte de recuperación no corresponde a las observaciones derivadas: "
-            f"enlaces aceptados en el reporte {sorted(accepted_report) or 'ninguno'} vs "
-            f"tramos aceptados en las observaciones {sorted(accepted_rows) or 'ninguno'}")
-
-
-def _verify_recovery_derivation(base_package, recovery_package):
-    """La variante de recuperación debe derivar de la misma corrida base."""
-    base_run = (base_package.get("run") or {}).get("run_id") or ""
-    recovery_run = recovery_package.get("run") or {}
-    derivation = recovery_run.get("derivation") or recovery_package.get("derivation") or {}
-    parent = derivation.get("parent_run_id") or ""
-    if base_run and parent and parent != base_run:
-        raise ProvenanceError(
-            f"el paquete de recuperación deriva de la corrida {parent}, no de {base_run}")
-    if base_run and not parent and not recovery_run.get("run_id") == base_run:
-        raise ProvenanceError(
-            "el paquete de recuperación no registra derivación de la corrida base")
 
 

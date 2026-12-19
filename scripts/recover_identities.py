@@ -281,8 +281,6 @@ def main(argv=None):
         "recovered_event_count": len(recovered_events),
         "recovered_events": recovered_events,
     }
-    (output / "report.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / "report.md").write_text(_markdown(payload), encoding="utf-8")
     _write_associations(output / "asociaciones.csv", report["associations"])
     _write_gaps(output / "huecos.csv", report["gap_incidents"])
@@ -326,6 +324,20 @@ def main(argv=None):
         proposed, _identity_map = build_derived_rows(
             rows, report["associations"], kind="proposed", skip_overlap=False)
         _write_observations(output / "propuestas-observaciones.csv", proposed)
+
+    # el reporte acredita lo que produjo: sin estas huellas la variante no puede
+    # demostrar que es exactamente lo que escribió la herramienta (quinto review)
+    observations_out = output / "observaciones-recuperadas.csv"
+    package_out = output / "recorridos-recuperados.json"
+    if observations_out.exists() and package_out.exists():
+        payload["outputs"] = {
+            "observations": str(observations_out),
+            "journey_package": str(package_out),
+            "observations_sha256": sha256_file(observations_out),
+            "journey_package_sha256": sha256_file(package_out),
+        }
+    (output / "report.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     print(output / "report.md")
     return 0

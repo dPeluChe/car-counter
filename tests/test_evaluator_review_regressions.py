@@ -80,7 +80,7 @@ def test_r1_real_union_needs_two_humans_verified_on_one_journey():
     real de que el recorrido mezcla vehiculos."""
     reference_rows = read_reference_rows([
         ref_row("H1", 100, puntos_control="120:30:10;135:30:10"),
-        ref_row("H2", 300, puntos_control="120:31:11;135:31:11"),
+        ref_row("H2", 105, puntos_control="125:31:11;140:31:11"),
     ])
     journeys = [journey(1, 100)]
     rows = obs_rows(1, range(95, 190), x=30, y=10)
@@ -181,10 +181,10 @@ def test_r3_two_controls_zero_covered_gives_no_credit():
     """Caso del reviewer: dos controles anotados y cero observaciones
     coincidentes. Antes se otorgaba acierto; ahora es no evaluable."""
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="5000:30:10;5001:30:10"),
+        ref_row("H1", 100, puntos_control="105:30:10;108:30:10"),
     ])
     journeys = [journey(1, 100)]
-    rows = obs_rows(1, range(90, 110))
+    rows = obs_rows(1, range(90, 104))  # sin posiciones en los cuadros de control
     result = evaluate_variant(reference_rows, journeys, rows)
     assert result["vehicles"][0]["status"] == "no_evaluable"
     assert result["vehicles"][0]["control_check"]["state"] == "cobertura_insuficiente"
@@ -193,10 +193,10 @@ def test_r3_two_controls_zero_covered_gives_no_credit():
 def test_r3_two_controls_one_covered_gives_no_credit():
     """Un control cubierto de dos tampoco acredita continuidad."""
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;5001:30:10"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:30:10"),
     ])
     journeys = [journey(1, 100)]
-    rows = obs_rows(1, range(90, 110))
+    rows = obs_rows(1, range(90, 107))  # posiciones para el primer control, no para el segundo
     result = evaluate_variant(reference_rows, journeys, rows)
     assert result["vehicles"][0]["status"] == "no_evaluable"
 
@@ -234,7 +234,9 @@ def test_r3_no_overwrite_of_records_with_same_journey_number():
 # --- R4: procedencia compartida entre recuperación y evaluación ---
 
 import csv
+import hashlib
 import json
+from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
 from scripts.recover_identities import main as recover_main
@@ -260,11 +262,27 @@ def _signed_inputs(tmp_path, run_id="run-a", obs_run_id=None):
         "journeys": [{"journey_number": 1, "track_id": 10, "admission_frame": 1,
                       "exit_destination": "Norte", "exit_frame": 25, "status": "exit_counted",
                       "access": "Oeste", "group": "ligeros"}],
-        "events": [], "totals": {"journeys": 1},
+        "events": [{"journey_number": 1, "track_id": 10, "destination": "Norte",
+                    "frame": 25, "class": "car", "group": "ligeros", "mode": "direct"}],
+        "totals": {"journeys": 1},
+        "selection": {"admission_end_frame": 100, "followup_frames": 100},
         "run": {"run_id": run_id, "source_fps": 30.0, "processed_frames": 200,
-                "video_sha256": "ab" * 32, "start_frame": 100},
+                "video_sha256": "ab" * 32, "start_frame": 100,
+                "cache_signature": {
+                    "model_sha256": hashlib.sha256(b"contenido-modelo.pt").hexdigest()},
+                "config_snapshot": _snapshot_config()},
     }), encoding="utf-8")
     return observations, package_path
+
+
+def _snapshot_config():
+    """La configuración efectiva que la corrida congela; el perfil declarado
+    en los criterios debe ser exactamente esta (quinto review, bloqueo 2)."""
+    return {
+        "counting_mode": "zones", "model_path": "models/test.pt",
+        "tracker": {"match_thresh": 0.8}, "settings": {"conf_threshold": 0.1},
+        "sahi": None, "zones": [], "zone_roles": {}, "exclusion_zones": [],
+    }
 
 
 def _artifact_pair(tmpdir, name):
@@ -280,12 +298,17 @@ def _complete_criteria(**overrides):
     """Documento de criterios completo con la estructura real congelada."""
     import tempfile
     tmpdir = tempfile.mkdtemp(prefix="criterios-artefactos-")
+    perfil_path = Path(tmpdir) / "perfil.json"
+    perfil_path.write_text(json.dumps(_snapshot_config()), encoding="utf-8")
+    perfil = {"archivo": str(perfil_path),
+              "sha256": hashlib.sha256(perfil_path.read_bytes()).hexdigest()}
     criteria = {
         "schema_version": 1,
         "estado": "acordado",
         "tramo": {"video_sha256": "ab" * 32, "cuadro_inicial_fuente": 100,
-                  "cuadros_procesados": 200, "admision_relativa": [1, 100]},
-        "perfil": _artifact_pair(tmpdir, "perfil.json"),
+                  "cuadros_procesados": 200, "admision_relativa": [1, 100],
+                  "seguimiento_relativo": [101, 200]},
+        "perfil": perfil,
         "modelo": _artifact_pair(tmpdir, "modelo.pt"),
         "tolerancias_propuestas": {
             "admision_antes_del_cruce_cuadros": 60,
@@ -384,6 +407,9 @@ def test_r4_evaluation_rejects_recovery_derived_from_another_run(tmp_path):
 
 
 def test_r4_evaluation_accepts_consistent_recovery_derivation(tmp_path):
+    """La derivación declarada en el paquete es autoafirmada: sin el reporte
+    con huellas de insumos y salidas no demuestra nada (quinto review). El
+    camino positivo completo está en test_review3_matching_report_and_rows."""
     reference, package_path, observations = _evaluation_fixture(tmp_path, run_id="run-a")
     recovery_package = tmp_path / "recorridos-recuperados.json"
     base = json.loads(package_path.read_text(encoding="utf-8"))
@@ -397,7 +423,7 @@ def test_r4_evaluation_accepts_consistent_recovery_derivation(tmp_path):
         "--recovery-package", str(recovery_package),
         "--recovery-observations", str(observations),
         "--output-dir", str(tmp_path / "eval")])
-    assert code == 0
+    assert code == 2
 
 
 def test_r4_frozen_criteria_mismatch_is_rejected(tmp_path):
@@ -703,7 +729,7 @@ def test_review3_recovered_identity_positions_count_toward_coverage():
     """Caso exacto del reviewer: control antes del cambio de ID (track original)
     y otro después (filas aceptadas del candidato). Cobertura 2/2."""
     reference_rows = read_reference_rows([
-        ref_row("S14", 1241, puntos_control="1800:1126:574;1900:1140:537"),
+        ref_row("S14", 1241, exit_frame=2733, puntos_control="1800:1126:574;1900:1140:537"),
     ])
     journeys = [journey(14, 1241, track_id=664, exit_frame=2733)]  # sale en 2733, como el real recuperado
     rows = []
@@ -773,7 +799,9 @@ def test_review3_overlap_frame_prefers_original_over_accepted():
 
 def test_review3_pre_admission_positions_of_the_initial_track_survive():
     """Las posiciones anteriores a la admisión del propio track sí pertenecen
-    a la trayectoria: un control temprano puede verificar."""
+    a la trayectoria (sirven para la búsqueda de candidatos), pero un control
+    anterior a la entrada humana no acredita continuidad: solo cuenta el que
+    cae dentro del anillo (quinto review, bloqueo 3)."""
     reference_rows = read_reference_rows([
         ref_row("H1", 100, puntos_control="95:30:10;150:30:10"),
     ])
@@ -782,7 +810,35 @@ def test_review3_pre_admission_positions_of_the_initial_track_survive():
         {"kind": "original", "journey_number": "", "frame": 95, "track_id": 10, "x": 30, "y": 10},
         {"kind": "original", "journey_number": 1, "frame": 150, "track_id": 10, "x": 30, "y": 10},
     ]
+    # la posición de preadmisión existe en la trayectoria
+    from carcounter.independent_evaluation import journey_positions, trajectory_index
+    positions = journey_positions(journeys[0], trajectory_index(rows))
+    assert 95 in positions and 150 in positions
+    # pero la acreditación solo usa el control dentro del anillo
     result = evaluate_variant(reference_rows, journeys, rows)
     record = result["vehicles"][0]
-    assert record["control_check"]["covered"] == 2
-    assert record["control_check"]["state"] == "verificado"
+    assert record["control_check"]["samples"] == 1
+    assert record["control_check"]["covered"] == 1
+    assert record["control_check"]["state"] != "verificado"
+
+
+def test_review5_pre_entry_controls_never_accredit_ring_continuity():
+    """Reproducción exacta de tempranos.csv: entrada en 100, controles en 90
+    y 95, salida en 160 — sin evidencia dentro del anillo no hay acreditación."""
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, exit_frame=160, puntos_control="110:30:10;120:30:10"),
+    ])
+    journeys = [journey(1, 100, track_id=10, exit_frame=160)]
+    rows = [{"kind": "original", "journey_number": 1, "frame": frame,
+             "track_id": 10, "x": 30, "y": 10} for frame in range(90, 165)]
+    result = evaluate_variant(reference_rows, journeys, rows)
+    assert result["vehicles"][0]["status"] == "emparejado"
+    # y el mismo caso con los controles solo antes de la entrada: nada que acredite
+    reference_rows = read_reference_rows([
+        ref_row("H1", 100, exit_frame=160, puntos_control="150:30:10;155:30:10"),
+    ])
+    rows_lost = [{"kind": "original", "journey_number": 1, "frame": frame,
+                  "track_id": 10, "x": 30, "y": 10} for frame in range(90, 102)]
+    result = evaluate_variant(reference_rows, journeys, rows_lost)
+    record = result["vehicles"][0]
+    assert record["status"] != "emparejado"

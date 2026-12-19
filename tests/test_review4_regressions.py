@@ -15,12 +15,12 @@ from tests.test_evaluator_review_regressions import (
     _complete_criteria, _evaluation_fixture)
 
 
-def _provenance_report(tmp_path, package_path, observations, associations):
+def _provenance_report(tmp_path, package_path, observations, associations,
+                       recovery_package=None, recovery_observations=None):
     """Reporte con la procedencia que registra la herramienta corregida."""
     import hashlib
     package = json.loads(package_path.read_text(encoding="utf-8"))
-    report = tmp_path / "report.json"
-    report.write_text(json.dumps({
+    payload = {
         "associations": associations,
         "original_event_count": len(package.get("events") or []),
         "inputs": {
@@ -28,7 +28,14 @@ def _provenance_report(tmp_path, package_path, observations, associations):
             "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
         },
-    }), encoding="utf-8")
+    }
+    if recovery_package is not None and recovery_observations is not None:
+        payload["outputs"] = {
+            "observations_sha256": hashlib.sha256(recovery_observations.read_bytes()).hexdigest(),
+            "journey_package_sha256": hashlib.sha256(recovery_package.read_bytes()).hexdigest(),
+        }
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps(payload), encoding="utf-8")
     return report
 
 # --- Cuarto review, P0.5: empates globales ---
@@ -165,6 +172,7 @@ def _valid_criteria():
             "cuadro_inicial_fuente": 10800,
             "cuadros_procesados": 4500,
             "admision_relativa": [1, 1799],
+            "seguimiento_relativo": [1800, 4500],
         },
         "perfil": {"archivo": str(profile),
                    "sha256": hashlib.sha256(profile.read_bytes()).hexdigest()},
@@ -184,8 +192,16 @@ def _valid_criteria():
 
 
 def _minute_like_package():
-    return {"run": {"start_frame": 10800, "processed_frames": 4500},
-            "selection": {"admission_end_frame": 1799}}
+    """Paquete con los metadatos de corrida que la verificación completa exige:
+    firma de caché con el modelo real y snapshot con el perfil real."""
+    import hashlib, json as _json
+    from pathlib import Path
+    model_sha = hashlib.sha256(Path("models/yolo/yolov8l-visdrone.pt").read_bytes()).hexdigest()
+    snapshot = _json.loads(Path("output/validacion-42-Ie8Sjs/perfil-ajustado.json").read_text())
+    return {"run": {"start_frame": 10800, "processed_frames": 4500,
+                    "cache_signature": {"model_sha256": model_sha},
+                    "config_snapshot": snapshot},
+            "selection": {"admission_end_frame": 1799, "followup_frames": 2701}}
 
 
 def test_review4_whitespace_reviewer_is_not_a_signature():
@@ -369,3 +385,4 @@ def test_review4_entry_at_1800_becomes_borderline_automatically(tmp_path):
     assert not by_key["H1"]["borderline"]
     assert by_key["H2"]["borderline"]
     assert by_key["H2"].get("auto_borderline")
+

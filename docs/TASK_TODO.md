@@ -489,3 +489,19 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] P1: `--output-json` y CSV del pipeline protegidos contra sobrescritura; el centinela del reviewer ya no se sustituye.
 
 **Cierre técnico.** Regresiones versionadas en `tests/test_review4_regressions.py` con fixtures del ZIP4, suite completa en 850. Verificado de punta a punta con los paquetes reales: procedencia estricta superada, cuatro enlaces `consistente` con destino correcto, integridad del minuto verificada contra el manifiesto congelado. Pendiente: re-review del evaluador y las dos pasadas oficiales de anotación, ya desbloqueadas.
+
+## TODO-054 · Correcciones del evaluador y la captura (quinto review) `added: 2026-12-19`
+
+**P0 · Octava entrega del ciclo.** Hallazgos del quinto review sobre `172c6d8` (`output/review-172c6d8/INFORME.md`, local). El reviewer desbloquea las dos pasadas oficiales y prepara los paquetes ciegos; mantiene tres bloqueos P0 y tres ajustes P1. Índice de verificación en `docs/RESEARCH/REVIEW5_FIXES_2026_12_19.md`.
+
+**Bloqueos.**
+- [x] B1 alteración de destino en la variante: derivación explícita obligatoria, reporte obligatorio con huellas de insumos y salidas, conciliación por evento individual y diff base-variante explicado por las asociaciones aceptadas. El ataque fuerte con reporte fabricado se rechaza.
+- [x] B2 modelo/perfil sustitutos: modelo contra `cache_signature.model_sha256`, perfil contra `config_snapshot` llave por llave, ventanas por ambos extremos, contiguas y con el último cuadro exacto; metadatos ausentes degradan; manifiesto complementario sumado en la misma evaluación (9 piezas).
+- [x] B3 controles antes de la entrada: la acreditación exige evidencia dentro del anillo en captura, importación y cálculo; `tempranos.csv` exacto rechazado; las posiciones de preadmisión siguen sirviendo para la búsqueda de candidatos sin acreditar.
+
+**Ajustes.**
+- [x] Cierre e importación comparten validación (fin anterior a la entrada, controles fuera del intervalo); el indeterminado válido ya no muestra aviso de entrada faltante.
+- [x] Empate rectangular: ambos participantes sin asignación firme, déficit agregado en `counts.deficit_empates`, invariante a permutar claves; también un humano frente a dos recorridos.
+- [x] Reportes regenerados con procedencia completa en rutas versionadas (`agent-identity-recovery-v5`, `recuperacion-v2`) sin pisar los históricos; guía actualizada con la cadena estricta y el ciclo de vida de criterios.
+
+**Cierre técnico.** Suite completa en 865. Verificación real de punta a punta: primer minuto con cadena estricta completa exit 0, los cuatro enlaces `consistente` con destino correcto, decisiones bit-idénticas; minuto reservado con variante `identica_a_base` y nivel provisional correcto por criterios aún sin firmar. Pendiente: re-review del evaluador y las dos pasadas oficiales, ya en manos del equipo de anotación.

@@ -16,7 +16,7 @@ from carcounter.evaluation_matching import assign_one_to_one, score_candidates
 from carcounter.independent_evaluation import (
     MIN_CONTROL_POINTS, control_evidence, journey_positions, journey_segments,
     match_entries,
-    trajectory_index)
+    trajectory_index, ring_control_points)
 
 def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before=60,
                      entry_after=10, exit_tolerance=15, position_tolerance=6.0, group="ligeros"):
@@ -29,14 +29,15 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         reference_rows, journeys, entry_before=entry_before, entry_after=entry_after)
     scored = score_candidates(reference_rows, candidates, trajectories,
                               position_tolerance=position_tolerance)
-    assignment, reverse, ambiguous = assign_one_to_one(reference_rows, scored)
+    assignment, reverse, ambiguous, tied_unassigned = assign_one_to_one(reference_rows, scored)
 
     vehicles = []
     for row in reference_rows:
         vehicles.append(_vehicle_record(
             row, assignment.get(row["key"]), scored.get(row["key"], []),
             position_tolerance, exit_tolerance,
-            ambiguous=row["key"] in ambiguous))
+            ambiguous=row["key"] in ambiguous,
+            tie_participant=row["key"] in tied_unassigned))
 
     duplicates, unions, spatial = _evidence_anomalies(
         reference_rows, assignment, journeys, trajectories, position_tolerance)
@@ -51,6 +52,8 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         counts[record["status"]] += 1
         if record.get("destination_check"):
             counts[f"destino_{record['destination_check']}"] += 1
+    if tied_unassigned:
+        counts["deficit_empates"] = len(tied_unassigned)
     return {
         "vehicles": vehicles,
         "duplicates": duplicates,
@@ -77,7 +80,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
 
 
 def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolerance,
-                    *, ambiguous=False):
+                    *, ambiguous=False, tie_participant=False):
     record = {
         "key": row["key"], "group": row["group"], "borderline": row["borderline"],
         "indeterminate": row["indeterminate"],
@@ -89,7 +92,13 @@ def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolera
         record["status"] = "aparte"
         return record
     if chosen is None:
-        record["status"] = "omitido"
+        if tie_participant:
+            record["pairing_ambiguous"] = True
+            record["status"] = "no_evaluable"
+            record["reason"] = ("empate indistinguible entre claves por el mismo recorrido: "
+                                "el déficit es agregado y ninguna clave queda firme")
+        else:
+            record["status"] = "omitido"
         return record
     journey = chosen["journey"]
     control = chosen["control"]
@@ -175,7 +184,7 @@ def _destination_check(record, row, journey, exit_tolerance):
 
 def _control_on_journey(row, journey, trajectories, position_tolerance):
     return control_evidence(
-        row["control_points"], journey_positions(journey, trajectories),
+        ring_control_points(row), journey_positions(journey, trajectories),
         position_tolerance=position_tolerance,
         segments=journey_segments(journey, trajectories))
 

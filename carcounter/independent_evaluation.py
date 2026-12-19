@@ -102,6 +102,15 @@ def _parse_row(row, line, frame_size, *, total_frames=None, admission_end=None):
             raise ValueError(
                 f"Fila {line} ({key}): {len(late)} punto(s) de control después de la salida "
                 f"({exit_frame}); dentro del anillo los controles van entre la entrada y la salida")
+    if entry is not None:
+        # un control anterior a la entrada no demuestra continuidad en el
+        # anillo: la continuidad se acredita dentro, no en la aproximación
+        # por la calle (quinto review, bloqueo 3)
+        early = [p for p in points if p["frame"] < entry]
+        if early:
+            raise ValueError(
+                f"Fila {line} ({key}): {len(early)} punto(s) de control antes de la entrada "
+                f"({entry}); los controles que acreditan el recorrido van dentro del anillo")
     if total_frames is not None:
         frames = {"cuadro_entrada": entry, "cuadro_salida": exit_frame, "cuadro_fin": end_frame}
         for name, value in frames.items():
@@ -280,6 +289,26 @@ def journey_positions(journey, index):
 def journey_segments(journey, index):
     """cuadro -> segmento de la posición dentro del intervalo válido."""
     return {frame: item[1] for frame, item in journey_positions_detailed(journey, index).items()}
+
+
+def ring_control_points(row):
+    """Puntos de control dentro del intervalo que acredita el recorrido.
+
+    La ventana de búsqueda de candidatos admite margen alrededor de la
+    entrada, pero la continuidad en el anillo solo se acredita con puntos
+    entre la entrada y la salida o el fin de visibilidad: un punto en la
+    aproximación por la calle no dice nada del seguimiento dentro de la
+    glorieta (quinto review, bloqueo 3).
+    """
+    entry = row.get("entry_frame")
+    end = row.get("exit_frame") or row.get("end_frame")
+    points = row.get("control_points") or []
+    if entry is None:
+        return list(points)
+    valid = [point for point in points if point["frame"] >= entry]
+    if end is not None:
+        valid = [point for point in valid if point["frame"] <= end]
+    return valid
 
 
 def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MIN_CONTROL_POINTS,

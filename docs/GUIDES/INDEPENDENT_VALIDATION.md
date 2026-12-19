@@ -129,13 +129,20 @@ probada y el resultado queda provisional aunque todo lo demás esté firmado.
 El reporte de recuperación debe registrar el run_id y las huellas de sus
 insumos (las versiones nuevas de `recover_identities.py` lo hacen); un
 reporte sin esa procedencia se rechaza porque no puede acreditar de qué
-corrida nació.
+corrida nació. Cuando hay enlaces aceptados el reporte también registra las
+huellas de las salidas derivadas y el evaluador las contrasta: una variante
+alterada después de la derivación no coincide con lo que la herramienta
+escribió. Cada salida del paquete concilia con su evento individual (destino
+y cuadro), nunca solo con totales por destino. El modelo declarado se contrasta
+contra `run.cache_signature.model_sha256`, el perfil contra `run.config_snapshot`
+llave por llave y las ventanas de admisión y seguimiento por ambos extremos,
+contiguas y dentro del clip, incluido el último cuadro.
 
 **Caso sin enlaces aceptados.** Cuando la recuperación no acepta ningún enlace no existen `recorridos-recuperados.json` ni `observaciones-recuperadas.csv`; la variante recuperada es la corrida base y no hay nada que confrontar. El comando anterior es suficiente y correcto. Si se quiere dejar constancia explícita, se admite el reporte solo:
 
 ```bash
   # argumentos adicionales, sin paquete ni observaciones derivadas
-  --recovery-report output/validacion-independiente/recuperacion/report.json
+  --recovery-report output/validacion-independiente/recuperacion-v2/report.json
 ```
 
 El reporte queda registrado como variante `identica_a_base` con sus enlaces rechazados contados; un reporte **con** enlaces aceptados exige el paquete derivado real y nunca se declara idéntico.
@@ -144,10 +151,12 @@ El reporte queda registrado como variante `identica_a_base` con sus enlaces rech
 
 ```bash
   # argumentos adicionales al comando base
-  --recovery-report output/validacion-independiente/recuperacion/report.json \
-  --recovery-package output/validacion-independiente/recuperacion/recorridos-recuperados.json \
-  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv
+  --recovery-report output/validacion-independiente/recuperacion-v2/report.json \
+  --recovery-package output/validacion-independiente/recuperacion-v2/recorridos-recuperados.json \
+  --recovery-observations output/validacion-independiente/recuperacion-v2/observaciones-recuperadas.csv
 ```
+
+Las rutas `recuperacion-v2/` y `output/agent-identity-recovery-v5/` son las copias regeneradas con procedencia completa: run_id, huellas de insumos y huellas de las salidas derivadas. Los reportes históricos (`recuperacion/`, `agent-identity-recovery-v3/`) se conservan sin tocar como evidencia de su corrida, pero no pasan la verificación estricta. Una variante derivada exige además su reporte: la derivación declarada en el paquete es autoafirmada y el evaluador compara el diff base-variante contra las asociaciones aceptadas — cualquier cambio de destino, cuadro o estado sin enlace que lo explique se rechaza.
 
 El reporte compara base y recuperación contra las mismas etiquetas y desglosa (no hay variante de solo sugerencias porque las propuestas no alteran el conteo; su juicio va enlace por enlace en `recovery_links`):
 
@@ -159,3 +168,7 @@ El reporte compara base y recuperación contra las mismas etiquetas y desglosa (
 - limítrofes e indeterminados en líneas separadas, nunca escondidos en el total.
 
 `reviewed=true` en cualquier artefacto solo lo produce el revisor humano reconciliado. El reporte automático usa `reviewed=false` y declara qué pasadas entraron.
+
+## Ciclo de vida de los criterios y la referencia
+
+El documento de criterios nace como propuesta (`propuesto_pendiente_de_acuerdo_humano`) y esa versión se conserva: es la evidencia de qué se propuso antes del acuerdo. Cuando el revisor humano firma, se registra **otra versión** del documento — nunca se edita la propuesta — con `estado: acordado`, el bloque `acuerdo_humano` completo (revisor, fecha y alcance sin espacios vacíos) y, una vez reconciliadas las dos pasadas, la huella de la referencia definitiva en `referencia.sha256`. Una evaluación con criterios firmados pero con otra referencia queda provisional: la medición oficial usa exactamente la referencia registrada. El modelo y el perfil del documento se contrastan contra lo que la corrida ejecutó de verdad (firma de caché y snapshot de configuración del paquete), así que declarar otros archivos con sus propias huellas no valida nada.

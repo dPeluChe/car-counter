@@ -289,12 +289,12 @@ def test_review3_empty_recovery_report_rejected_when_rows_have_accepted_links(tm
     assert code == 2
 
 
-def _provenance_report(tmp_path, package_path, observations, associations):
+def _provenance_report(tmp_path, package_path, observations, associations,
+                       recovery_package=None, recovery_observations=None):
     """Reporte con la procedencia que registra la herramienta corregida."""
     import hashlib, json as _json
     package = _json.loads(package_path.read_text(encoding="utf-8"))
-    report = tmp_path / "report.json"
-    report.write_text(_json.dumps({
+    payload = {
         "associations": associations,
         "original_event_count": len(package.get("events") or []),
         "inputs": {
@@ -302,7 +302,14 @@ def _provenance_report(tmp_path, package_path, observations, associations):
             "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
         },
-    }), encoding="utf-8")
+    }
+    if recovery_package is not None and recovery_observations is not None:
+        payload["outputs"] = {
+            "observations_sha256": hashlib.sha256(recovery_observations.read_bytes()).hexdigest(),
+            "journey_package_sha256": hashlib.sha256(recovery_package.read_bytes()).hexdigest(),
+        }
+    report = tmp_path / "report.json"
+    report.write_text(_json.dumps(payload), encoding="utf-8")
     return report
 
 
@@ -312,7 +319,7 @@ def test_review3_matching_report_and_rows_pass_correspondence(tmp_path):
         tmp_path, package_path, observations, accepted=[(1, 951)])
     report = _provenance_report(tmp_path, package_path, observations, [
         {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
-    ])
+    ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -401,7 +408,7 @@ def test_review3_evaluation_manifest_records_hashes_rows_and_associations(tmp_pa
         tmp_path, package_path, observations, accepted=[(1, 951)])
     report = _provenance_report(tmp_path, package_path, observations, [
         {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
-    ])
+    ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),

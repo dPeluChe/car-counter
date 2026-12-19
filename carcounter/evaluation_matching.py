@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from carcounter.independent_evaluation import (
-    control_evidence, journey_positions, journey_segments)
+    control_evidence, journey_positions, journey_segments, ring_control_points)
 
 NO_CANDIDATE = 1_000_000.0
 ACCESS_CONFLICT = 100.0
@@ -66,7 +66,7 @@ def score_candidates(reference_rows, candidates_by_key, trajectories, *, positio
         for item in candidates_by_key.get(row["key"], []):
             journey = item["journey"]
             control = control_evidence(
-                row["control_points"], journey_positions(journey, trajectories),
+                ring_control_points(row), journey_positions(journey, trajectories),
                 segments=journey_segments(journey, trajectories),
                 position_tolerance=position_tolerance)
             conflict = access_conflict(rows_by_key[row["key"]]["access"], journey)
@@ -148,7 +148,7 @@ def assign_one_to_one(reference_rows, scored):
     numbers = sorted({
         item["journey_number"] for entries in scored.values() for item in entries})
     if not keys or not numbers:
-        return {}, {}, set()
+        return {}, {}, set(), set()
     edges_by_tier = {tier: [] for tier in TIER_ORDER}
     for key in keys:
         for item in scored.get(key, []):
@@ -172,7 +172,23 @@ def assign_one_to_one(reference_rows, scored):
     reverse = {}
     for key, item in assignment.items():
         reverse.setdefault(item["journey_number"], []).append(key)
-    return assignment, reverse, ambiguous
+    # los perdedores del empate: claves sin asignación cuya mejor opción era el
+    # recorrido que ganó otra clave ambigua al mismo coste. También son
+    # participantes del empate — quedan sin asignación firme, nunca omitidas
+    # por el orden del archivo (quinto review, ajuste del empate rectangular)
+    tied_unassigned = set()
+    winners = {key: item for key, item in assignment.items() if key in ambiguous}
+    for key in keys:
+        if key in assignment:
+            continue
+        for item in scored.get(key, []):
+            number = item["journey_number"]
+            for winner_key, winner_item in winners.items():
+                if (winner_item["journey_number"] == number
+                        and winner_item["tier"] == item["tier"]
+                        and winner_item["within_cost"] == item["within_cost"]):
+                    tied_unassigned.add(key)
+    return assignment, reverse, ambiguous, tied_unassigned
 
 
 def _find_ambiguous_ties(keys, scored, assignment):

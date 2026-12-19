@@ -29,12 +29,15 @@ def write_reference(path, rows):
         writer.writerows(rows)
 
 
-def ref_row(key, entry, destination="Norte", exit_frame=100, **extra):
+def ref_row(key, entry, destination="Norte", exit_frame=None, **extra):
+    if exit_frame is None:
+        exit_frame = entry + 60 if str(entry).strip() else ""
     row = {
         "clave": key, "grupo_eps": "ligeros", "clase_visible": "auto",
         "acceso": "Oeste", "carril": "A", "cuadro_entrada": entry,
         "puntos_control": "", "destino": destination, "cuadro_salida": exit_frame,
-        "cuadro_fin": exit_frame + 5, "entrada_limitrofe": "", "indeterminado": "",
+        "cuadro_fin": exit_frame + 5 if str(exit_frame).strip() else "",
+        "entrada_limitrofe": "", "indeterminado": "",
         "notas": "",
     }
     row.update(extra)
@@ -175,10 +178,10 @@ def test_match_without_controls_is_not_evaluable_not_correct():
 
 def test_verified_controls_credit_identity_and_destination():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200"),
     ])
-    journeys = [journey(1, 102, destination="Norte", exit_frame=98)]
-    rows = obs_rows(1, range(90, 110))
+    journeys = [journey(1, 102, destination="Norte", exit_frame=158)]
+    rows = obs_rows(1, range(90, 165))
     result = evaluate_variant(reference_rows, journeys, rows)
     vehicle = result["vehicles"][0]
     assert vehicle["status"] == "emparejado"
@@ -188,7 +191,7 @@ def test_verified_controls_credit_identity_and_destination():
 
 def test_insufficient_coverage_is_not_evaluable():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;5000:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;5000:100:200"),
     ])
     journeys = [journey(1, 100)]
     rows = obs_rows(1, range(90, 110))
@@ -200,7 +203,7 @@ def test_insufficient_coverage_is_not_evaluable():
 
 def test_wrong_vehicle_detected_with_failed_controls():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200"),
     ])
     journeys = [journey(1, 100)]
     rows = obs_rows(1, range(90, 110), x=500, y=500)
@@ -210,8 +213,8 @@ def test_wrong_vehicle_detected_with_failed_controls():
 
 def test_missing_exit_and_wrong_destination_are_distinct():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200"),
-        ref_row("H2", 200, puntos_control="195:100:200;198:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200"),
+        ref_row("H2", 200, puntos_control="205:100:200;208:100:200"),
     ])
     journeys = [
         journey(1, 100, destination="", exit_frame=""),
@@ -226,7 +229,7 @@ def test_missing_exit_and_wrong_destination_are_distinct():
 
 def test_omitted_vehicle_status():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200"),
         ref_row("H2", 300),
     ])
     journeys = [journey(1, 100)]
@@ -237,7 +240,7 @@ def test_omitted_vehicle_status():
 
 def test_timing_not_evaluable_without_human_exit_frame():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200", cuadro_salida=""),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200", cuadro_salida=""),
     ])
     journeys = [journey(1, 100, destination="Norte", exit_frame=150)]
     rows = obs_rows(1, range(90, 160))
@@ -363,7 +366,7 @@ def test_admission_window_asymmetric():
 
 def test_system_matrices_are_independent_of_matching():
     reference_rows = read_reference_rows([
-        ref_row("H1", 100, puntos_control="95:100:200;98:100:200"),
+        ref_row("H1", 100, puntos_control="105:100:200;108:100:200"),
     ])
     journeys = [
         journey(1, 100, destination="Norte", exit_frame=150),
@@ -382,9 +385,11 @@ def test_system_matrices_are_independent_of_matching():
 
 def test_cli_end_to_end(tmp_path):
     reference = tmp_path / "referencia.csv"
-    write_reference(reference, [ref_row("H1", 100, puntos_control="95:100:200;96:100:200")])
-    package = {"schema_version": 1, "journeys": [journey(1, 102)], "events": [], "totals": {},
-               "run": {"run_id": "r"}}
+    write_reference(reference, [ref_row("H1", 100, puntos_control="105:100:200;106:100:200")])
+    package = {"schema_version": 1, "journeys": [journey(1, 102, exit_frame=125)],
+               "events": [{"journey_number": 1, "track_id": 10, "destination": "Norte",
+                           "frame": 125, "class": "car", "group": "ligeros", "mode": "direct"}],
+               "totals": {}, "run": {"run_id": "r"}}
     package_path = tmp_path / "recorridos.json"
     package_path.write_text(json.dumps(package), encoding="utf-8")
     observations = tmp_path / "observaciones.csv"

@@ -287,7 +287,7 @@ class AnnotationSession:
         """Avisos de consistencia en vivo; la validación formal es de read_reference."""
         warnings = []
         entry = vehicle["entry_frame"]
-        if entry is None and not vehicle["borderline"]:
+        if entry is None and not vehicle["borderline"] and not vehicle["indeterminate"]:
             warnings.append("sin cuadro de entrada")
         frames = [p["frame"] for p in vehicle["control_points"]]
         if len(frames) != len(set(frames)):
@@ -295,9 +295,9 @@ class AnnotationSession:
         if len(frames) < 2 and not vehicle["indeterminate"]:
             warnings.append("menos de dos puntos de control")
         if entry is not None:
-            early = [frame for frame in frames if frame <= entry]
+            early = [frame for frame in frames if frame < entry]
             if early:
-                warnings.append(f"controles en o antes de la entrada: {early}")
+                warnings.append(f"controles antes de la entrada: {early}")
         if vehicle["exit_frame"] is not None:
             if entry is not None and vehicle["exit_frame"] < entry:
                 warnings.append("salida anterior a la entrada")
@@ -329,9 +329,27 @@ class AnnotationSession:
             issues.append("salida sin destino")
         if entry is not None and vehicle["exit_frame"] is not None and vehicle["exit_frame"] < entry:
             issues.append("salida anterior a la entrada")
+        if entry is not None and vehicle["end_frame"] is not None and vehicle["end_frame"] < entry:
+            issues.append("fin anterior a la entrada")
         if (vehicle["exit_frame"] is not None and vehicle["end_frame"] is not None
                 and vehicle["end_frame"] < vehicle["exit_frame"]):
             issues.append("fin anterior a la salida")
+        # el mismo intervalo que la importación: los controles que acreditan
+        # el recorrido van dentro del anillo, entre la entrada y la salida o
+        # el fin de visibilidad (quinto review, bloqueo 3 y ajuste P1)
+        points = vehicle.get("control_points") or []
+        if entry is not None:
+            early = [p for p in points if p["frame"] < entry]
+            if early:
+                issues.append(f"{len(early)} control(es) antes de la entrada ({entry})")
+        if vehicle["exit_frame"] is not None:
+            late = [p for p in points if p["frame"] > vehicle["exit_frame"]]
+            if late:
+                issues.append(f"{len(late)} control(es) después de la salida ({vehicle['exit_frame']})")
+        if vehicle["end_frame"] is not None and vehicle["exit_frame"] is None:
+            beyond = [p for p in points if p["frame"] > vehicle["end_frame"]]
+            if beyond:
+                issues.append(f"{len(beyond)} control(es) después del fin de visibilidad ({vehicle['end_frame']})")
         if vehicle["indeterminate"] and not (vehicle["notes"] or "").strip():
             issues.append("indeterminado sin motivo en notas")
         has_exit = vehicle["exit_frame"] is not None and bool(vehicle["destination"])

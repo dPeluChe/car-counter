@@ -15,10 +15,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
+from carcounter.evaluation_derivation import (
+    reconcile_package_events, verify_report_outputs, verify_report_provenance,
+    verify_variant_diff, _verify_recovery_derivation, _verify_report_correspondence)
 from carcounter.evaluation_provenance import (
     _evaluation_manifest, _result_level, _verify_frozen_criteria,
-    _verify_recovery_derivation, _verify_report_correspondence,
-    verify_origin_manifest, verify_report_provenance)
+    verify_origin_manifest)
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
 from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
@@ -37,7 +39,9 @@ def parse_args(argv=None):
     parser.add_argument("--recovery-package", help="recorridos-recuperados.json (opcional)")
     parser.add_argument("--recovery-observations", help="observaciones recuperadas (opcional)")
     parser.add_argument("--recovery-report", help="report.json de la recuperación (opcional)")
-    parser.add_argument("--origin-manifest", help="manifiesto de origen independiente con huellas y conteos")
+    parser.add_argument("--origin-manifest", action="append",
+                        help="manifiesto de origen independiente con huellas y conteos; "
+                             "puede repetirse para cubrir el manifiesto complementario")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--entry-before", type=int, default=LIMITS_DEFAULT["entry_before"],
                         help="admisión aceptada hasta N cuadros antes del cruce físico humano")
@@ -141,6 +145,19 @@ def main(argv=None):
             print(f"error: el clip tiene {frames} cuadros y el paquete registra "
                   f"{metadata['total_frames']}: no son el mismo tramo", file=sys.stderr)
             return 2
+        # coherencia con el clip realmente anotado: el tramo de los criterios
+        # es el clip que vio el anotador, cuadro a cuadro (quinto review)
+        if args.frozen_criteria:
+            try:
+                criteria_tramo = (_load_json(args.frozen_criteria).get("tramo") or {})
+                declared = criteria_tramo.get("cuadros_procesados")
+                if declared is not None and int(declared) != frames:
+                    print(f"error: los criterios declaran {declared} cuadros y el clip "
+                          f"anotado tiene {frames}: no es el tramo que se acordó medir",
+                          file=sys.stderr)
+                    return 2
+            except (OSError, ValueError, json.JSONDecodeError):
+                pass
     try:
         reference = read_reference(
             args.reference, frame_size=frame_size,
@@ -165,6 +182,11 @@ def main(argv=None):
     if args.recovery_package and not args.recovery_observations:
         print("error: --recovery-package requiere --recovery-observations", file=sys.stderr)
         return 2
+    if args.recovery_package and not args.recovery_report:
+        print("error: --recovery-package requiere --recovery-report: la derivación "
+              "declarada en el paquete es autoafirmada; solo el reporte con las huellas "
+              "de insumos y salidas demuestra cómo se produjo la variante", file=sys.stderr)
+        return 2
 
     zero_link_report = None
     if args.recovery_report and not args.recovery_package:
@@ -182,19 +204,36 @@ def main(argv=None):
         criteria_status = None
         manifest_status = None
         if args.origin_manifest:
+            manifests = args.origin_manifest
+            if len(manifests) == 1:
+                complementary = Path(manifests[0]).with_name("manifiesto-complementario.json")
+                if complementary.exists():
+                    manifests = manifests + [str(complementary)]
             manifest_status = verify_origin_manifest(
-                args.origin_manifest, args.base_package, args.base_observations)
+                manifests[0], args.base_package, args.base_observations)
+            for extra in manifests[1:]:
+                extra_status = verify_origin_manifest(
+                    extra, args.base_package, args.base_observations, require_inputs=False)
+                manifest_status["verificados"] = sorted(
+                    set(manifest_status["verificados"]) | set(extra_status["verificados"]))
+                manifest_status["ausentes"] = sorted(
+                    set(manifest_status["ausentes"]) | set(extra_status.get("ausentes") or []))
         if args.frozen_criteria:
             criteria_status = _verify_frozen_criteria(args, base_package)
         if zero_link_report is not None:
             verify_report_provenance(
                 zero_link_report, base_package, args.base_package, args.base_observations)
+        reconcile_package_events(base_package, "base")
         if args.recovery_package:
-            _verify_recovery_derivation(base_package, load_journey_package(args.recovery_package))
+            recovery_package = load_journey_package(args.recovery_package)
+            _verify_recovery_derivation(base_package, recovery_package)
+            reconcile_package_events(recovery_package, "recuperacion")
         if args.recovery_report and args.recovery_package:
+            report = _load_json(args.recovery_report)
             verify_report_provenance(
-                _load_json(args.recovery_report), base_package,
-                args.base_package, args.base_observations)
+                report, base_package, args.base_package, args.base_observations)
+            verify_report_outputs(report, args.recovery_package, args.recovery_observations)
+            verify_variant_diff(base_package, recovery_package, report)
         evaluations = {
             "base": _evaluate("base", args.base_package, args.base_observations, reference, args),
         }
