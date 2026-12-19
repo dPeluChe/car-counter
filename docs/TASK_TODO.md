@@ -455,17 +455,17 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 **P0 · Sexta entrega del ciclo.** Hallazgos del tercer review sobre `4e7843d` (`output/review-4e7843d/INFORME.md`, local). El reviewer separa: bloque A (desbloquear la anotación humana) y bloque B (medición confiable). R5 quedó cumplido; R1, R2, R3, R4 y R6 parciales.
 
 **Bloque A — antes de las pasadas oficiales.**
-- [ ] Un clic no puede crear varios controles: consumirlo al guardar, invalidarlo al navegar o cambiar de vehículo, exigir clic nuevo por control; dos clics independientes sí pueden compartir coordenadas (vehículo detenido).
-- [ ] Borrador con autoguardado y cierre explícito para exportar; diferenciar salida, sin salida observada e indeterminado con motivo; una anotación incompleta no puede contabilizarse como salida falsa del sistema.
-- [ ] Mostrar la fase (admisión/seguimiento) alrededor del cuadro 1799; validar entradas limítrofe automáticamente al importar (1, 1799, 1800, 4500, 4501); el cierre afecta nuevas entradas, nunca el seguimiento iniciado.
-- [ ] Restaurar cuadro y selección al reabrir; motivo de indeterminación y carril desde el teclado.
+- [x] Un clic no puede crear varios controles: consumirlo al guardar, invalidarlo al navegar o cambiar de vehículo, exigir clic nuevo por control; dos clics independientes sí pueden compartir coordenadas (vehículo detenido).
+- [x] Borrador con autoguardado y cierre explícito para exportar; diferenciar salida, sin salida observada e indeterminado con motivo; una anotación incompleta no puede contabilizarse como salida falsa del sistema.
+- [x] Mostrar la fase (admisión/seguimiento) alrededor del cuadro 1799; validar entradas limítrofe automáticamente al importar (1, 1799, 1800, 4500, 4501); el cierre afecta nuevas entradas, nunca el seguimiento iniciado.
+- [x] Restaurar cuadro y selección al reabrir; motivo de indeterminación y carril desde el teclado.
 
 **Bloque B — antes de medir o aceptar.**
-- [ ] Trayectoria evaluable por recorrido: incorporar las identidades recuperadas en su intervalo sin perder las posiciones aceptadas (los 4 casos del primer minuto deben dar 2/2), resolver solapes, no arrastrar todo el historial del candidato; negativos: candidato rechazado e ID reutilizado.
-- [ ] Emparejamiento sin asignaciones forzadas: maximizar parejas verificadas, permitir sin pareja, empates declarados como ambigüedad, resultados invariantes a permutar filas, cercanía espacial no es evidencia de duplicado/unión.
-- [ ] Enlace consistente exige evidencia de la misma identidad a ambos lados; una base contradicha o sin evidencia no acredita; veredictos de enlace y destino por separado; controles solo anteriores al enlace no acreditan la continuidad posterior.
-- [ ] Manifiesto con versión, corrida, derivación, huellas, filas y asociaciones aplicadas; rechazar reporte ajeno, CSV recortados y paquete con insumos sustituidos con código distinto de cero, también para cero enlaces.
-- [ ] Simulación separada de aceptación: plantilla vacía falla sin confirmación explícita; criterios vacíos no verifican; aceptación exige acuerdo firmado, referencia reconciliada vinculada y campos obligatorios.
-- [ ] P1: proteger `--output-json` contra sobrescritura; ampliar el manifiesto (clip, criterios, CSV de recorridos, reporte) conservando el original; corregir la referencia de `docs/RESEARCH/REVIEW2_FIXES_2026_12_18.md:13` a `tests/test_r5_decision_restrictions.py`.
+- [x] Trayectoria evaluable por recorrido: incorporar las identidades recuperadas en su intervalo sin perder las posiciones aceptadas (los 4 casos del primer minuto deben dar 2/2), resolver solapes, no arrastrar todo el historial del candidato; negativos: candidato rechazado e ID reutilizado.
+- [x] Emparejamiento sin asignaciones forzadas: maximizar parejas verificadas, permitir sin pareja, empates declarados como ambigüedad, resultados invariantes a permutar filas, cercanía espacial no es evidencia de duplicado/unión.
+- [x] Enlace consistente exige evidencia de la misma identidad a ambos lados; una base contradicha o sin evidencia no acredita; veredictos de enlace y destino por separado; controles solo anteriores al enlace no acreditan la continuidad posterior.
+- [x] Manifiesto con versión, corrida, derivación, huellas, filas y asociaciones aplicadas; rechazar reporte ajeno, CSV recortados y paquete con insumos sustituidos con código distinto de cero, también para cero enlaces.
+- [x] Simulación separada de aceptación: plantilla vacía falla sin confirmación explícita; criterios vacíos no verifican; aceptación exige acuerdo firmado, referencia reconciliada vinculada y campos obligatorios.
+- [x] P1: proteger `--output-json` contra sobrescritura; ampliar el manifiesto (clip, criterios, CSV de recorridos, reporte) conservando el original; corregir la referencia de `docs/RESEARCH/REVIEW2_FIXES_2026_12_18.md:13` a `tests/test_r5_decision_restrictions.py`.
 
-**Cierre técnico.** Regresiones versionadas de cada caso del ZIP del reviewer, suite completa, replay inalterado y re-review del evaluador corregido antes de evaluar la referencia reconciliada una sola vez.
+**Cierre técnico.** Regresiones versionadas de cada caso del ZIP (`tests/test_review3_regressions.py`, `tests/fixtures/review3_casos.json`), suite completa en 820, replay inalterado. Los cuatro enlaces reales del primer minuto (14, 17, 30, 36) quedan `consistente` con destino correcto y manifiesto verificado de punta a punta. Pendiente: re-review del evaluador corregido antes de evaluar la referencia reconciliada una sola vez.

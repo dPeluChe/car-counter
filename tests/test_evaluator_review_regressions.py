@@ -251,7 +251,7 @@ def _signed_inputs(tmp_path, run_id="run-a", obs_run_id=None):
         writer.writeheader()
         for frame in range(1, 30):
             writer.writerow({
-                "run_id": obs_run_id or run_id, "frame": frame, "source_frame": frame,
+                "run_id": obs_run_id or run_id, "frame": frame, "source_frame": frame + 99,
                 "track_id": 10, "journey_number": 1, "kind": "original",
                 "x": 50 + frame, "y": 30, "x1": 40, "y1": 20, "x2": 60, "y2": 40,
                 "class": "car"})
@@ -261,9 +261,33 @@ def _signed_inputs(tmp_path, run_id="run-a", obs_run_id=None):
                       "exit_destination": "Norte", "exit_frame": 25, "status": "exit_counted",
                       "access": "Oeste", "group": "ligeros"}],
         "events": [], "totals": {"journeys": 1},
-        "run": {"run_id": run_id, "source_fps": 30.0, "processed_frames": 200},
+        "run": {"run_id": run_id, "source_fps": 30.0, "processed_frames": 200,
+                "video_sha256": "ab" * 32, "start_frame": 100},
     }), encoding="utf-8")
     return observations, package_path
+
+
+def _complete_criteria(**overrides):
+    """Documento de criterios completo con la estructura real congelada."""
+    criteria = {
+        "schema_version": 1,
+        "estado": "acordado",
+        "tramo": {"video_sha256": "ab" * 32, "cuadro_inicial_fuente": 100},
+        "tolerancias_propuestas": {
+            "admision_antes_del_cruce_cuadros": 60,
+            "admision_despues_del_cruce_cuadros": 10,
+            "cuadro_salida": 15,
+            "posicion_control_mediana_px": 6.0,
+        },
+        "reglas": {"grupo_principal": "ligeros"},
+        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
+    }
+    for key, value in overrides.items():
+        if value is None and key in criteria:
+            del criteria[key]
+        else:
+            criteria[key] = value
+    return criteria
 
 
 def test_r4_recovery_cli_rejects_observations_from_another_run(tmp_path):
@@ -364,15 +388,9 @@ def test_r4_evaluation_accepts_consistent_recovery_derivation(tmp_path):
 def test_r4_frozen_criteria_mismatch_is_rejected(tmp_path):
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     criteria = tmp_path / "criterios.json"
-    criteria.write_text(json.dumps({
-        "tolerancias_propuestas": {
-            "admision_antes_del_cruce_cuadros": 30,
-            "admision_despues_del_cruce_cuadros": 10,
-            "cuadro_salida": 15,
-            "posicion_control_mediana_px": 6.0,
-        },
-        "reglas": {"grupo_principal": "ligeros"},
-    }), encoding="utf-8")
+    mismatched = _complete_criteria()
+    mismatched["tolerancias_propuestas"]["admision_antes_del_cruce_cuadros"] = 30
+    criteria.write_text(json.dumps(mismatched), encoding="utf-8")
     # la evaluación usa 60 cuadros antes del cruce pero los criterios dicen 30
     code = evaluate_main([
         "--reference", str(reference),
@@ -386,18 +404,7 @@ def test_r4_frozen_criteria_mismatch_is_rejected(tmp_path):
 def test_r4_frozen_criteria_agreement_is_verified_and_recorded(tmp_path):
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     criteria = tmp_path / "criterios.json"
-    criteria.write_text(json.dumps({
-        "schema_version": 1,
-        "estado": "acordado",
-        "tolerancias_propuestas": {
-            "admision_antes_del_cruce_cuadros": 60,
-            "admision_despues_del_cruce_cuadros": 10,
-            "cuadro_salida": 15,
-            "posicion_control_mediana_px": 6.0,
-        },
-        "reglas": {"grupo_principal": "ligeros"},
-        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
-    }), encoding="utf-8")
+    criteria.write_text(json.dumps(_complete_criteria()), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -437,12 +444,9 @@ def test_r4_signed_criteria_with_registered_reference_give_acceptance_level(tmp_
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     digest = hashlib.sha256(reference.read_bytes()).hexdigest()
     criteria = tmp_path / "criterios.json"
-    criteria.write_text(json.dumps({
-        "schema_version": 1,
-        "estado": "acordado",
-        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
-        "referencia": {"sha256": digest, "reconciliada_por": "revisor-eps"},
-    }), encoding="utf-8")
+    signed = _complete_criteria()
+    signed["referencia"] = {"sha256": digest, "reconciliada_por": "revisor-eps"}
+    criteria.write_text(json.dumps(signed), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -459,12 +463,9 @@ def test_r4_reference_other_than_the_registered_one_stays_provisional(tmp_path):
     """Una referencia distinta de la reconciliada registrada no da aceptación."""
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     criteria = tmp_path / "criterios.json"
-    criteria.write_text(json.dumps({
-        "schema_version": 1,
-        "estado": "acordado",
-        "acuerdo_humano": {"revisor": "revisor-eps", "fecha": "2026-01-01"},
-        "referencia": {"sha256": "0" * 64, "reconciliada_por": "revisor-eps"},
-    }), encoding="utf-8")
+    signed = _complete_criteria()
+    signed["referencia"] = {"sha256": "0" * 64, "reconciliada_por": "revisor-eps"}
+    criteria.write_text(json.dumps(signed), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),

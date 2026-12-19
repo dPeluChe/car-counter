@@ -259,21 +259,41 @@ def test_borderline_and_indeterminate_stay_apart():
 
 
 def test_recovery_link_verdicts():
+    """Contrato del tercer review: el enlace exige identidad verificada a
+    ambos lados y un control posterior al enlace; el destino se publica
+    aparte y no refuta la continuidad por sí solo."""
     report = {"associations": [
         {"journey_number": 1, "decision": "accepted", "candidate_track": 99},
         {"journey_number": 2, "decision": "accepted", "candidate_track": 98},
     ]}
     base = {"vehicles": [
-        {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente", "status": "emparejado"},
-        {"key": "H2", "journey_number": 2, "destination_check": "salida_ausente", "status": "emparejado"},
+        {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente",
+         "status": "emparejado", "control_check": {"state": "verificado", "covered_frames": [150, 160],
+                          "points": [{"frame": 150, "covered": True, "within": True},
+                                       {"frame": 160, "covered": True, "within": True}]}},
+        {"key": "H2", "journey_number": 2, "destination_check": "salida_ausente",
+         "status": "emparejado", "control_check": {"state": "verificado", "covered_frames": [150, 160],
+                          "points": [{"frame": 150, "covered": True, "within": True},
+                                       {"frame": 160, "covered": True, "within": True}]}},
     ]}
     recovered = {"vehicles": [
-        {"key": "H1", "journey_number": 1, "destination_check": "correcto", "status": "emparejado"},
-        {"key": "H2", "journey_number": 2, "destination_check": "destino_incorrecto", "status": "emparejado"},
+        {"key": "H1", "journey_number": 1, "destination_check": "correcto",
+         "status": "emparejado", "control_check": {"state": "verificado", "covered_frames": [150, 200],
+                          "points": [{"frame": 150, "covered": True, "within": True},
+                                       {"frame": 200, "covered": True, "within": True}]}},
+        {"key": "H2", "journey_number": 2, "destination_check": "destino_incorrecto",
+         "status": "emparejado", "control_check": {"state": "verificado", "covered_frames": [150, 200],
+                          "points": [{"frame": 150, "covered": True, "within": True},
+                                       {"frame": 200, "covered": True, "within": True}]}},
     ]}
-    verdicts = evaluate_recovery_links(report, base, recovered)
+    verdicts = evaluate_recovery_links(report, base, recovered,
+                                       post_link_frames={1: 180, 2: 180})
     assert verdicts[1]["verdict"] == "consistente"
-    assert verdicts[2]["verdict"] == "refutado"
+    # el destino incorrecto no refuta el enlace: se publica aparte
+    assert verdicts[2]["verdict"] == "consistente"
+    assert verdicts[2]["destination"]["outcome"] == "destino_incorrecto"
+    assert verdicts[1]["destination"]["improved"] is True
+    assert verdicts[2]["destination"]["improved"] is False
 
 
 def test_recovery_link_not_credit_across_different_human_keys():
@@ -369,7 +389,8 @@ def test_cli_end_to_end(tmp_path):
             "run_id", "frame", "source_frame", "track_id", "journey_number", "kind",
             "x", "y", "x1", "y1", "x2", "y2", "class", "group"])
         writer.writeheader()
-        for frame in (95, 96):
+        # como en las corridas reales, las observaciones cubren todo el recorrido
+        for frame in range(90, 130):
             writer.writerow({
                 "run_id": "r", "frame": frame, "source_frame": frame, "track_id": 10,
                 "journey_number": 1, "kind": "original", "x": 100, "y": 200,

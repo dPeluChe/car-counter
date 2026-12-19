@@ -14,10 +14,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from carcounter.evaluation_links import evaluate_recovery_links
+from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
+from carcounter.evaluation_provenance import (
+    _evaluation_manifest, _result_level, _verify_frozen_criteria,
+    _verify_recovery_derivation, _verify_report_correspondence)
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
-from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
+from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_render import load_journey_package
 
@@ -49,6 +52,8 @@ def parse_args(argv=None):
                         help="criterios-congelados.json acordados; las tolerancias y el tramo deben coincidir")
     parser.add_argument("--allow-unprovenanced", action="store_true",
                         help="Aceptar insumos sin firma de corrida (formato histórico, trazable)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="permite reemplazar una evaluación anterior en el mismo directorio")
     return parser.parse_args(argv)
 
 
@@ -61,7 +66,8 @@ def _evaluate(name, package_path, observations_path, reference, args):
     rows = read_observation_rows(observations_path)
     validate_audit_inputs(
         package, rows, observations_path=str(observations_path),
-        package_path=str(package_path), allow_unprovenanced=args.allow_unprovenanced)
+        package_path=str(package_path), allow_unprovenanced=args.allow_unprovenanced,
+        require_coverage=True)
     evaluation = evaluate_variant(
         reference, package["journeys"], rows,
         entry_before=args.entry_before, entry_after=args.entry_after,
@@ -96,96 +102,6 @@ def _summary_rows(evaluations):
             "in_main": coverage["in_main_evaluation"],
         })
     return rows
-
-
-def _verify_frozen_criteria(args, base_package):
-    """La evaluación de aceptación debe usar las tolerancias y el tramo acordados.
-
-    Compara los parámetros efectivos contra el documento de criterios y el
-    tramo contra la corrida base: video, cuadro inicial y grupo principal.
-    """
-    criteria = _load_json(args.frozen_criteria)
-    tolerances = criteria.get("tolerancias") or criteria.get("tolerancias_propuestas") or {}
-    expected = {
-        "--entry-before": (tolerances.get("admision_antes_del_cruce_cuadros"), args.entry_before),
-        "--entry-after": (tolerances.get("admision_despues_del_cruce_cuadros"), args.entry_after),
-        "--exit-tolerance": (tolerances.get("cuadro_salida"), args.exit_tolerance),
-        "--position-tolerance": (tolerances.get("posicion_control_mediana_px"), args.position_tolerance),
-    }
-    mismatches = [
-        f"{flag}: criterios {frozen} != evaluación {actual}"
-        for flag, (frozen, actual) in expected.items()
-        if frozen is not None and float(frozen) != float(actual)
-    ]
-    group_rule = (criteria.get("reglas") or {}).get("grupo_principal")
-    if group_rule and group_rule != args.group:
-        mismatches.append(f"--group: criterios {group_rule} != evaluación {args.group}")
-    run = base_package.get("run") or {}
-    tramo = criteria.get("tramo") or {}
-    video_sha = tramo.get("video_sha256")
-    if video_sha and run.get("video_sha256") and video_sha != run["video_sha256"]:
-        mismatches.append("el video de los criterios no es el video de la corrida base")
-    start = tramo.get("cuadro_inicial_fuente")
-    if start is not None and run.get("start_frame") not in (None, "") and int(start) != int(run["start_frame"]):
-        mismatches.append(
-            f"el cuadro inicial de los criterios ({start}) no es el de la corrida ({run['start_frame']})")
-    if mismatches:
-        raise ProvenanceError("los criterios congelados no coinciden: " + "; ".join(mismatches))
-    schema = criteria.get("schema_version")
-    if schema != 1:
-        raise ProvenanceError(
-            f"los criterios declaran schema_version {schema!r}; esta evaluación solo apoya la 1")
-    agreement = criteria.get("acuerdo_humano") or {}
-    return {
-        "path": str(args.frozen_criteria),
-        "estado": criteria.get("estado") or "",
-        "firmado": bool(agreement.get("revisor")),
-        "revisor": agreement.get("revisor") or "",
-        "referencia registrada": bool((criteria.get("referencia") or {}).get("sha256")),
-        "verificado": True,
-    }
-
-
-def _result_level(criteria_status, reference_path, criteria_path):
-    """Nivel del resultado: aceptación solo con criterios firmados y referencia registrada.
-
-    El documento de criterios registra el sha256 de la referencia reconciliada
-    cuando las dos pasadas se acuerdan; sin esa firma y ese hash, el resultado
-    es provisional y no puede leerse como veredicto de aceptación (R4).
-    """
-    reasons = []
-    if criteria_status is None:
-        reasons.append("no se verificó ningún documento de criterios congelados")
-    else:
-        if not criteria_status.get("firmado"):
-            reasons.append("los criterios no tienen acuerdo humano firmado")
-        if not criteria_status.get("referencia registrada"):
-            reasons.append("los criterios no registran el sha256 de la referencia reconciliada")
-        else:
-            criteria = _load_json(criteria_path)
-            expected = (criteria.get("referencia") or {}).get("sha256") or ""
-            import hashlib
-            digest = hashlib.sha256(Path(reference_path).read_bytes()).hexdigest()
-            if expected != digest:
-                reasons.append(
-                    "la referencia evaluada no es la reconciliada registrada en los criterios")
-    if reasons:
-        return {"nivel": "provisional", "razones": reasons}
-    return {"nivel": "aceptacion", "razones": []}
-
-
-def _verify_recovery_derivation(base_package, recovery_package):
-    """La variante de recuperación debe derivar de la misma corrida base."""
-    base_run = (base_package.get("run") or {}).get("run_id") or ""
-    recovery_run = recovery_package.get("run") or {}
-    derivation = recovery_run.get("derivation") or recovery_package.get("derivation") or {}
-    parent = derivation.get("parent_run_id") or ""
-    if base_run and parent and parent != base_run:
-        raise ProvenanceError(
-            f"el paquete de recuperación deriva de la corrida {parent}, no de {base_run}")
-    if base_run and not parent and not recovery_run.get("run_id") == base_run:
-        raise ProvenanceError(
-            "el paquete de recuperación no registra derivación de la corrida base")
 
 
 def _segment_metadata(package):
@@ -227,7 +143,8 @@ def main(argv=None):
         reference = read_reference(
             args.reference, frame_size=frame_size,
             total_frames=metadata["total_frames"],
-            admission_end=metadata["admission_end"])
+            admission_end=metadata["admission_end"],
+            allow_empty=args.allow_empty_reference)
     except (OSError, ValueError) as error:
         print(f"error en la referencia: {error}", file=sys.stderr)
         return 2
@@ -237,6 +154,11 @@ def main(argv=None):
         return 2
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
+    target = output / "evaluacion.json"
+    if target.exists() and not args.overwrite:
+        print(f"error: {target} ya existe; una evaluación anterior es evidencia y no se pisa. "
+              "Usa otro directorio o --overwrite", file=sys.stderr)
+        return 2
 
     if args.recovery_package and not args.recovery_observations:
         print("error: --recovery-package requiere --recovery-observations", file=sys.stderr)
@@ -303,11 +225,19 @@ def main(argv=None):
                  "su juicio esta en recovery_links por enlace."),
         "summary": _summary_rows(evaluations),
         "variants": evaluations,
+        "manifest": _evaluation_manifest(args, len(reference)),
     }
     if args.recovery_report and "recuperacion" in evaluations:
         report = _load_json(args.recovery_report)
+        recovery_rows = read_observation_rows(args.recovery_observations)
+        try:
+            _verify_report_correspondence(report, recovery_rows)
+        except ProvenanceError as error:
+            print(f"error de procedencia: {error}", file=sys.stderr)
+            return 2
         payload["recovery_links"] = evaluate_recovery_links(
-            report, evaluations["base"], evaluations["recuperacion"])
+            report, evaluations["base"], evaluations["recuperacion"],
+            post_link_frames=recovery_post_link_frames(recovery_rows))
     elif zero_link_report is not None:
         rejected = [row for row in zero_link_report.get("associations", [])
                     if not row.get("applied") and row.get("decision") != "accepted"]
@@ -316,7 +246,7 @@ def main(argv=None):
             "rejected_count": len(rejected),
         }
 
-    (output / "evaluacion.json").write_text(
+    target.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     lines = ["# Evaluación del minuto reservado", ""]

@@ -10,7 +10,7 @@
 | R2 aforo del sistema incorrecto | Matrices humano/sistema independientes del emparejamiento; `present_at_start` limítrofe siempre; discrepancias de grupo/acceso reportadas sin convertir la clase | 4 casos test_r2 |
 | R3 acreditación sin evidencia | Controles verificados obligatorios para acreditar identidad; cobertura insuficiente es `no_evaluable`; enlaces exigen misma clave humana estable entre variantes | 5 casos test_r3 |
 | R4 mezcla de corridas | Recuperación y evaluación comparten la procedencia del auditor; derivación contra la corrida base; perfil efectivo contra config_snapshot; derivado con CSV base detectado; truncados con error limpio; tolerancias y tramo contra criterios congelados | 11 casos test_r4 |
-| R5 candidatos por existencia | Candidato restringido a los del incidente (elegido o alternativas); propuesta humana nueva exige `--propose-new-candidate` y evidencia en el motivo | `tests/test_audit_review_regressions.py` (4 casos test_r5) |
+| R5 candidatos por existencia | Candidato restringido a los del incidente (elegido o alternativas); propuesta humana nueva exige `--propose-new-candidate` y evidencia en el motivo | `tests/test_r5_decision_restrictions.py` (casos test_r5) |
 | R6 comandos y congelados | Salidas de evidencia no se pisan sin `--overwrite-outputs`; verificador de hashes; evaluación admite reporte de cero enlaces como variante idéntica explícita; auditoría documentada en dos vistas | `tests/test_validation_package_protection.py` (6 casos) |
 
 ## Verificaciones clave

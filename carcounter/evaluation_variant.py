@@ -28,15 +28,16 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         reference_rows, journeys, entry_before=entry_before, entry_after=entry_after)
     scored = score_candidates(reference_rows, candidates, trajectories,
                               position_tolerance=position_tolerance)
-    assignment, reverse = assign_one_to_one(reference_rows, scored)
+    assignment, reverse, ambiguous = assign_one_to_one(reference_rows, scored)
 
     vehicles = []
     for row in reference_rows:
         vehicles.append(_vehicle_record(
             row, assignment.get(row["key"]), scored.get(row["key"], []),
-            position_tolerance, exit_tolerance))
+            position_tolerance, exit_tolerance,
+            ambiguous=row["key"] in ambiguous))
 
-    duplicates, unions = _evidence_anomalies(
+    duplicates, unions, spatial = _evidence_anomalies(
         reference_rows, assignment, journeys, trajectories, position_tolerance)
     potential = _potential_coincidences(reference_rows, scored)
     system_only, system_borderline = _system_side(journeys, assignment)
@@ -53,6 +54,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         "vehicles": vehicles,
         "duplicates": duplicates,
         "unions": unions,
+        "spatial_compatibilities": spatial,
         "potential_coincidences": potential,
         "system_only_journeys": system_only,
         "system_borderline_journeys": system_borderline,
@@ -73,7 +75,8 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
     }
 
 
-def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolerance):
+def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolerance,
+                    *, ambiguous=False):
     record = {
         "key": row["key"], "group": row["group"], "borderline": row["borderline"],
         "indeterminate": row["indeterminate"],
@@ -94,12 +97,19 @@ def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolera
         if item is chosen:
             continue
         alt_control = item["control"]
+        # un solo punto cubierto fuera de tolerancia refuta al candidato: el
+        # vehículo humano estaba en el control y este recorrido en otra parte;
+        # el umbral de agregación confirma, pero la refutación es por punto
+        refuted = any(
+            point.get("covered") and not point.get("within")
+            for point in alt_control.get("points", []))
         alternatives.append({
             "journey_number": int(item["journey_number"]),
             "frame_delta": item["frame_delta"],
             "control_state": alt_control["state"],
             "control_median_px": alt_control.get("median_px"),
             "access_conflict": item.get("access_conflict", False),
+            "refuted": refuted,
         })
     record.update({
         "journey_number": int(chosen["journey_number"]),
@@ -109,8 +119,13 @@ def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolera
         "competing_candidates": len(all_candidates) - 1,
         "alternatives": alternatives,
     })
+    record["pairing_ambiguous"] = ambiguous
     state = control["state"]
-    if state == "fallido":
+    if ambiguous:
+        record["status"] = "no_evaluable"
+        record["reason"] = ("empate indistinguible entre candidatos o claves: "
+                            "el veredicto no puede depender del orden del archivo")
+    elif state == "fallido":
         record["status"] = "vehiculo_distinto"
     elif state == "verificado":
         record["status"] = "emparejado"
@@ -163,51 +178,78 @@ def _control_on_journey(row, journey, trajectories, position_tolerance):
         position_tolerance=position_tolerance)
 
 
-def _evidence_anomalies(reference_rows, assignment, journeys, positions, position_tolerance):
-    """Duplicados y uniones con evidencia de control, no por ventana temporal.
+def _evidence_anomalies(reference_rows, assignment, journeys, trajectories, position_tolerance):
+    """Duplicados y uniones confirmados, separados de la proximidad espacial.
 
-    Duplicado: dos recorridos del sistema verifican los controles del mismo
-    vehículo humano; el sistema pudo dividirlo en dos. Unión: un recorrido
-    verifica los controles de dos vehículos humanos distintos; el recorrido
-    mezcla vehículos. Se examinan todos los recorridos, no solo los
-    candidatos de entrada: una unión puede empezar dentro del anillo. Una
-    verificación exige cobertura suficiente; lo que no se puede comprobar no
-    suma evidencia en ninguna dirección.
+    Duplicado confirmado: un recorrido sin mejor explicación verifica los
+    controles del mismo vehículo humano que otro recorrido. Unión confirmada:
+    un recorrido verifica los controles de dos vehículos y al menos uno no
+    tiene otro soporte verificado. Cuando los recorridos o las claves cruzadas
+    tienen sus propias parejas verificadas, la verificación cruzada es
+    compatibilidad espacial — vehículos cercanos dentro de la tolerancia — y
+    se reporta como información, nunca como anomalía (punto 4 del tercer
+    review). Una verificación exige cobertura suficiente; lo que no se puede
+    comprobar no suma evidencia en ninguna dirección.
     """
     rows_by_key = {row["key"]: row for row in reference_rows}
     assigned_pair = {key: item["journey_number"] for key, item in assignment.items()}
-    verifies = defaultdict(list)  # key humana -> recorridos que verifican sus controles
+    inverse = {number: key for key, number in assigned_pair.items()}
+    verified = defaultdict(dict)  # clave -> recorrido -> mediana
     for key, row in rows_by_key.items():
         if not row["control_points"] or row["borderline"] or row["indeterminate"]:
             continue
         for journey in journeys:
             number = int(journey["journey_number"])
-            check = _control_on_journey(row, journey, positions, position_tolerance)
+            check = _control_on_journey(row, journey, trajectories, position_tolerance)
             if check["state"] == "verificado":
-                verifies[key].append({
-                    "journey_number": number,
-                    "median_px": check.get("median_px"),
-                    "assigned": assigned_pair.get(key) == number,
-                })
+                verified[key][number] = check.get("median_px")
+
+    def has_own_support(number, key):
+        """El recorrido tiene pareja asignada propia, verificada, con otra clave."""
+        other = inverse.get(number)
+        return other is not None and other != key and number in verified.get(other, {})
+
     duplicates = []
-    for key, matches in sorted(verifies.items()):
-        numbers = sorted(match["journey_number"] for match in matches)
-        if len(numbers) > 1:
-            duplicates.append({
-                "key": key,
-                "journey_numbers": numbers,
-                "assigned_journey": assigned_pair.get(key),
-                "detail": matches,
-            })
     unions = []
+    spatial = []
+    for key, numbers in sorted(verified.items()):
+        if len(numbers) <= 1:
+            continue
+        assigned = assigned_pair.get(key)
+        extra = [number for number in sorted(numbers) if number != assigned]
+        unexplained = [number for number in extra if not has_own_support(number, key)]
+        entry = {
+            "key": key,
+            "journey_numbers": sorted(numbers),
+            "assigned_journey": assigned,
+        }
+        if unexplained:
+            entry["unexplained_journeys"] = unexplained
+            duplicates.append(entry)
+        else:
+            spatial.append({**entry, "kind": "duplicado_aparente",
+                            "reason": "todos los recorridos cruzados tienen su propia pareja verificada"})
     by_journey = defaultdict(list)
-    for key, matches in verifies.items():
-        for match in matches:
-            by_journey[match["journey_number"]].append(key)
+    for key, numbers in verified.items():
+        for number in numbers:
+            by_journey[number].append(key)
     for number, keys in sorted(by_journey.items()):
-        if len(keys) > 1:
-            unions.append({"journey_number": number, "keys": sorted(keys)})
-    return duplicates, unions
+        if len(keys) <= 1:
+            continue
+        assigned_key = inverse.get(number)
+        extra_keys = sorted(key for key in keys if key != assigned_key)
+        unsupported = [key for key in extra_keys
+                       if assigned_pair.get(key) is None
+                       or assigned_pair.get(key) not in verified.get(key, {})]
+        if unsupported:
+            unions.append({"journey_number": number, "keys": sorted(keys),
+                           "unsupported_keys": unsupported})
+        elif not any(item.get("journey_number") == number and item.get("key") in keys
+                     for item in spatial):
+            spatial.append({"journey_number": number, "keys": sorted(keys),
+                            "kind": "union_aparente",
+                            "reason": "las claves cruzadas tienen sus propias parejas verificadas"})
+    return duplicates, unions, spatial
 
 
 def _potential_coincidences(reference_rows, scored):

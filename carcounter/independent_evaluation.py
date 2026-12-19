@@ -23,7 +23,8 @@ KNOWN_GROUPS = {"ligeros", "pesados", "dos_ruedas"}
 MIN_CONTROL_POINTS = 2
 
 
-def read_reference(path, *, frame_size=None, total_frames=None, admission_end=None):
+def read_reference(path, *, frame_size=None, total_frames=None, admission_end=None,
+                   allow_empty=False):
     """Lee la referencia humana y valida el formato antes de cualquier comparación.
 
     Una referencia incompleta se rechaza con fila y motivo: el evaluador no
@@ -43,6 +44,10 @@ def read_reference(path, *, frame_size=None, total_frames=None, admission_end=No
         for line, row in enumerate(reader, start=2):
             rows.append(_parse_row(row, line, frame_size,
                                    total_frames=total_frames, admission_end=admission_end))
+    if not rows and not allow_empty:
+        raise ValueError("La referencia no tiene ninguna fila de datos: una plantilla "
+                         "vacía no es una medición y no puede evaluarse; si el tramo "
+                         "está vacío de verdad, la evaluación debe confirmarlo explícitamente")
     keys = [row["key"] for row in rows]
     if len(keys) != len(set(keys)):
         raise ValueError("La referencia repite claves humanas")
@@ -242,16 +247,25 @@ def control_evidence(points, positions, *, position_tolerance=6.0, min_points=MI
     if not points:
         return {"state": "sin_controles", "covered": 0, "samples": 0}
     errors = []
+    covered_frames = []
+    detail = []
     missing = 0
     for point in points:
         position = positions.get(point["frame"])
         if position is None:
             missing += 1
+            detail.append({"frame": point["frame"], "covered": False})
             continue
-        errors.append(((position[0] - point["x"]) ** 2 + (position[1] - point["y"]) ** 2) ** 0.5)
+        error = ((position[0] - point["x"]) ** 2 + (position[1] - point["y"]) ** 2) ** 0.5
+        covered_frames.append(point["frame"])
+        errors.append(error)
+        detail.append({"frame": point["frame"], "covered": True,
+                       "error_px": round(error, 2), "within": error <= position_tolerance})
     result = {
         "covered": len(errors), "missing": missing, "samples": len(points),
         "errors": [round(error, 2) for error in errors],
+        "covered_frames": sorted(covered_frames),
+        "points": detail,
     }
     if len(errors) < min_points:
         result["state"] = "cobertura_insuficiente"

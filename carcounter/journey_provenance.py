@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -37,7 +38,8 @@ def _canonical_json(value):
 
 def validate_audit_inputs(package, rows, *, video_path=None, identity_report=None,
                           candidate_package=None, observations_path=None,
-                          package_path=None, config=None, allow_unprovenanced=False):
+                          package_path=None, config=None, allow_unprovenanced=False,
+                          require_coverage=False):
     """Rechaza cruces de corridas antes de calcular, exportar o guardar decisiones.
 
     Devuelve el estado por insumo con el modo aplicado. El formato histórico sin
@@ -80,11 +82,41 @@ def validate_audit_inputs(package, rows, *, video_path=None, identity_report=Non
         warnings.append("las observaciones no traen source_frame; desplazamiento no verificado")
 
     processed = run.get("processed_frames")
-    if processed not in (None, ""):
+    if processed not in (None, "") and rows:
         last = max(int(row["frame"]) for row in rows)
         if last > int(processed):
             errors.append(
                 f"las observaciones llegan al cuadro {last} pero la corrida procesó {processed}")
+
+    if require_coverage:
+        package_journeys = {int(journey["journey_number"]): journey
+                            for journey in package.get("journeys", [])}
+        rows_by_journey = defaultdict(list)
+        for row in rows:
+            if row.get("journey_number") not in (None, ""):
+                rows_by_journey[int(row["journey_number"])].append(int(row["frame"]))
+        row_journeys = set(rows_by_journey)
+        missing = sorted(set(package_journeys) - row_journeys)
+        foreign = sorted(row_journeys - set(package_journeys))
+        if missing:
+            errors.append(
+                f"las observaciones no cubren {len(missing)} recorridos del paquete "
+                f"({missing[:5]}{'...' if len(missing) > 5 else ''}): archivo recortado o ajeno")
+        if foreign:
+            errors.append(
+                f"las observaciones numeran recorridos ajenos al paquete "
+                f"({foreign[:5]}{'...' if len(foreign) > 5 else ''})")
+        shortened = []
+        for number, journey in sorted(package_journeys.items()):
+            exit_frame = journey.get("exit_frame")
+            if exit_frame in (None, "") or number not in rows_by_journey:
+                continue
+            if max(rows_by_journey[number]) < int(exit_frame):
+                shortened.append(number)
+        if shortened:
+            errors.append(
+                f"las observaciones terminan antes de la salida en los recorridos "
+                f"{shortened[:5]}{'...' if len(shortened) > 5 else ''}: archivo recortado")
 
     video_status = "no_verificado"
     video_expected = run.get("video_sha256") or ""
