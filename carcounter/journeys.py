@@ -32,6 +32,31 @@ JOURNEY_FIELDS = [
 ]
 
 
+def continuity_metrics(positions):
+    """Métricas de continuidad sobre posiciones (frame, x, y) ordenadas y acotadas."""
+    missing = gap_count = longest_gap = 0
+    max_step = max_jump = 0.0
+    max_step_frame = max_jump_frame = ""
+    for (frame_a, xa, ya), (frame_b, xb, yb) in zip(positions, positions[1:]):
+        distance = math.hypot(xb - xa, yb - ya)
+        gap = frame_b - frame_a - 1
+        if gap:
+            missing += gap
+            gap_count += 1
+            longest_gap = max(longest_gap, gap)
+            if distance > max_jump:
+                max_jump, max_jump_frame = distance, frame_b
+        elif distance > max_step:
+            max_step, max_step_frame = distance, frame_b
+    return {
+        "observations": len(positions), "missing_frames": missing,
+        "gap_count": gap_count, "longest_gap": longest_gap,
+        "max_step_px": round(max_step, 2), "max_step_frame": max_step_frame,
+        "max_reappearance_jump_px": round(max_jump, 2),
+        "max_reappearance_jump_frame": max_jump_frame,
+    }
+
+
 class JourneyObservationWriter:
     """CSV incremental con una fila por observación del tracker."""
 
@@ -256,27 +281,7 @@ class AccessJourneyMonitor:
 
     @staticmethod
     def _continuity_metrics(positions):
-        missing = gap_count = longest_gap = 0
-        max_step = max_jump = 0.0
-        max_step_frame = max_jump_frame = ""
-        for (frame_a, xa, ya), (frame_b, xb, yb) in zip(positions, positions[1:]):
-            distance = math.hypot(xb - xa, yb - ya)
-            gap = frame_b - frame_a - 1
-            if gap:
-                missing += gap
-                gap_count += 1
-                longest_gap = max(longest_gap, gap)
-                if distance > max_jump:
-                    max_jump, max_jump_frame = distance, frame_b
-            elif distance > max_step:
-                max_step, max_step_frame = distance, frame_b
-        return {
-            "observations": len(positions), "missing_frames": missing,
-            "gap_count": gap_count, "longest_gap": longest_gap,
-            "max_step_px": round(max_step, 2), "max_step_frame": max_step_frame,
-            "max_reappearance_jump_px": round(max_jump, 2),
-            "max_reappearance_jump_frame": max_jump_frame,
-        }
+        return continuity_metrics(positions)
 
     def selection_metadata(self):
         return {

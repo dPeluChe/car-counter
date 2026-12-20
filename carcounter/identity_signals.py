@@ -191,25 +191,57 @@ def exit_zone_distance(config, x, y):
     return nearest, float(distances[nearest])
 
 
+def _projection_scene_warnings(predicted, config, frame_size):
+    """Avisa cuando la proyección cae fuera de la imagen, la ROI o en una exclusión.
+
+    Una proyección fuera de escena no invalida al candidato por sí misma, pero
+    vuelve la extrapolación indigna de confianza: la distancia proyectada ya no
+    acredita continuidad y el caso debe derivarse a revisión.
+    """
+    px, py = predicted
+    if frame_size:
+        width, height = frame_size
+        if not (0 <= px < width and 0 <= py < height):
+            return ["proyeccion_fuera_de_escena"]
+    roi = ((config or {}).get("settings") or {}).get("inference_roi")
+    if roi and len(roi) == 4:
+        x1, y1, x2, y2 = (float(value) for value in roi)
+        if not (x1 <= px <= x2 and y1 <= py <= y2):
+            return ["proyeccion_fuera_de_escena"]
+    for points in ((config or {}).get("exclusion_zones") or {}).values():
+        if not points or len(points) < 3:
+            continue
+        polygon = np.array(points, dtype=np.float32)
+        if cv2.pointPolygonTest(polygon, (float(px), float(py)), False) >= 0:
+            return ["proyeccion_fuera_de_escena"]
+    return []
+
+
 def evaluate_candidate(ended, candidate, settings, config=None, frame_provider=None,
-                       counted_tracks=None):
+                       counted_tracks=None, global_exits=None, global_entries=None,
+                       frame_size=None):
     """Compara un fragmento que termina con un candidato que empieza cerca."""
     reasons, warnings = [], []
     counted_tracks = counted_tracks or set()
+    global_exits = global_exits or set()
+    global_entries = global_entries or set()
     if candidate["track_id"] == ended["track_id"]:
         reasons.append("mismo_id")
     if ended["group"] != candidate["group"]:
         reasons.append("grupo_incompatible")
     if candidate["observations"] < settings["min_candidate_observations"]:
         reasons.append("pocas_observaciones")
-    if candidate["track_id"] in counted_tracks:
+    if candidate["track_id"] in counted_tracks or candidate["track_id"] in global_exits:
         reasons.append("destino_ya_contado")
+    if candidate["track_id"] in global_entries and candidate["track_id"] not in counted_tracks:
+        reasons.append("entrada_independiente")
     target_frame = candidate["first_frame"]
     predicted = project(ended["end_fit"], target_frame)
     first = candidate["first_row"]
     distance = math.hypot(predicted[0] - first["x"], predicted[1] - first["y"])
     if distance > settings["max_projection_error_px"]:
         reasons.append("distancia_proyectada")
+    warnings.extend(_projection_scene_warnings(predicted, config, frame_size))
     va, vb = ended["end_fit"][3:5], candidate["start_fit"][3:5]
     speed_a, speed_b = math.hypot(*va), math.hypot(*vb)
     min_speed = settings["min_speed_px_per_frame"]

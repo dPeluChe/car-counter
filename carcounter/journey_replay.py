@@ -68,6 +68,9 @@ def read_observation_rows(path):
                 "x": _int_value(row, "x", path, line), "y": _int_value(row, "y", path, line),
                 "bbox": tuple(_int_value(row, key, path, line) for key in ("x1", "y1", "x2", "y2")),
                 "class": cls_name, "run_id": row.get("run_id") or None,
+                "group": row.get("group") or "",
+                "source_track_id": int(row["source_track_id"]) if row.get("source_track_id") else None,
+                "base_track_id": int(row["base_track_id"]) if row.get("base_track_id") else None,
                 "time_seconds": float(row["time_seconds"]) if row.get("time_seconds") else None,
                 "source_time_seconds": float(row["source_time_seconds"]) if row.get("source_time_seconds") else None,
             })
