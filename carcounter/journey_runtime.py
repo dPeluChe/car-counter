@@ -99,8 +99,12 @@ def runtime_versions():
     return versions
 
 
-def journey_run_seed(args, cfg):
-    """Entradas que definen una corrida reproducible de recorridos."""
+def journey_run_seed(args, cfg, *, sahi_enabled=None):
+    """Entradas que definen una corrida reproducible de recorridos.
+
+    ``sahi_enabled`` es el valor efectivo tras combinar el perfil y los
+    argumentos; sin él la semilla solo puede registrar el flag crudo y dos
+    corridas distintas parecerían iguales."""
     from carcounter.detection_cache import file_digest
     metadata = cfg["run_metadata"]
     signature = metadata.get("cache_signature") or {}
@@ -114,6 +118,7 @@ def journey_run_seed(args, cfg):
         "model_sha256": model_sha256 or cfg.get("model_path"),
         "detector": metadata.get("detector"), "rfdetr_variant": args.rfdetr_variant,
         "device": metadata.get("device"), "no_sahi": args.no_sahi,
+        "sahi_enabled": (not args.no_sahi) if sahi_enabled is None else bool(sahi_enabled),
         "tracker": metadata.get("tracker"), "tracker_parameters": metadata.get("tracker_parameters"),
         "effective_conf": metadata.get("effective_conf"), "imgsz": metadata.get("imgsz"),
         "detection_source": metadata.get("detection_source"), "software": runtime_versions(),
@@ -163,6 +168,7 @@ def build_journey_overlay(args, *, fps, start_frame):
         access=args.journey_access or "todos", fps=fps, start_frame=start_frame,
         trail_length=args.journey_trail_length,
         show_boxes=args.journey_render_style == "boxes",
+        provisional=True,
     )
 
 
@@ -178,6 +184,8 @@ def update_journey_overlay(frame, overlay, monitor, counter, frame_number, track
                        source_frame=frame_number + monitor.frame_offset)
         overlay.draw(frame)
     except Exception as error:
+        overlay.degraded = getattr(overlay, "degraded", 0) + 1
+        overlay.degraded_error = str(error)
         if not getattr(overlay, "runtime_error_reported", False):
             log.warning("Error en render de recorridos frame %d: %s", frame_number, error)
             overlay.runtime_error_reported = True

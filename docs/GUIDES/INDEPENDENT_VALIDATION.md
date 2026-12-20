@@ -1,0 +1,113 @@
+# Validación independiente del minuto reservado
+
+Procedimiento para medir el sistema contra una referencia humana independiente, sin recalibrar. Preparación de TODO-049; la aceptación sigue en TODO-028, TODO-030 y TODO-031. La medición no empieza hasta que la referencia humana esté reconciliada; ningún resultado de esta página acredita precisión todavía.
+
+## El minuto reservado
+
+| Campo | Valor |
+|---|---|
+| Video | `assets/glorieta_normal.mp4` (23,472 cuadros a 30000/1001 fps) |
+| Tramo fuente | cuadros 10,800 a 15,299 inclusive (4,500 cuadros) |
+| Admisión | cuadros relativos 1 a 1,799 (un minuto) |
+| Seguimiento | cuadros relativos 1,800 a 4,500 |
+| Separación del tramo de calibración | 905 cuadros sin uso entre el 9,895 y el 10,800; no hay solapamiento |
+| Clip limpio para anotar | `output/validacion-independiente/minuto-reservado.mp4` |
+
+El cuadro `N` del clip es el cuadro relativo `N` de la corrida y el cuadro fuente `10800 + N - 1` del video largo. El clip es solo una comodidad de anotación: la referencia puede levantarse sobre el original con el mismo desplazamiento. La extracción usó ffmpeg con `select='between(n,10799,15298)'`, `-fps_mode passthrough` y x264 crf 18; el conteo de cuadros se verificó contra el esperado (4,500).
+
+Reglas del tramo, fijadas antes del ensayo:
+
+- Perfil congelado: copia del ajustado del primer minuto, sin recalibrar con este material. Si se recalibra con este material, el tramo deja de ser independiente y hay que reservar uno nuevo.
+- Modelo `models/yolo/yolov8l-visdrone.pt`, SHA-256 `df453572c92593ae7123c6296e36a3ce557d3c15a2c9c1c4aa7f95d307d5cc0c` (verificado en la corrida de caché).
+- Misma inferencia, tracker y reglas de asociación que la regresión del primer minuto.
+- Las entradas limítrofes (vehículo ya dentro del encuadre en el cuadro 1 o entrando después del cierre de admisión) se anotan y se reportan aparte; no cuentan en el denominador principal ni se borran.
+
+## Corrida base desde la caché
+
+La primera ejecución grabó la caché con inferencia real; toda repetición posterior usa `--replay-detections` y es determinista:
+
+```bash
+env/bin/python main.py \
+  --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
+  --replay-detections output/validacion-independiente/detecciones.sqlite \
+  --start-frame 10800 --max-frames 4500 \
+  --headless --no-save \
+  --journey-access Oeste --journey-group ligeros \
+  --journey-admission-frames 1799 --journey-followup-frames 2701 \
+  --output-journey-observations-csv output/validacion-independiente/observaciones.csv \
+  --output-journeys-csv output/validacion-independiente/recorridos.csv \
+  --output-journey-events-json output/validacion-independiente/recorridos.json \
+  --output-json output/validacion-independiente/results.json
+```
+
+Las variantes se generan con `scripts/recover_identities.py` en modos `diagnostic`, `suggestions` y `recovery` sobre las mismas observaciones, igual que en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md). La recuperación sigue apagada por defecto y sus enlaces son hipótesis hasta la revisión humana.
+
+## Referencia humana en dos pasadas
+
+Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos:
+
+1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos.
+2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelviendo mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
+3. Los casos que no se pueden resolver se marcan `indeterminado=si` con el motivo y se reportan aparte en todos los denominadores.
+
+Formato por vehículo (una fila por auto, clave humana propia):
+
+| Columna | Contenido |
+|---|---|
+| `clave` | Clave humana estable (H1, H2, ...); no es el ID del tracker |
+| `grupo_eps` | `ligeros`, `pesados` o `dos_ruedas`; motos y pesados se evalúan aparte del ensayo de ligeros |
+| `clase_visible` | auto, van, combi, pickup, remolque u otro tipo visible |
+| `acceso` | Acceso de entrada (en este ensayo, Oeste) |
+| `carril` | Carril dentro del acceso si se distingue |
+| `cuadro_entrada` | Cuadro relativo del cruce físico de entrada |
+| `puntos_control` | Al menos dos, `cuadro:x:y` separados por `;` dentro del anillo |
+| `destino` | Zona de salida o vacío si no se observa salida |
+| `cuadro_salida` | Cuadro relativo de salida o vacío |
+| `cuadro_fin` | Último cuadro en que el vehículo es visible en el tramo |
+| `entrada_limitrofe` | `si` si ya estaba dentro al inicio o entra tras el cierre |
+| `indeterminado` | `si`/`no` y motivo en `notas` |
+| `notas` | Oclusiones, dudas, comportamiento inusual |
+
+Hay vehículos que el detector nunca verá: también se anotan. Son los omitidos del sistema y entran en el denominador de cobertura.
+
+Los puntos de control no son un extra: en el primer minuto tres vehículos entraron en pelotón a menos de diez cuadros de distancia (admisiones 964, 971 y 973) y la sola entrada no puede saber cuál es cuál. Sin puntos de control esos casos quedan como duplicados o uniones indesligables y no permiten aceptar ni rechazar nada. Anota al menos dos puntos separados dentro del anillo por vehículo, en cuadros donde no esté ocluido.
+
+## Límites acordados antes de evaluar
+
+Los valores de esta tabla se congelan antes de correr la evaluación y se copian al manifiesto del reporte. Cambiarlos después invalida la comparación.
+
+| Parámetro | Valor propuesto | Uso |
+|---|---|---|
+| Ventana de cuadro de entrada | −60/+10 | La admisión precede al cruce físico humano (mediana 12, máximo 57 en el primer minuto); el desfase se mide y reporta |
+| Tolerancia de posición en control | 6 px mediana | Confirmar que el recorrido sigue al mismo vehículo |
+| Tolerancia de cuadro de salida | ±15 | Diferencia aceptable de `cuadro_salida` una vez emparejado |
+| Grupo del ensayo principal | `ligeros` | Pesados y dos ruedas se reportan aparte |
+| Tratamiento de limítrofes | aparte | Fuera del denominador principal, contados en su propia línea |
+| Tratamiento de indeterminados | aparte | No suman acierto ni error; se listan |
+| Duplicados del sistema | error | Dos recorridos del sistema para un mismo vehículo humano |
+| Uniones erróneas | error | Un recorrido del sistema que mezcla dos vehículos humanos |
+| Intercambio de identidad | error | El recorrido cambia de vehículo humano dentro del anillo |
+
+## Evaluación
+
+```bash
+env/bin/python -m scripts.evaluate_independent_minute \
+  --reference output/validacion-independiente/referencia-humana.csv \
+  --base-package output/validacion-independiente/recorridos.json \
+  --base-observations output/validacion-independiente/observaciones.csv \
+  --recovery-report output/validacion-independiente/recuperacion/report.json \
+  --recovery-package output/validacion-independiente/recuperacion/recorridos-recuperados.json \
+  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv \
+  --output-dir output/validacion-independiente/evaluacion
+```
+
+El reporte compara base y recuperación contra las mismas etiquetas y desglosa (no hay variante de solo sugerencias porque las propuestas no alteran el conteo; su juicio va enlace por enlace en `recovery_links`):
+
+- aforo por ruta (acceso → destino) y por grupo: humano contra sistema;
+- entradas admitidas, omitidas y espurias;
+- destinos correctos, incorrectos y ausentes con el desfase de cuadro;
+- intercambios de identidad, uniones erróneas y duplicados por vehículo;
+- enlaces de recuperación confirmados o refutados por la referencia: la referencia manda;
+- limítrofes e indeterminados en líneas separadas, nunca escondidos en el total.
+
+`reviewed=true` en cualquier artefacto solo lo produce el revisor humano reconciliado. El reporte automático usa `reviewed=false` y declara qué pasadas entraron.

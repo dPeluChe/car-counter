@@ -11,7 +11,7 @@ from carcounter.identity_signals import (
 )
 
 MODES = ("diagnostic", "suggestions", "recovery")
-RISK_WARNINGS = {"cambio_de_carril", "sin_movimiento", "proyeccion_fuera_de_escena"}
+RISK_WARNINGS = {"cambio_de_carril", "sin_movimiento", "proyeccion_fuera_de_escena", "flujo_degradado"}
 
 
 def _journey_map(journeys):
