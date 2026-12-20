@@ -1,0 +1,252 @@
+[
+  {
+    "vehicles": [
+      {
+        "key": "A",
+        "group": "ligeros",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_samples": 2,
+        "journey_number": 1,
+        "frame_delta": 0,
+        "control_check": {
+          "covered": 2,
+          "missing": 0,
+          "samples": 2,
+          "errors": [
+            2.0,
+            2.0
+          ],
+          "covered_frames": [
+            140,
+            150
+          ],
+          "points": [
+            {
+              "frame": 140,
+              "covered": true,
+              "error_px": 2.0,
+              "within": true,
+              "segment": "original"
+            },
+            {
+              "frame": 150,
+              "covered": true,
+              "error_px": 2.0,
+              "within": true,
+              "segment": "original"
+            }
+          ],
+          "median_px": 2.0,
+          "state": "verificado"
+        },
+        "access_conflict": false,
+        "competing_candidates": 0,
+        "alternatives": [],
+        "pairing_ambiguous": true,
+        "status": "no_evaluable",
+        "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+        "system_destination": "Norte",
+        "system_exit_frame": 200,
+        "system_access": "Oeste",
+        "system_group": "ligeros"
+      },
+      {
+        "key": "B",
+        "group": "ligeros",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Sur",
+        "exit_frame": 200,
+        "control_samples": 2,
+        "status": "omitido"
+      }
+    ],
+    "duplicates": [],
+    "unions": [
+      {
+        "journey_number": 1,
+        "keys": [
+          "A",
+          "B"
+        ],
+        "unsupported_keys": [
+          "B"
+        ]
+      }
+    ],
+    "spatial_compatibilities": [],
+    "potential_coincidences": [],
+    "system_only_journeys": [],
+    "system_borderline_journeys": [],
+    "counts": {
+      "no_evaluable": 1,
+      "omitido": 1
+    },
+    "routes": {
+      "human": {
+        "Oeste -> Norte": 1,
+        "Oeste -> Sur": 1
+      },
+      "system": {
+        "Oeste -> Norte": 1
+      },
+      "system_borderline": {},
+      "residuals": {
+        "human_ungrouped": 0,
+        "human_other_groups": {},
+        "system_ungrouped": 0,
+        "system_other_groups": {}
+      }
+    },
+    "classification_discrepancies": [],
+    "reconciliation": {
+      "journeys": 1,
+      "assigned": 1,
+      "system_only": 0,
+      "borderline": 0,
+      "in_main_group": 1,
+      "matrix_rows_total": 1,
+      "residuals_total": 0,
+      "consistent": true
+    },
+    "entry_lag_frames": [
+      0
+    ],
+    "coverage": {
+      "human_vehicles": 2,
+      "in_main_evaluation": 2,
+      "aparte": 0,
+      "without_control_points": 0
+    }
+  },
+  {
+    "vehicles": [
+      {
+        "key": "B",
+        "group": "ligeros",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Norte",
+        "exit_frame": 200,
+        "control_samples": 2,
+        "status": "omitido"
+      },
+      {
+        "key": "A",
+        "group": "ligeros",
+        "borderline": false,
+        "indeterminate": false,
+        "entry_frame": 100,
+        "destination": "Sur",
+        "exit_frame": 200,
+        "control_samples": 2,
+        "journey_number": 1,
+        "frame_delta": 0,
+        "control_check": {
+          "covered": 2,
+          "missing": 0,
+          "samples": 2,
+          "errors": [
+            2.0,
+            2.0
+          ],
+          "covered_frames": [
+            140,
+            150
+          ],
+          "points": [
+            {
+              "frame": 140,
+              "covered": true,
+              "error_px": 2.0,
+              "within": true,
+              "segment": "original"
+            },
+            {
+              "frame": 150,
+              "covered": true,
+              "error_px": 2.0,
+              "within": true,
+              "segment": "original"
+            }
+          ],
+          "median_px": 2.0,
+          "state": "verificado"
+        },
+        "access_conflict": false,
+        "competing_candidates": 0,
+        "alternatives": [],
+        "pairing_ambiguous": true,
+        "status": "no_evaluable",
+        "reason": "empate indistinguible entre candidatos o claves: el veredicto no puede depender del orden del archivo",
+        "system_destination": "Norte",
+        "system_exit_frame": 200,
+        "system_access": "Oeste",
+        "system_group": "ligeros"
+      }
+    ],
+    "duplicates": [],
+    "unions": [
+      {
+        "journey_number": 1,
+        "keys": [
+          "A",
+          "B"
+        ],
+        "unsupported_keys": [
+          "B"
+        ]
+      }
+    ],
+    "spatial_compatibilities": [],
+    "potential_coincidences": [],
+    "system_only_journeys": [],
+    "system_borderline_journeys": [],
+    "counts": {
+      "omitido": 1,
+      "no_evaluable": 1
+    },
+    "routes": {
+      "human": {
+        "Oeste -> Norte": 1,
+        "Oeste -> Sur": 1
+      },
+      "system": {
+        "Oeste -> Norte": 1
+      },
+      "system_borderline": {},
+      "residuals": {
+        "human_ungrouped": 0,
+        "human_other_groups": {},
+        "system_ungrouped": 0,
+        "system_other_groups": {}
+      }
+    },
+    "classification_discrepancies": [],
+    "reconciliation": {
+      "journeys": 1,
+      "assigned": 1,
+      "system_only": 0,
+      "borderline": 0,
+      "in_main_group": 1,
+      "matrix_rows_total": 1,
+      "residuals_total": 0,
+      "consistent": true
+    },
+    "entry_lag_frames": [
+      0
+    ],
+    "coverage": {
+      "human_vehicles": 2,
+      "in_main_evaluation": 2,
+      "aparte": 0,
+      "without_control_points": 0
+    }
+  }
+]

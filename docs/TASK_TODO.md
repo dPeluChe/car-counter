@@ -166,7 +166,7 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 
 **P1 · Encontrado verificando el minuto reservado; no bloquea la validación, la informa.** La recuperación de identidad mide la compatibilidad de velocidad con un ajuste lineal sobre los últimos 20 cuadros. En tráfico que se detiene y arranca — el caso normal de esta glorieta — el ajuste del track terminado queda dominado por ruido de posición y la razón de velocidades divide ruido entre números pequeños.
 
-Caso real documentado en el minuto reservado (`run-44136300b4f1`): el recorrido 28 (track 410) permaneció detenido 35 segundos en la fila dentro del anillo, arrancó y se perdió en el cuadro 2,359. El track 1048 aparece en el cuadro 2,350 y durante diez cuadros simultáneos ambos registran posiciones a 2-3 píxeles de distancia — físicamente imposible para dos vehículos distintos en vista aérea: es el mismo vehículo duplicado por el tracker. El ajuste del 410 da 0.056 px/cuadro (apenas sobre el mínimo de 0.05) contra 0.189 del candidato; la razón 3.4x supera el tope de 2.5 y el enlace quedó rechazado por `velocidad_incompatible` pese a la evidencia de solape. La dirección conservadora es la correcta (la duda quedó para revisión humana, riesgo 100 en la auditoría), pero por la razón equivocada: la velocidad no informa cuando el vehículo arranca desde detención.
+Caso real documentado en el minuto reservado (`run-44136300b4f1`): el recorrido 28 (track 410) permaneció detenido 35 segundos en la fila dentro del anillo, arrancó y se perdió en el cuadro 2,359. El track 1048 aparece en el cuadro 2,350 y durante diez cuadros simultáneos ambos registran posiciones a 2-5.4 píxeles de distancia (mediana 3.08, IoU medio 0.559) — proximidad que respalda un duplicado probable pero no establece la identidad física ni justifica unir automáticamente; la confirmación corresponde a la revisión humana. El ajuste del 410 da 0.056 px/cuadro (apenas sobre el mínimo de 0.05) contra 0.189 del candidato; la razón 3.4x supera el tope de 2.5 y el enlace quedó rechazado por `velocidad_incompatible` pese a la evidencia de solape. La dirección conservadora es la correcta (la duda quedó para revisión humana, riesgo 100 en la auditoría), pero por la razón equivocada: la velocidad no informa cuando el vehículo arranca desde detención.
 
 - [ ] Cuando el track terminado queda bajo el mínimo de velocidad o cerca de él, la razón y el ángulo de velocidad no son medibles: no deben rechazar; registrar `arranque_desde_detencion` y derivar a revisión.
 - [ ] Valorar el solape simultáneo consistente (posiciones a pocos píxeles en varios cuadros compartidos) como evidencia positiva en la decisión, no solo su ausencia como no-rechazo. Hoy el solape que coincide no suma nada.
@@ -174,6 +174,19 @@ Caso real documentado en el minuto reservado (`run-44136300b4f1`): el recorrido 
 - [ ] No aplicar retroactivamente al minuto reservado ni a la regresión del primer minuto: sus paquetes quedan congelados con la lógica vigente al generarse; la comparación documenta la versión de reglas usada.
 
 **Cierre técnico.** La velocidad solo decide cuando ambos extremos se mueven de forma medible; los casos de arranque se resuelven por solape, apariencia y flujo, o quedan pendientes.
+
+## TODO-051 · Correcciones del evaluador independiente (segundo review) `added: 2026-12-18`
+
+**P0 · Quinta entrega del ciclo.** Hallazgos R1-R6 del segundo review (`output/review-d6e8671/INFORME.md`, local). El evaluador medirá si el sistema funciona: sus propios errores invalidarían la medición. El reviewer reproduce cada caso con datos sintéticos; cada corrección exige su regresión versionada.
+
+- [x] R1: emparejamiento global uno a uno por entrada, acceso y controles, sin usar destino para elegir. Un recorrido se usa una sola vez. Separar coincidencia potencial de evidencia real de duplicado, unión o intercambio. Casos del reviewer: dos vehículos separados por controles dan dos aciertos y cero anomalías; dos humanos a un píxel con un solo recorrido nunca dan dos aciertos.
+- [x] R2: matrices de aforo humano y sistema construidas independientemente con origen, destino y grupo propios. Discrepancias de clasificación reportadas aparte. Regla de borde acordada antes de emparejar: `present_at_start` es limítrofe siempre. Reconciliación entre matriz, eventos únicos, excluidos y limítrofes.
+- [x] R3: exigir evidencia suficiente. Dos controles distintos y válidos para acreditar continuidad; validar orden, rango de cuadros, coordenadas, grupo, acceso y salida de la referencia; tiempo de salida no evaluable sin cuadro humano; enlaces solo se acreditan para la misma clave humana en ambas variantes, con control suficiente y sin ambigüedad; datos faltantes producen veredicto no evaluable; impedir sobrescritura de registros con el mismo número.
+- [x] R4: procedencia unificada antes de calcular o escribir en recuperación y evaluación. Manifiesto con firmas y completitud vinculando paquete, CSV, perfil, video, intervalo y variante; reporte de enlaces verificado contra la misma derivación; pruebas sintéticas claramente rotuladas; verificación de versión y acuerdo de criterios para resultados de aceptación; ningún proceso automático marca validaciones humanas.
+- [x] R5: decisiones humanas restringidas a candidatos del incidente, o propuesta humana nueva explícita con evidencia y motivo. Incluir IDs de filas aceptadas de una recuperación.
+- [x] R6: comandos de reproducción corregidos: replay a carpeta nueva sin sobrescribir congelados con verificación de hashes antes y después; evaluación admite recuperación con cero enlaces como variante idéntica explícita; auditoría del derivado documentada con `--identity-report` y `--candidate-package`; conteos de VERIFIED_STATE rotulados por commit.
+
+**Cierre técnico.** Los casos del reviewer pasan como regresiones versionadas; la evaluación del minuto no corre hasta tener referencia reconciliada con el evaluador corregido. TODO-050 queda posterior a la línea base, con negativos de dos vehículos en cola, carriles contiguos y fragmentos con otra entrada; si se usa el recorrido 28 para ajustar la regla, se reserva otro tramo para aceptarla.
 
 ## Auditoría de código y video: 2026-10-30
 
@@ -436,3 +449,71 @@ Desde 2026-09-14 `tests/test_api.py` corre completo con `TestClient` (incluye `e
 - [ ] Registrar decisión con evidencia de mantenimiento o comportamiento, sin tratar estimaciones de milisegundos como tiempos medidos.
 
 No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un resultado de producto por sí mismo.
+
+## TODO-052 · Correcciones del evaluador y la captura (tercer review) `added: 2026-12-18`
+
+**P0 · Sexta entrega del ciclo.** Hallazgos del tercer review sobre `4e7843d` (`output/review-4e7843d/INFORME.md`, local). El reviewer separa: bloque A (desbloquear la anotación humana) y bloque B (medición confiable). R5 quedó cumplido; R1, R2, R3, R4 y R6 parciales.
+
+**Bloque A — antes de las pasadas oficiales.**
+- [x] Un clic no puede crear varios controles: consumirlo al guardar, invalidarlo al navegar o cambiar de vehículo, exigir clic nuevo por control; dos clics independientes sí pueden compartir coordenadas (vehículo detenido).
+- [x] Borrador con autoguardado y cierre explícito para exportar; diferenciar salida, sin salida observada e indeterminado con motivo; una anotación incompleta no puede contabilizarse como salida falsa del sistema.
+- [x] Mostrar la fase (admisión/seguimiento) alrededor del cuadro 1799; validar entradas limítrofe automáticamente al importar (1, 1799, 1800, 4500, 4501); el cierre afecta nuevas entradas, nunca el seguimiento iniciado.
+- [x] Restaurar cuadro y selección al reabrir; motivo de indeterminación y carril desde el teclado.
+
+**Bloque B — antes de medir o aceptar.**
+- [x] Trayectoria evaluable por recorrido: incorporar las identidades recuperadas en su intervalo sin perder las posiciones aceptadas (los 4 casos del primer minuto deben dar 2/2), resolver solapes, no arrastrar todo el historial del candidato; negativos: candidato rechazado e ID reutilizado.
+- [x] Emparejamiento sin asignaciones forzadas: maximizar parejas verificadas, permitir sin pareja, empates declarados como ambigüedad, resultados invariantes a permutar filas, cercanía espacial no es evidencia de duplicado/unión.
+- [x] Enlace consistente exige evidencia de la misma identidad a ambos lados; una base contradicha o sin evidencia no acredita; veredictos de enlace y destino por separado; controles solo anteriores al enlace no acreditan la continuidad posterior.
+- [x] Manifiesto con versión, corrida, derivación, huellas, filas y asociaciones aplicadas; rechazar reporte ajeno, CSV recortados y paquete con insumos sustituidos con código distinto de cero, también para cero enlaces.
+- [x] Simulación separada de aceptación: plantilla vacía falla sin confirmación explícita; criterios vacíos no verifican; aceptación exige acuerdo firmado, referencia reconciliada vinculada y campos obligatorios.
+- [x] P1: proteger `--output-json` contra sobrescritura; ampliar el manifiesto (clip, criterios, CSV de recorridos, reporte) conservando el original; corregir la referencia de `docs/RESEARCH/REVIEW2_FIXES_2026_12_18.md:13` a `tests/test_r5_decision_restrictions.py`.
+
+**Cierre técnico.** Regresiones versionadas de cada caso del ZIP (`tests/test_review3_regressions.py`, `tests/fixtures/review3_casos.json`), suite completa en 820, replay inalterado. Los cuatro enlaces reales del primer minuto (14, 17, 30, 36) quedan `consistente` con destino correcto y manifiesto verificado de punta a punta. Pendiente: re-review del evaluador corregido antes de evaluar la referencia reconciliada una sola vez.
+
+## TODO-053 · Correcciones del evaluador y la captura (cuarto review) `added: 2026-12-18`
+
+**P0 · Séptima entrega del ciclo.** Hallazgos del cuarto review sobre `482543d` (`output/review-482543d/INFORME.md`, local). El reviewer confirma reproducibilidad completa, los cuatro enlaces 2/2 y desbloquea la anotación con tres ajustes pequeños; mantiene seis P0 del evaluador y un P1.
+
+**Captura — antes de las pasadas oficiales.**
+- [x] Indicador de fase: la herramienta toma el corte de admisión del paquete (la misma fuente que la importación) y las guías ya no llevan `--admission-end` manual; teclas T/K documentadas.
+- [x] Entrada desconocida con motivo importa como indeterminado fuera del denominador; validación de toda la pasada al cerrar con clave y motivo.
+- [x] Criterio de cruce congelado: primer cuadro en que el centro del vehículo cruza el borde de la bocacalle en el sentido de marcha; plano regenerado con bordes gruesos y flechas, sin predicciones.
+
+**Evaluador — antes de aceptar resultados.**
+- [x] P0.1 aceptación sin acuerdo válido: estado `acordado` exacto, revisor/fecha/alcance no vacíos, cuadros procesados/ventana/perfil/modelo verificados; contradicciones rechazan, faltantes degradan a provisional.
+- [x] P0.2 integridad: `--origin-manifest` verifica huellas y conteos antes de calcular; el recorte a 33 filas se rechaza; cobertura del paquete ampliada de 4 a 9 piezas con manifiesto complementario.
+- [x] P0.3 procedencia de reportes: run_id y huellas de insumos en el reporte, verificados en ambos flujos; el reporte ajeno de cero enlaces se rechaza; el reporte real regenerado con decisiones idénticas.
+- [x] P0.4 recuperación por segmento: la continuidad posterior exige controles sobre filas aceptadas del candidato; el solape del ID original no valida.
+- [x] P0.5 empates globales: análisis de sensibilidad por nivel; parejas cambiantes declaradas ambiguas; invariante a renombrar claves y renumerar recorridos; empate local con solución única no es ambiguo.
+- [x] P0.6 controles fuera del recorrido: acotados a entrada/salida al importar y marcar; filas sin número tras el fin son IDs reutilizados; S30 corregido según la nota del reviewer conserva 2/2.
+- [x] P1: `--output-json` y CSV del pipeline protegidos contra sobrescritura; el centinela del reviewer ya no se sustituye.
+
+**Cierre técnico.** Regresiones versionadas en `tests/test_review4_regressions.py` con fixtures del ZIP4, suite completa en 850. Verificado de punta a punta con los paquetes reales: procedencia estricta superada, cuatro enlaces `consistente` con destino correcto, integridad del minuto verificada contra el manifiesto congelado. Pendiente: re-review del evaluador y las dos pasadas oficiales de anotación, ya desbloqueadas.
+
+## TODO-054 · Correcciones del evaluador y la captura (quinto review) `added: 2026-12-19`
+
+**P0 · Octava entrega del ciclo.** Hallazgos del quinto review sobre `172c6d8` (`output/review-172c6d8/INFORME.md`, local). El reviewer desbloquea las dos pasadas oficiales y prepara los paquetes ciegos; mantiene tres bloqueos P0 y tres ajustes P1. Índice de verificación en `docs/RESEARCH/REVIEW5_FIXES_2026_12_19.md`.
+
+**Bloqueos.**
+- [x] B1 alteración de destino en la variante: derivación explícita obligatoria, reporte obligatorio con huellas de insumos y salidas, conciliación por evento individual y diff base-variante explicado por las asociaciones aceptadas. El ataque fuerte con reporte fabricado se rechaza.
+- [x] B2 modelo/perfil sustitutos: modelo contra `cache_signature.model_sha256`, perfil contra `config_snapshot` llave por llave, ventanas por ambos extremos, contiguas y con el último cuadro exacto; metadatos ausentes degradan; manifiesto complementario sumado en la misma evaluación (9 piezas).
+- [x] B3 controles antes de la entrada: la acreditación exige evidencia dentro del anillo en captura, importación y cálculo; `tempranos.csv` exacto rechazado; las posiciones de preadmisión siguen sirviendo para la búsqueda de candidatos sin acreditar.
+
+**Ajustes.**
+- [x] Cierre e importación comparten validación (fin anterior a la entrada, controles fuera del intervalo); el indeterminado válido ya no muestra aviso de entrada faltante.
+- [x] Empate rectangular: ambos participantes sin asignación firme, déficit agregado en `counts.deficit_empates`, invariante a permutar claves; también un humano frente a dos recorridos.
+- [x] Reportes regenerados con procedencia completa en rutas versionadas (`agent-identity-recovery-v5`, `recuperacion-v2`) sin pisar los históricos; guía actualizada con la cadena estricta y el ciclo de vida de criterios.
+
+**Cierre técnico.** Suite completa en 865. Verificación real de punta a punta: primer minuto con cadena estricta completa exit 0, los cuatro enlaces `consistente` con destino correcto, decisiones bit-idénticas; minuto reservado con variante `identica_a_base` y nivel provisional correcto por criterios aún sin firmar. Pendiente: re-review del evaluador y las dos pasadas oficiales, ya en manos del equipo de anotación.
+
+## TODO-055 · Validación cruzada del quinto review `added: 2026-12-19`
+
+**P0 · Novena entrega del ciclo.** Contraste del informe del reviewer con `5f565c4`, sobre código y datos reales. Detalle en `docs/RESEARCH/REVIEW5_FIXES_2026_12_19.md`, sección "Validación cruzada".
+
+- [x] B1 seguía abierto: grupo, acceso, posiciones, destino de un recorrido enlazado y evento duplicado se podían alterar. La variante se recalcula desde la base.
+- [x] B2: el perfil se compara en todas sus llaves y los metadatos de corrida ausentes impiden la aceptación.
+- [x] Empates: el perdedor podía salir `omitido` o `vehiculo_distinto` según el orden; ahora es invariante.
+- [x] Cierre de la sesión: usa el mismo lector que la importación.
+- [x] Ocho pruebas dependían de archivos locales no versionados; usan fixtures.
+- [ ] Re-review externo del evaluador.
+- [ ] Dos pasadas de anotación humana y su reconciliación (TODO-028).

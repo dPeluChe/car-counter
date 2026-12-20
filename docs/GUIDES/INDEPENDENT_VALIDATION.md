@@ -24,9 +24,19 @@ Reglas del tramo, fijadas antes del ensayo:
 
 ## Corrida base desde la caché
 
-La primera ejecución grabó la caché con inferencia real; toda repetición posterior usa `--replay-detections` y es determinista:
+La primera ejecución grabó la caché con inferencia real y escribió el paquete congelado **una sola vez**. Nunca se repite contra las mismas rutas: `main.py` rechaza sobrescribir salidas de evidencia existentes sin `--overwrite-outputs`, y repetir la creación invalida la comparación. Toda verificación posterior corre en una carpeta nueva y contrasta contra el manifiesto.
+
+Verificación de integridad antes y después de cualquier replay (solo lectura):
 
 ```bash
+env/bin/python -m scripts.verify_validation_package \
+  --package-dir output/validacion-independiente
+```
+
+Replay de verificación en carpeta nueva (determinista, desde caché):
+
+```bash
+mkdir -p output/replay-validacion
 env/bin/python main.py \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
   --replay-detections output/validacion-independiente/detecciones.sqlite \
@@ -34,20 +44,31 @@ env/bin/python main.py \
   --headless --no-save \
   --journey-access Oeste --journey-group ligeros \
   --journey-admission-frames 1799 --journey-followup-frames 2701 \
-  --output-journey-observations-csv output/validacion-independiente/observaciones.csv \
-  --output-journeys-csv output/validacion-independiente/recorridos.csv \
-  --output-journey-events-json output/validacion-independiente/recorridos.json \
-  --output-json output/validacion-independiente/results.json
+  --output-journey-observations-csv output/replay-validacion/observaciones.csv \
+  --output-journeys-csv output/replay-validacion/recorridos.csv \
+  --output-journey-events-json output/replay-validacion/recorridos.json \
+  --output-json output/replay-validacion/results.json
 ```
 
-Las variantes se generan con `scripts/recover_identities.py` en modos `diagnostic`, `suggestions` y `recovery` sobre las mismas observaciones, igual que en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md). La recuperación sigue apagada por defecto y sus enlaces son hipótesis hasta la revisión humana.
+El replay es correcto si `recorridos.csv` es idéntico byte a byte al congelado y las observaciones solo difieren en la columna `run_id` (la semilla incluye el origen de detecciones por diseño). Si la carpeta de replay ya tiene archivos, el comando se rechaza: cada verificación estrena carpeta o declara el pisado con `--overwrite-outputs`.
+
+Las variantes se generan con `scripts/recover_identities.py` en modos `diagnostic`, `suggestions` y `recovery` sobre las mismas observaciones, igual que en [ACCESS_JOURNEY_REGRESSION.md](ACCESS_JOURNEY_REGRESSION.md). La recuperación sigue apagada por defecto y sus enlaces son hipótesis hasta la revisión humana. La recuperación y la evaluación verifican la procedencia igual que el auditor: observaciones y paquete de la misma corrida, derivación contra la corrida base; insumos históricos sin firma solo con `--allow-unprovenanced` explícito.
 
 ## Referencia humana en dos pasadas
 
-Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos:
+Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos. La herramienta de anotación recorre el clip cuadro a cuadro y guarda cada marca al instante; las dos pasadas son archivos separados y ninguna ve la otra ni predicciones del detector:
 
-1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos.
-2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelviendo mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
+```bash
+env/bin/python -m scripts.annotate_minute \
+  --video output/validacion-independiente/minuto-reservado.mp4 \
+  --output output/validacion-independiente/referencia-pasada-1.csv \
+  --journey-package output/validacion-independiente/recorridos.json
+```
+
+Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1`/`2`/`3` marcan la salida a Norte / Derecha superior / Derecha inferior, `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `k` cicla el carril, `t` edita las notas, `m` limítrofe, `i` indeterminado, `q` sale. La pantalla rotula la fase `[admision]` o `[seguimiento]` con el corte del paquete (1799). Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
+
+1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce su `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos; quien conoce los resultados del sistema no debe ser el único anotador ciego.
+2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelve mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
 3. Los casos que no se pueden resolver se marcan `indeterminado=si` con el motivo y se reportan aparte en todos los denominadores.
 
 Formato por vehículo (una fila por auto, clave humana propia):
@@ -90,16 +111,52 @@ Los valores de esta tabla se congelan antes de correr la evaluación y se copian
 
 ## Evaluación
 
+La evaluación de aceptación verifica las tolerancias y el tramo contra los criterios congelados; un desacuerdo la detiene antes de calcular:
+
 ```bash
 env/bin/python -m scripts.evaluate_independent_minute \
   --reference output/validacion-independiente/referencia-humana.csv \
   --base-package output/validacion-independiente/recorridos.json \
   --base-observations output/validacion-independiente/observaciones.csv \
-  --recovery-report output/validacion-independiente/recuperacion/report.json \
-  --recovery-package output/validacion-independiente/recuperacion/recorridos-recuperados.json \
-  --recovery-observations output/validacion-independiente/recuperacion/observaciones-recuperadas.csv \
+  --frozen-criteria output/validacion-independiente/criterios-congelados.json \
+  --origin-manifest output/validacion-independiente/manifiesto.json \
   --output-dir output/validacion-independiente/evaluacion
 ```
+
+El `--origin-manifest` verifica huellas y conteos de los insumos contra el
+manifiesto congelado **antes de calcular**; sin él la integridad no está
+probada y el resultado queda provisional aunque todo lo demás esté firmado.
+El reporte de recuperación debe registrar el run_id y las huellas de sus
+insumos (las versiones nuevas de `recover_identities.py` lo hacen); un
+reporte sin esa procedencia se rechaza porque no puede acreditar de qué
+corrida nació. Cuando hay enlaces aceptados el reporte también registra las
+huellas de las salidas derivadas y el evaluador las contrasta: una variante
+alterada después de la derivación no coincide con lo que la herramienta
+escribió. Cada salida del paquete concilia con su evento individual (destino
+y cuadro), nunca solo con totales por destino. El modelo declarado se contrasta
+contra `run.cache_signature.model_sha256`, el perfil contra `run.config_snapshot`
+llave por llave y las ventanas de admisión y seguimiento por ambos extremos,
+contiguas y dentro del clip, incluido el último cuadro.
+
+**Caso sin enlaces aceptados.** Cuando la recuperación no acepta ningún enlace no existen `recorridos-recuperados.json` ni `observaciones-recuperadas.csv`; la variante recuperada es la corrida base y no hay nada que confrontar. El comando anterior es suficiente y correcto. Si se quiere dejar constancia explícita, se admite el reporte solo:
+
+```bash
+  # argumentos adicionales, sin paquete ni observaciones derivadas
+  --recovery-report output/validacion-independiente/recuperacion-v2/report.json
+```
+
+El reporte queda registrado como variante `identica_a_base` con sus enlaces rechazados contados; un reporte **con** enlaces aceptados exige el paquete derivado real y nunca se declara idéntico.
+
+**Caso con enlaces aceptados.** Si una recuperación futura acepta enlaces, la evaluación agrega la variante real:
+
+```bash
+  # argumentos adicionales al comando base
+  --recovery-report output/validacion-independiente/recuperacion-v2/report.json \
+  --recovery-package output/validacion-independiente/recuperacion-v2/recorridos-recuperados.json \
+  --recovery-observations output/validacion-independiente/recuperacion-v2/observaciones-recuperadas.csv
+```
+
+Las rutas `recuperacion-v2/` y `output/agent-identity-recovery-v5/` son las copias regeneradas con procedencia completa: run_id, huellas de insumos y huellas de las salidas derivadas. Los reportes históricos (`recuperacion/`, `agent-identity-recovery-v3/`) se conservan sin tocar como evidencia de su corrida, pero no pasan la verificación estricta. Una variante derivada exige además su reporte: la derivación declarada en el paquete es autoafirmada y el evaluador compara el diff base-variante contra las asociaciones aceptadas — cualquier cambio de destino, cuadro o estado sin enlace que lo explique se rechaza. Además recalcula la variante desde las observaciones base con los enlaces del reporte y exige el mismo resultado; si la corrida no guarda `config_snapshot`, el resultado queda provisional.
 
 El reporte compara base y recuperación contra las mismas etiquetas y desglosa (no hay variante de solo sugerencias porque las propuestas no alteran el conteo; su juicio va enlace por enlace en `recovery_links`):
 
@@ -111,3 +168,7 @@ El reporte compara base y recuperación contra las mismas etiquetas y desglosa (
 - limítrofes e indeterminados en líneas separadas, nunca escondidos en el total.
 
 `reviewed=true` en cualquier artefacto solo lo produce el revisor humano reconciliado. El reporte automático usa `reviewed=false` y declara qué pasadas entraron.
+
+## Ciclo de vida de los criterios y la referencia
+
+El documento de criterios nace como propuesta (`propuesto_pendiente_de_acuerdo_humano`) y esa versión se conserva: es la evidencia de qué se propuso antes del acuerdo. Cuando el revisor humano firma, se registra **otra versión** del documento — nunca se edita la propuesta — con `estado: acordado`, el bloque `acuerdo_humano` completo (revisor, fecha y alcance sin espacios vacíos) y, una vez reconciliadas las dos pasadas, la huella de la referencia definitiva en `referencia.sha256`. Una evaluación con criterios firmados pero con otra referencia queda provisional: la medición oficial usa exactamente la referencia registrada. El modelo y el perfil del documento se contrastan contra lo que la corrida ejecutó de verdad (firma de caché y snapshot de configuración del paquete), así que declarar otros archivos con sus propias huellas no valida nada.

@@ -1,0 +1,66 @@
+{
+  "counting_mode": "zones",
+  "video_path": "assets/video.mp4",
+  "model_path": "models/modelo.pt",
+  "tracker": {
+    "type": "bytetrack",
+    "track_buffer": 30
+  },
+  "settings": {
+    "conf": 0.1,
+    "min_origin_frames": 2,
+    "min_dest_frames": 2
+  },
+  "sahi": {
+    "enabled": false
+  },
+  "zones": {
+    "oeste": [
+      [
+        0,
+        0
+      ],
+      [
+        20,
+        0
+      ],
+      [
+        20,
+        40
+      ],
+      [
+        0,
+        40
+      ]
+    ],
+    "norte": [
+      [
+        80,
+        0
+      ],
+      [
+        100,
+        0
+      ],
+      [
+        100,
+        40
+      ],
+      [
+        80,
+        40
+      ]
+    ]
+  },
+  "zone_roles": {
+    "oeste": {
+      "role": "entry",
+      "access": "Oeste"
+    },
+    "norte": {
+      "role": "exit",
+      "access": "Norte"
+    }
+  },
+  "exclusion_zones": {}
+}

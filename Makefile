@@ -32,12 +32,12 @@ setup: ## Abre el configurador GUI para dibujar zonas (genera CONFIG)
 run: ## Corre el pipeline en un clip corto (FRAMES frames) -> results.json + od_matrix.csv + od_by_group.csv + tracks.csv
 	$(PYTHON) main.py --config $(CONFIG) $(VIDEO_ARG) --max-frames $(FRAMES) \
 		--output-json $(OUTDIR)/results.json --output-od-csv $(OUTDIR)/od_matrix.csv \
-		--output-od-group-csv $(OUTDIR)/od_by_group.csv --output-tracks-csv $(TRACKS)
+		--output-od-group-csv $(OUTDIR)/od_by_group.csv --output-tracks-csv $(TRACKS) --overwrite-outputs
 
 run-full: ## Corre el pipeline sobre el video completo
 	$(PYTHON) main.py --config $(CONFIG) $(VIDEO_ARG) \
 		--output-json $(OUTDIR)/results.json --output-od-csv $(OUTDIR)/od_matrix.csv \
-		--output-od-group-csv $(OUTDIR)/od_by_group.csv --output-tracks-csv $(TRACKS)
+		--output-od-group-csv $(OUTDIR)/od_by_group.csv --output-tracks-csv $(TRACKS) --overwrite-outputs
 
 review-tracks: ## Tracks sin destino y posibles cambios de ID con recortes (REVIEW_DIR nuevo)
 	@test -n "$(REVIEW_DIR)" || (echo "REVIEW_DIR requerido: directorio nuevo para el reporte"; exit 1)
@@ -47,12 +47,12 @@ review-tracks: ## Tracks sin destino y posibles cambios de ID con recortes (REVI
 run-aerial: ## Demo de aforo en video normal con VisDrone y recorte (300 frames)
 	$(PYTHON) main.py --config docs/GUIDES/aerial_counting.example.json --no-sahi \
 		--headless --max-frames 300 --output $(OUTDIR)/aerial_demo.mp4 \
-		--output-json $(OUTDIR)/aerial_demo.json --output-tracks-csv $(OUTDIR)/aerial_demo_tracks.csv
+		--output-json $(OUTDIR)/aerial_demo.json --output-tracks-csv $(OUTDIR)/aerial_demo_tracks.csv --overwrite-outputs
 
 replay-aerial: ## Misma demo desde la cache aerial_low_conf.sqlite, sin inferencia
 	$(PYTHON) main.py --config docs/GUIDES/aerial_counting.example.json --no-sahi \
 		--headless --no-save --max-frames 300 --replay-detections $(OUTDIR)/aerial_low_conf.sqlite \
-		--output-json $(OUTDIR)/aerial_replay.json --output-tracks-csv $(OUTDIR)/aerial_replay_tracks.csv
+		--output-json $(OUTDIR)/aerial_replay.json --output-tracks-csv $(OUTDIR)/aerial_replay_tracks.csv --overwrite-outputs
 
 segment-video: ## Divide VIDEO en tramos de camara estable -> segments.json + frame de referencia por tramo
 	$(PYTHON) scripts/segment_video.py --video "$(or $(VIDEO),$(DEMO_VIDEO))" --output-json $(OUTDIR)/segments.json \

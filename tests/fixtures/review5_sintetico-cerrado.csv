@@ -1,0 +1,5 @@
+clave,grupo_eps,clase_visible,acceso,carril,cuadro_entrada,puntos_control,destino,cuadro_salida,cuadro_fin,entrada_limitrofe,indeterminado,notas
+S14,ligeros,auto,Oeste,,1241,1805:1127:570;2341:1115:396,Norte,2733,2733,no,no,sintetico
+S17,ligeros,auto,Oeste,,1319,1922:1130:567;2445:1121:409,Norte,2814,2814,no,no,sintetico
+S30,ligeros,auto,Oeste,,1579,2399:1233:505;2460:1288:463,Derecha superior,2461,2461,no,no,sintetico
+S36,ligeros,auto,Oeste,,1666,2362:1128:584;2768:1133:398,Norte,2981,2981,no,no,sintetico

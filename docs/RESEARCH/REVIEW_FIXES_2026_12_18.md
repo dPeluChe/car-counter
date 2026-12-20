@@ -33,13 +33,27 @@ env/bin/python -m scripts.recover_identities \
   --output-dir output/agent-identity-recovery-v3 \
   --mode recovery --video assets/glorieta_normal.mp4
 
-# auditoría del paquete recuperado
+# auditoría de la corrida original CON la recuperación en contexto (vista de cortes)
+# sin --identity-report los casos quedan sin asociación y los focos caen en
+# cualquier hueco; con él, los focos 1290/2814/2459/2981 de 14/17/30/36 se reproducen
+env/bin/python -m scripts.review_access_journeys \
+  --video assets/glorieta_normal.mp4 \
+  --journey-package output/agent-check-final/recorridos.json \
+  --observations output/agent-check-final/observaciones.csv \
+  --identity-report output/agent-identity-recovery-v3/report.json \
+  --candidate-package output/agent-identity-recovery-v3/recorridos-recuperados.json \
+  --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
+  --output-dir output/agent-audit-v3 --export-clips
+
+# auditoría del paquete derivado en sí (vista de la variante recuperada)
+# las asociaciones incrustadas en el paquete se cargan solas; no hace falta
+# repetir --identity-report para habilitar los candidatos del incidente
 env/bin/python -m scripts.review_access_journeys \
   --video assets/glorieta_normal.mp4 \
   --journey-package output/agent-identity-recovery-v3/recorridos-recuperados.json \
   --observations output/agent-identity-recovery-v3/observaciones-recuperadas.csv \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
-  --output-dir output/agent-audit-v3 --export-clips
+  --output-dir output/agent-audit-derivado-v3 --export-clips
 ```
 
 Resultados de la regeneración con las correcciones aplicadas:

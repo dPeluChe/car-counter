@@ -252,7 +252,7 @@ def test_cli_diagnostic_and_recovery_preserve_original_files(tmp_path):
     rows = (moving_track(10, range(1, 31), 5, 60, journey=1)
             + moving_track(20, range(29, 46), 58, 90))
     observations = tmp_path / "observaciones.csv"
-    fields = ["frame", "source_frame", "track_id", "journey_number", "kind",
+    fields = ["run_id", "frame", "source_frame", "track_id", "journey_number", "kind",
               "x", "y", "x1", "y1", "x2", "y2", "class"]
     with observations.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -260,7 +260,7 @@ def test_cli_diagnostic_and_recovery_preserve_original_files(tmp_path):
         for item in rows:
             x1, y1, x2, y2 = item["bbox"]
             writer.writerow({
-                "frame": item["frame"], "source_frame": item["source_frame"],
+                "run_id": "run-fixture", "frame": item["frame"], "source_frame": item["source_frame"],
                 "track_id": item["track_id"], "journey_number": item["journey_number"] or "",
                 "kind": "original", "x": item["x"], "y": item["y"],
                 "x1": int(round(x1)), "y1": int(round(y1)), "x2": int(round(x2)), "y2": int(round(y2)),
@@ -269,9 +269,11 @@ def test_cli_diagnostic_and_recovery_preserve_original_files(tmp_path):
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(profile_config()), encoding="utf-8")
     package_path = tmp_path / "recorridos.json"
+    profile = profile_config()
     package_path.write_text(json.dumps({
         "journeys": [journey(1, 10)], "events": [], "totals": {"journeys": 1},
-        "run": {"source_fps": 30.0, "processed_frames": 100},
+        "run": {"run_id": "run-fixture", "source_fps": 30.0, "processed_frames": 100,
+                "config_snapshot": profile},
     }), encoding="utf-8")
     base = ["--observations", str(observations), "--journey-package", str(package_path),
             "--config", str(config_path), "--no-video-signals",
