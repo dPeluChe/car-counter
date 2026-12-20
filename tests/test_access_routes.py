@@ -120,3 +120,62 @@ def test_roles_roundtrip_and_incomplete_mapping_rejected():
     assert len(zone_role_errors(instance.zones_np, roles)) == 3
     with pytest.raises(ValueError):
         VehicleCounter(instance.zones_np, [], zone_roles=roles)
+
+
+def test_a5_slow_reverse_does_not_count_until_direction_is_reliable():
+    # Reproducción del review: pasos de 1 px hacia el oeste dentro de la salida.
+    instance = directional_counter()
+    observe(instance, [(1, 5), (2, 5), (3, 20)] +
+            [(4 + index, x) for index, x in enumerate([60, 59, 58, 57, 56, 55, 54])])
+    assert not instance.counting_events
+
+
+def test_a5_slow_forward_counts_once_direction_is_reliable():
+    instance = directional_counter()
+    observe(instance, [(1, 5), (2, 5), (3, 20)] +
+            [(4 + index, x) for index, x in enumerate([41, 42, 43, 44, 45, 46, 47])])
+    assert instance.routes_matrix == {"Oeste → Este": 1}
+    # la salida se registra recién cuando el desplazamiento es fiable, no antes
+    assert instance.counting_events[0]["frame"] >= 9
+
+
+def test_a5_stopped_vehicle_stays_pending_and_never_counts():
+    instance = directional_counter()
+    positions = [(1, 5), (2, 5), (3, 20)] + [(4 + index, 42) for index in range(10)]
+    observe(instance, positions)
+    assert not instance.counting_events
+    info = instance.tracks_info[1]
+    assert info["dest_frames"] >= 2  # la permanencia se cumple, pero el destino queda pendiente
+
+
+def test_a5_stopped_after_forward_progress_counts():
+    # Entró avanzando 8 px dentro de la zona y se detuvo: la evidencia ya existe.
+    instance = directional_counter()
+    positions = [(1, 5), (2, 5), (3, 20), (4, 41), (5, 45), (6, 49)]
+    positions += [(7 + index, 49) for index in range(5)]
+    observe(instance, positions)
+    assert instance.routes_matrix == {"Oeste → Este": 1}
+
+
+def test_a5_reverse_then_forward_resumption_can_count():
+    # Retrocede al entrar (pendiente), luego retoma el sentido correcto con avance neto.
+    instance = directional_counter()
+    positions = [(1, 5), (2, 5), (3, 20)]
+    positions += [(4 + index, x) for index, x in enumerate([50, 49, 48, 49, 50, 51, 52, 53, 54, 55])]
+    observe(instance, positions)
+    assert instance.routes_matrix == {"Oeste → Este": 1}
+
+
+def test_a5_oscillation_stays_pending():
+    instance = directional_counter()
+    positions = [(1, 5), (2, 5), (3, 20)]
+    positions += [(4 + index, x) for index, x in enumerate([50, 51, 50, 51, 50, 51, 50, 51])]
+    observe(instance, positions)
+    assert not instance.counting_events
+
+
+def test_a5_profiles_without_vector_keep_geometric_rule():
+    instance = counter()  # sin vectores de sentido
+    observe(instance, [(1, 5), (2, 5), (3, 100)] +
+            [(4 + index, x) for index, x in enumerate([65, 64, 63, 62])])
+    assert instance.routes_matrix == {"Norte → Sur": 1}

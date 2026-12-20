@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 
 from carcounter import api as carcounter_api
-from carcounter.counting import VehicleCounter
+from carcounter.counting import PURGE_INTERVAL_FRAMES, VehicleCounter
 from carcounter.detection import detect_and_track
 from carcounter.drawing import (
     DensityHeatmap, draw_direction_vectors, draw_exclusion_zones, draw_hud,
@@ -279,7 +279,7 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
         counter.update(trk_id, cx, cy, cls_name, cfg["counting_mode"],
                        bbox=(x1, y1, x2, y2))
-    if frame_count % 120 == 0:
+    if frame_count % PURGE_INTERVAL_FRAMES == 0:
         counter.purge_stale()
     profiler.end("counting")
 

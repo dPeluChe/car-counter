@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from carcounter.counting import VehicleCounter
+from carcounter.counting import PURGE_INTERVAL_FRAMES, VehicleCounter
 
 SPANISH_OBSERVATION_COLUMNS = {
     "cuadro_relativo", "cuadro_original", "auto", "tipo", "id_motor",
@@ -138,14 +138,22 @@ def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None,
 
     ``identity_map`` unifica fragmentos aceptados bajo el ID que termina; una
     sola observación por ID y cuadro resuelve los solapes sin duplicar estado.
+    El avance de cuadro replica la ejecución: purga con la misma cadencia y
+    el mismo límite, de modo que un ID caducado se comporte igual en ambos.
+    Al deduplicar solapes manda la observación del ID primario, como en
+    ``identity_apply``.
     """
+    counting_mode = config.get("counting_mode", "zones")
+    if counting_mode != "zones":
+        raise ValueError(
+            f"El replay de observaciones solo reproduce el modo zones; el perfil usa {counting_mode!r}")
     zones = {name: np.array(points, dtype=np.int32) for name, points in config.get("zones", {}).items()}
     settings = config.get("settings", {})
     counter = VehicleCounter(
         zones, [], min_origin_frames=settings.get("min_origin_frames", 3),
         min_dest_frames=settings.get("min_dest_frames", 3), frame_size=frame_size,
         directions=config.get("directions"),
-        zone_roles=config.get("zone_roles") if config.get("counting_mode", "zones") == "zones" else None,
+        zone_roles=config.get("zone_roles") if counting_mode == "zones" else None,
     )
     counter.frame_offset = frame_offset
     original = [row for row in rows if row.get("kind", "original") in kinds]
@@ -158,13 +166,18 @@ def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None,
     last_frame = max_frame or max(row["frame"] for row in original)
     for frame in range(1, last_frame + 1):
         counter.set_frame(frame)
-        ordered = sorted(by_frame.get(frame, []), key=lambda item: (item[1]["y"], item[1]["x"], item[0]))
+        ordered = sorted(
+            by_frame.get(frame, []),
+            key=lambda item: (0 if item[1]["track_id"] == item[0] else 1,
+                              item[1]["y"], item[1]["x"], item[0]))
         seen = set()
         for track_id, row in ordered:
             if track_id in seen:
                 continue
             seen.add(track_id)
             counter.update(track_id, row["x"], row["y"], row["class"], "zones", bbox=row["bbox"])
+        if frame % PURGE_INTERVAL_FRAMES == 0:
+            counter.purge_stale()
     return counter
 
 def sample_events(counter, mapping):
