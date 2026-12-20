@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from carcounter.calibrated_copy import same_file
 from carcounter.evaluation_associations import applied_links
 from carcounter.journey_provenance import ProvenanceError, sha256_file
 
@@ -317,10 +318,13 @@ def verify_origin_manifest(manifest_path, base_package_path, base_observations_p
     # verifican también — dos entradas correctas no prueban el resto del paquete
     base_dir = Path(manifest_path).parent
     skipped = []
+    evaluated = {Path(path).name: path for path in (base_observations_path, base_package_path)}
     for name, entry in sorted(pieces.items()):
-        if name in checked or not isinstance(entry, dict) or not entry.get("sha256"):
+        if not isinstance(entry, dict) or not entry.get("sha256"):
             continue
         target = base_dir / name
+        if name in checked and (not target.exists() or same_file(target, evaluated[name])):
+            continue
         if not target.exists():
             skipped.append(name)
             continue
@@ -328,7 +332,8 @@ def verify_origin_manifest(manifest_path, base_package_path, base_observations_p
             raise ProvenanceError(
                 f"la integridad contra el manifiesto de origen falló: {name} "
                 "no coincide con la huella registrada")
-        checked.append(name)
+        if name not in checked:
+            checked.append(name)
     return {"path": str(manifest_path), "verificados": checked,
             "ausentes": skipped,
             "schema_version": manifest.get("schema_version")}

@@ -6,6 +6,7 @@ import json
 from scripts.evaluate_independent_minute import main as evaluate_main
 from scripts.verify_validation_package import main as verify_main, verify_package
 
+from tests.report_fixtures import complete_report
 from tests.test_independent_evaluation import ref_row, write_reference
 from tests.test_evaluator_review_regressions import _evaluation_fixture, _signed_inputs
 
@@ -61,20 +62,22 @@ def _zero_link_report(tmp_path, accepted, package_path=None, observations=None):
     else:
         rows.append({"journey_number": 28, "decision": "rejected", "candidate_track": None,
                      "applied": False})
-    inputs = {}
-    events = 0
+    payload = {"associations": rows, "mode": "recovery", "inputs": {}}
     if package_path is not None and observations is not None:
         package = json.loads(package_path.read_text(encoding="utf-8"))
-        inputs = {
+        package["journeys"].append({"journey_number": 28, "track_id": 280, "admission_frame": 5,
+                                    "exit_destination": "", "exit_frame": "", "status": "incomplete",
+                                    "access": "Oeste", "group": "ligeros"})
+        package_path.write_text(json.dumps(package), encoding="utf-8")
+        with observations.open("a", encoding="utf-8") as stream:
+            stream.write("run-a,5,104,280,28,original,80,30,70,20,90,40,car\n")
+        payload["inputs"] = {
             "run_id": (package.get("run") or {}).get("run_id") or "",
             "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
         }
-        events = len(package.get("events") or [])
-    report.write_text(json.dumps({
-        "associations": rows, "mode": "recovery", "inputs": inputs,
-        "original_event_count": events,
-    }), encoding="utf-8")
+        payload = complete_report(payload, package)
+    report.write_text(json.dumps(payload), encoding="utf-8")
     return report
 
 

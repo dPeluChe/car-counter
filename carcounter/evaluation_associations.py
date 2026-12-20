@@ -39,7 +39,9 @@ def applied_links(report):
     mode = report.get("mode")
     if mode not in MODES:
         raise ProvenanceError(f"el reporte de recuperación declara el modo {mode!r}")
-    rows = report.get("associations") or []
+    rows = report.get("associations")
+    if not isinstance(rows, list):
+        raise ProvenanceError("el reporte de recuperación no trae la lista de asociaciones")
     for row in rows:
         label = f"la asociación del recorrido {row.get('journey_number')}"
         decision, applied = row.get("decision"), row.get("applied")

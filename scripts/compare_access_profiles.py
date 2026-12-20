@@ -37,10 +37,11 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
-        ensure_outputs_spare_inputs([args.output_json], [
-            args.observations, args.before_config, args.after_config, args.correspondences])
         before = json.loads(Path(args.before_config).read_text(encoding="utf-8"))
         after = json.loads(Path(args.after_config).read_text(encoding="utf-8"))
+        ensure_outputs_spare_inputs([args.output_json], [
+            args.observations, args.before_config, args.after_config, args.correspondences,
+            before.get("video_path"), after.get("video_path")])
         rows = read_observation_rows(args.observations)
         correspondences = read_correspondences(args.correspondences) if args.correspondences else None
         width, height = frame_size_from_video(after, args.frame_width, args.frame_height)

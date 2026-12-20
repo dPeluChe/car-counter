@@ -20,7 +20,7 @@ from carcounter.journey_provenance import ProvenanceError
 from carcounter.journey_replay import read_observation_rows, replay_counter
 from carcounter.journeys import AccessJourneyMonitor
 from carcounter.output_guard import ensure_outputs_spare_inputs
-from carcounter.track_lifetimes import LIFETIME_OFFSET, purged_between
+from carcounter.track_lifetimes import lifetime_id, purged_between
 from scripts.evaluate_independent_minute import main as evaluate_main
 from scripts.review_access_journeys import main as audit_main
 from tests.test_identity_recovery import profile_config
@@ -217,6 +217,7 @@ def _live(config, positions, tmp_path=None, **monitor_options):
     return counter, monitor.finish(final, counter.counting_events), path
 
 
+REUSED = lifetime_id(7, 1)
 ENTRY = {2: 5, 3: 7, 4: 9, 5: 50}
 EXIT = {6: 81, 7: 86, 8: 91}
 
@@ -230,8 +231,8 @@ def test_reused_id_after_purge_is_another_journey(tmp_path):
     positions = _crossing((0, ENTRY), (250, {**ENTRY, **EXIT}))
     counter, result, path = _live(profile_config(), positions, tmp_path)
     assert [(row["track_id"], row["status"]) for row in result["journeys"]] == [
-        (7, "incomplete"), (7 + LIFETIME_OFFSET, "exit_counted")]
-    assert [event["track_id"] for event in counter.counting_events] == [7 + LIFETIME_OFFSET]
+        (7, "incomplete"), (REUSED, "exit_counted")]
+    assert [event["track_id"] for event in counter.counting_events] == [REUSED]
     rows = read_observation_rows(path)
     replayed = replay_counter(profile_config(), rows, frame_size=(120, 60))
     assert replayed.counting_events == counter.counting_events
@@ -270,7 +271,7 @@ def test_purged_between_matches_the_counter():
                 counter.update(counter.lifetimes.resolve(7), 5, 5, "car", "zones")
             if frame % 120 == 0:
                 counter.purge_stale()
-        assert (7 + LIFETIME_OFFSET in counter.tracks_info) == purged_between(last, back)
+        assert (REUSED in counter.tracks_info) == purged_between(last, back)
 
 
 def test_duplicate_boxes_in_one_frame_count_as_one():

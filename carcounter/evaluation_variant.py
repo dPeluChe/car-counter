@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from carcounter.evaluation_anomalies import (
-    anomaly_indicators, evidence_anomalies, tie_deficit_by_group)
+    anomaly_indicators, evidence_anomalies, system_only_by_group, tie_deficit_by_group)
 from carcounter.evaluation_matching import assign_one_to_one, score_candidates
 from carcounter.independent_evaluation import (
     MIN_CONTROL_POINTS, match_entries, trajectory_index, ring_control_points)
@@ -58,8 +58,8 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
     deficit = tie_deficit_by_group(reference_rows, tied_unassigned, undecided)
     groups = {int(journey["journey_number"]): (journey.get("group") or "").strip()
               for journey in journeys}
-    indicators = anomaly_indicators(
-        duplicates, unions, deficit, [groups[number] for number in system_only], group)
+    system_groups = system_only_by_group(system_only, undecided, groups)
+    indicators = anomaly_indicators(duplicates, unions, deficit, system_groups, group)
     if indicators["main"]["tie_deficit"]:
         counts["deficit_empates"] = indicators["main"]["tie_deficit"]
     contested = {number for options in undecided.values() for number in options}
@@ -73,6 +73,7 @@ def evaluate_variant(reference_rows, journeys, observation_rows, *, entry_before
         "system_contested_journeys": sorted(contested),
         "indicators": indicators,
         "tie_deficit_by_group": deficit,
+        "system_only_by_group": system_groups,
         "system_borderline_journeys": system_borderline,
         "counts": dict(counts),
         "routes": matrices,
@@ -105,14 +106,8 @@ def _vehicle_record(row, chosen, all_candidates, position_tolerance, exit_tolera
         return record
     if chosen is None:
         if tie_participant:
-            record["pairing_ambiguous"] = True
-            record["journey_number"] = None
-            record["journey_candidates"] = undecided
-            record["status"] = "no_evaluable"
-            record["reason"] = ("empate indistinguible entre claves por el mismo recorrido: "
-                                "el déficit es agregado y ninguna clave queda firme")
-        else:
-            record["status"] = "omitido"
+            return _undecided_record(record, None, all_candidates, undecided, True)
+        record["status"] = "omitido"
         return record
     journey = chosen["journey"]
     control = chosen["control"]
@@ -177,8 +172,8 @@ def _undecided_record(record, chosen, all_candidates, undecided, ambiguous):
     })
     if ambiguous or chosen["control"]["state"] != "fallido":
         record["status"] = "no_evaluable"
-        record["reason"] = ("empate indistinguible entre candidatos o claves: "
-                            "el veredicto no puede depender del orden del archivo")
+        record["reason"] = ("empate indistinguible entre candidatos o claves: el déficit es "
+                            "agregado y el veredicto no puede depender del orden del archivo")
     else:
         record["status"] = "vehiculo_distinto"
         record["reason"] = ("los recorridos candidatos contradicen los controles por igual; "

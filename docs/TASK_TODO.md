@@ -528,5 +528,18 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Dirección sin evidencia anterior a un hueco.
 - [x] Ninguna salida sobre un insumo.
 - [x] Empates sin identidad arbitraria e indicadores por grupo.
-- [ ] Re-review externo.
+- [x] Re-review externo: séptimo review, sigue en TODO-057.
 - [ ] Dos pasadas humanas y reconciliación; copiar `sha256` del clip desde los `.clip.json` a `referencia.clip_sha256`.
+
+## TODO-057 · Correcciones del séptimo review `added: 2026-12-20`
+
+**P0 · Undécima entrega del ciclo.** Hallazgos del séptimo review sobre `b28c1e1`. Detalle en `docs/RESEARCH/REVIEW7_FIXES_2026_12_20.md`.
+
+- [x] Las salidas se comparan con todo insumo, también los implícitos, y se publican por reemplazo.
+- [x] El complementario siempre se verifica y ningún auxiliar autoriza otro video.
+- [x] El reporte de recuperación se contrasta consigo mismo y con la base.
+- [x] Todo lo publicado es invariante a renumerar recorridos y claves.
+- [x] Huella del clip solo en pasadas nuevas; migración declarada.
+- [x] IDs reutilizados sin colisión posible y tiempo de salida recalculado.
+- [ ] Re-review externo.
+- [ ] Dos pasadas humanas; comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.

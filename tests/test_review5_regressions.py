@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
+from tests.report_fixtures import open_journey
 from tests.test_review4_regressions import (
     _criteria_status, _fixture_path, _minute_like_package, _provenance_report,
     _valid_criteria)
@@ -150,6 +151,7 @@ def test_review5_legitimate_explained_diff_is_accepted(tmp_path):
     altered["recovery"] = {
         "mode": "recovery", "settings": {}, "original_totals": altered.get("totals"),
         "associations": altered["run"]["derivation"]["associations"]}
+    open_journey(package_path)
     altered["journeys"][0]["exit_frame"] = 26
     altered["events"][0]["frame"] = 26
     variant = tmp_path / "recorridos-recuperados.json"

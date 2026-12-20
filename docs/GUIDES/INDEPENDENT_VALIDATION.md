@@ -138,11 +138,24 @@ contra `run.cache_signature.model_sha256`, el perfil contra `run.config_snapshot
 llave por llave y las ventanas de admisión y seguimiento por ambos extremos,
 contiguas y dentro del clip, incluido el último cuadro.
 
-**Clip anotado.** El evaluador usa la pieza de video del manifiesto o la copia que
+**Clip anotado.** El evaluador usa la pieza de video del paquete o la copia que
 indique `--clip`; la identidad es la huella, no la ruta ni las dimensiones. Cada
-pasada deja `<pasada>.csv.clip.json`. Al reconciliar, comprueba que las dos huellas
-coincidan y registra ese valor como `referencia.clip_sha256` en los criterios
+pasada deja `<pasada>.csv.clip.json` al empezar. Al reconciliar, comprueba ambas:
+
+```bash
+env/bin/python -m scripts.verify_annotation_passes \
+  output/validacion-independiente/referencia-pasada-1.csv \
+  output/validacion-independiente/referencia-pasada-2.csv \
+  --origin-manifest output/validacion-independiente/manifiesto.json
+```
+
+Registra el valor que imprime como `referencia.clip_sha256` en los criterios
 firmados: sin él, o si falta una pieza del manifiesto, el resultado es provisional.
+Una pasada con vehículos y sin registro no se retoma hasta confirmar el clip con
+`--migrate-clip-record "quién y por qué"`; esa huella queda como declarada.
+
+**Manifiestos.** El complementario entra solo. Repetir `--origin-manifest` sirve
+para auxiliares del mismo `paquete`; no pueden aportar otro video.
 
 **Recálculo de la variante.** La variante se vuelve a derivar con el código actual.
 Si cambia la lógica de conteo o de enlaces, regenera la variante.

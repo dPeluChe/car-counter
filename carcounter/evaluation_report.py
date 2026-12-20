@@ -27,6 +27,7 @@ def summary_rows(evaluations):
             "unions": main["unions"],
             "system_only": main["system_only"],
             "tie_deficit": main["tie_deficit"],
+            "mixed_groups": evaluation["indicators"]["mixed"],
             "all_groups": total,
             "system_borderline": len(evaluation.get("system_borderline_journeys", [])),
             "human_vehicles": coverage["human_vehicles"],
@@ -41,20 +42,25 @@ def markdown_lines(level, summary, evaluations, identical_variant):
         " — " + "; ".join(level["razones"]) if level["razones"] else
         ": criterios firmados y referencia reconciliada verificada."))
     lines.append("")
-    lines.append("| variante | emparejados | omitidos | no evaluable | destino correcto | destino incorrecto | espurias | duplicados | uniones | déficit por empate |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("| variante | emparejados | omitidos | no evaluable | destino correcto | destino incorrecto | espurias | duplicados | uniones | déficit por empate | sin referencia |")
+    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for row in summary:
         lines.append(
             f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['not_evaluable']} "
             f"| {row['destination_correct']} | {row['destination_wrong']} | {row['exit_spurious']} "
-            f"| {row['duplicates']} | {row['unions']} | {row['tie_deficit']} |")
+            f"| {row['duplicates']} | {row['unions']} | {row['tie_deficit']} "
+            f"| {row['system_only']} |")
     for row in summary:
-        extra = {name: count - row[name] for name, count in row["all_groups"].items()
-                 if count != row[name]}
-        if extra:
-            lines.append("")
-            lines.append(f"Fuera del grupo principal ({row['variant']}): " + ", ".join(
-                f"{ANOMALY_LABELS[name]} {count}" for name, count in extra.items()) + ".")
+        mixed = {name: count for name, count in row["mixed_groups"].items() if count}
+        extra = {name: count - row[name] - mixed.get(name, 0)
+                 for name, count in row["all_groups"].items()
+                 if count != row[name] + mixed.get(name, 0)}
+        for label, counts in (("Fuera del grupo principal", extra),
+                              ("Sin grupo atribuible por empate", mixed)):
+            if counts:
+                lines.append("")
+                lines.append(f"{label} ({row['variant']}): " + ", ".join(
+                    f"{ANOMALY_LABELS[name]} {count}" for name, count in counts.items()) + ".")
     if identical_variant:
         lines.append("")
         lines.append(f"Variante recuperación: {identical_variant['status']} — {identical_variant['reason']}.")
@@ -76,9 +82,11 @@ def markdown_lines(level, summary, evaluations, identical_variant):
         lines.append(f"| {route} | {base_routes['human'].get(route, 0)} | {base_routes['system'].get(route, 0)} |")
     borderline = evaluations["base"].get("system_borderline_journeys") or []
     spurious = evaluations["base"]["system_only_journeys"]
+    total = evaluations["base"]["indicators"]["total"]["system_only"]
     lines.append("")
-    lines.append(f"Recorridos del sistema sin referencia en la variante base: {len(spurious)} espurios "
-                 f"({spurious}) y {len(borderline)} limítrofes de inicio ({borderline}), reportados aparte.")
+    lines.append(f"Recorridos del sistema sin referencia en la variante base, todos los grupos: {total}; "
+                 f"{len(spurious)} firmes ({spurious}) y {total - len(spurious)} de empates sin decidir. "
+                 f"Aparte, {len(borderline)} limítrofes de inicio ({borderline}).")
     contested = evaluations["base"].get("system_contested_journeys") or []
     if contested:
         lines.append(f"Recorridos en disputa por empate, sin vehículo firme: {contested}.")

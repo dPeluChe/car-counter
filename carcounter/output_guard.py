@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from itertools import combinations
 from pathlib import Path
 
 from carcounter.calibrated_copy import same_file
@@ -34,3 +36,34 @@ def ensure_outputs_spare_inputs(outputs, inputs):
             if same_file(output, source):
                 raise ValueError(
                     f"la salida {output} sobrescribiría el insumo {source}; usa otro destino")
+
+
+def ensure_distinct_outputs(outputs):
+    for first, second in combinations([path for path in outputs if path], 2):
+        if same_file(first, second):
+            raise ValueError(f"las salidas {first} y {second} son el mismo archivo")
+
+
+def publish_texts(texts):
+    """Escribe todo en temporales y al final reemplaza los destinos.
+
+    Reemplazar el nombre no toca el contenido de otro archivo que estuviera
+    enlazado a él, y un fallo de escritura no deja salidas a medias.
+    """
+    pending = []
+    try:
+        for target, text in texts.items():
+            target = Path(target)
+            with tempfile.NamedTemporaryFile(
+                    "w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}-",
+                    suffix=".tmp", delete=False) as stream:
+                pending.append((Path(stream.name), target))
+                stream.write(text)
+        umask = os.umask(0)
+        os.umask(umask)
+        for temporary, target in pending:
+            temporary.chmod(0o666 & ~umask)
+            temporary.replace(target)
+    finally:
+        for temporary, _target in pending:
+            temporary.unlink(missing_ok=True)

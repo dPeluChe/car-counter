@@ -2,35 +2,41 @@
 
 from __future__ import annotations
 
+import csv
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
+from carcounter.evaluation_manifests import hashed_pieces, load_manifest, plan_manifests
 from carcounter.journey_provenance import ProvenanceError, sha256_file
+from carcounter.output_guard import publish_texts
 
 CLIP_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv")
 RECORD_SUFFIX = ".clip.json"
 
 
-def manifest_paths(origin_manifests):
-    """Manifiestos a verificar; uno solo arrastra su complementario si existe."""
-    manifests = [str(path) for path in origin_manifests or []]
-    if len(manifests) == 1:
-        complementary = Path(manifests[0]).with_name("manifiesto-complementario.json")
-        if complementary.exists():
-            manifests.append(str(complementary))
-    return manifests
+def is_clip(name):
+    return Path(name).suffix.lower() in CLIP_SUFFIXES
 
 
-def registered_clips(manifests):
-    """Piezas de video con huella: {sha256: ruta junto a su manifiesto}."""
-    clips = {}
-    for manifest in manifests:
-        pieces = json.loads(Path(manifest).read_text(encoding="utf-8")).get("piezas") or {}
-        for name, entry in pieces.items():
-            if Path(name).suffix.lower() in CLIP_SUFFIXES and isinstance(entry, dict) \
-                    and entry.get("sha256"):
-                clips[entry["sha256"]] = Path(manifest).parent / name
-    return clips
+def package_clip(manifests):
+    """El único video con huella del paquete: (ruta, sha256, manifiesto), o None.
+
+    Dos videos distintos no dicen cuál es el tramo, vengan del paquete o de un
+    auxiliar: se rechaza en vez de elegir.
+    """
+    found, digests = None, set()
+    for manifest in manifests.paths:
+        for name, digest in hashed_pieces(load_manifest(manifest)).items():
+            if not is_clip(name):
+                continue
+            digests.add(digest)
+            if found is None and manifest in manifests.package:
+                found = (Path(manifest).parent / name, digest, manifest)
+    if len(digests) > 1:
+        raise ProvenanceError(
+            "los manifiestos registran más de un video: el clip del tramo no es inequívoco")
+    return found
 
 
 def clip_identity(path):
@@ -53,20 +59,19 @@ def resolve_clip(clip, manifests, *, total_frames=None):
     Una copia idéntica en otra ruta es el mismo clip; otro video con las mismas
     dimensiones y cuadros no lo es.
     """
-    registered = registered_clips(manifests)
+    registered = package_clip(manifests)
     if clip is None:
-        present = [path for path in registered.values() if path.exists()]
-        if len(present) != 1:
+        if registered is None or not registered[0].exists():
             return None
-        clip = present[0]
-    record = {"path": str(clip), **clip_identity(clip),
-              "verificado": False}
+        clip = registered[0]
+    record = {"path": str(clip), **clip_identity(clip), "verificado": False}
     if registered:
-        if record["sha256"] not in registered:
+        piece, digest, manifest = registered
+        if record["sha256"] != digest:
             raise ProvenanceError(
                 f"el clip {clip} no es el que registra el manifiesto de origen: "
                 "la huella no coincide")
-        record.update(verificado=True, pieza=registered[record["sha256"]].name)
+        record.update(verificado=True, pieza=piece.name, manifiesto=manifest)
     if total_frames and record["frames"] != int(total_frames):
         raise ProvenanceError(
             f"el clip tiene {record['frames']} cuadros y el paquete registra "
@@ -80,7 +85,7 @@ def clip_acceptance_issues(clip, criteria):
         return ["falta el clip anotado: no se verificó contra qué video se anotó"]
     issues = []
     if not clip["verificado"]:
-        issues.append("el manifiesto de origen no registra la huella del clip")
+        issues.append("el paquete de origen no registra la huella del clip")
     annotated = ((criteria or {}).get("referencia") or {}).get("clip_sha256") or ""
     if not annotated:
         issues.append("los criterios no registran referencia.clip_sha256: "
@@ -90,15 +95,57 @@ def clip_acceptance_issues(clip, criteria):
     return issues
 
 
-def record_annotation_clip(annotation_path, video_path):
-    """Deja junto a la pasada la huella del clip y rechaza retomarla con otro."""
+def _annotated_rows(path):
+    """Filas con algún dato; una plantilla solo con encabezado no tiene ninguna."""
+    path = Path(path)
+    if not path.exists():
+        return 0
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        rows = list(csv.reader(stream))
+    return sum(any(cell.strip() for cell in row) for row in rows[1:])
+
+
+def expected_clip_sha(journey_package=None, origin_manifest=None):
+    """Huella oficial del clip: la del manifiesto dado o la del que acompaña al paquete."""
+    if origin_manifest is None and journey_package is not None:
+        beside = Path(journey_package).with_name("manifiesto.json")
+        origin_manifest = beside if beside.exists() else None
+    if origin_manifest is None:
+        return None
+    registered = package_clip(plan_manifests([origin_manifest]))
+    if registered is None:
+        raise ValueError(f"{origin_manifest} no registra la huella del clip")
+    return registered[1]
+
+
+def record_annotation_clip(annotation_path, video_path, *, expected_sha=None, migration=None):
+    """Deja junto a la pasada la huella del clip y rechaza retomarla con otro.
+
+    Solo una pasada sin marcas demuestra con qué clip empezó. Para una que ya
+    tiene filas hace falta ``migration``, y la huella queda como declarada.
+    """
     target = Path(str(annotation_path) + RECORD_SUFFIX)
     identity = clip_identity(video_path)
+    if expected_sha and identity["sha256"] != expected_sha:
+        raise ValueError(f"{video_path} no es el clip que registra el manifiesto del paquete")
     if target.exists():
         previous = json.loads(target.read_text(encoding="utf-8"))
         if previous.get("sha256") != identity["sha256"]:
             raise ValueError(f"la pasada se empezó con otro clip ({target}): no se puede mezclar")
         return previous
+    rows = _annotated_rows(annotation_path)
+    migration = (migration or "").strip()
+    if rows and not migration:
+        raise ValueError(
+            f"{annotation_path} ya tiene {rows} vehículos y no registra con qué clip se anotó; "
+            "confírmalo con --migrate-clip-record \"quién y por qué\" o empieza un archivo nuevo")
+    identity["procedencia"] = "declarada" if rows else "registrada_al_iniciar"
+    identity["pieza_verificada"] = bool(expected_sha)
+    if rows:
+        identity["migracion"] = {
+            "motivo": migration, "vehiculos_previos": rows,
+            "csv_sha256": sha256_file(annotation_path),
+            "fecha": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
+    publish_texts({target: json.dumps(identity, ensure_ascii=False, indent=2) + "\n"})
     return identity

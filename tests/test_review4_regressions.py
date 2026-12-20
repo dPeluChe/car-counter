@@ -12,6 +12,7 @@ from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
 from carcounter.evaluation_variant import evaluate_variant
+from tests.report_fixtures import complete_report, embed_report
 from tests.test_evaluator_review_regressions import (
     _complete_criteria, _evaluation_fixture)
 
@@ -23,14 +24,17 @@ def _provenance_report(tmp_path, package_path, observations, associations,
     package = json.loads(package_path.read_text(encoding="utf-8"))
     payload = {
         "mode": "recovery", "settings": {}, "associations": associations,
-        "original_event_count": len(package.get("events") or []),
         "inputs": {
             "run_id": (package.get("run") or {}).get("run_id") or "",
             "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
         },
     }
+    recovered = json.loads(recovery_package.read_text(encoding="utf-8"))["events"] \
+        if recovery_package is not None else None
+    payload = complete_report(payload, package, recovered)
     if recovery_package is not None and recovery_observations is not None:
+        embed_report(recovery_package, payload)
         payload["outputs"] = {
             "observations_sha256": hashlib.sha256(recovery_observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(recovery_package.read_bytes()).hexdigest(),

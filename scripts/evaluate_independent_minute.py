@@ -9,6 +9,7 @@ reviewed: la referencia ya debe venir reconciliada en dos pasadas.
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,22 +17,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter.evaluation_associations import (
     applied_links, verify_applied_segments, verify_embedded_derivation)
-from carcounter.evaluation_clip import clip_acceptance_issues, manifest_paths, resolve_clip
+from carcounter.evaluation_clip import clip_acceptance_issues, resolve_clip
 from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
 from carcounter.evaluation_derivation import (
     reconcile_package_events, verify_report_outputs, verify_report_provenance,
     verify_variant_diff, _verify_recovery_derivation)
+from carcounter.evaluation_manifests import piece_paths, plan_manifests, verify_manifests
 from carcounter.evaluation_provenance import (
-    _evaluation_manifest, _result_level, _verify_frozen_criteria,
-    verify_origin_manifest)
+    _evaluation_manifest, _result_level, _verify_frozen_criteria)
 from carcounter.evaluation_rederivation import verify_rederivation
 from carcounter.evaluation_report import markdown_lines, summary_rows
+from carcounter.evaluation_report_check import verify_report_consistency
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
 from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_render import load_journey_package
-from carcounter.output_guard import ensure_outputs_spare_inputs
+from carcounter.output_guard import (
+    ensure_distinct_outputs, ensure_outputs_spare_inputs, publish_texts)
 
 LIMITS_DEFAULT = {"entry_before": 60, "entry_after": 10, "exit_tolerance": 15, "position_tolerance": 6.0}
 
@@ -46,8 +49,8 @@ def parse_args(argv=None):
     parser.add_argument("--recovery-observations", help="observaciones recuperadas (opcional)")
     parser.add_argument("--recovery-report", help="report.json de la recuperación (opcional)")
     parser.add_argument("--origin-manifest", action="append",
-                        help="manifiesto de origen independiente con huellas y conteos; "
-                             "puede repetirse para cubrir el manifiesto complementario")
+                        help="manifiesto de origen con huellas y conteos; su complementario se "
+                             "incluye solo. Se puede repetir con auxiliares del mismo paquete")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--entry-before", type=int, default=LIMITS_DEFAULT["entry_before"],
                         help="admisión aceptada hasta N cuadros antes del cruce físico humano")
@@ -100,8 +103,18 @@ def _segment_metadata(package):
     }
 
 
+def _declared_inputs(args, manifests, clip, criteria):
+    """Todo lo que la evaluación lee o verifica, también lo que nadie nombró en el comando."""
+    declared = [(criteria.get(section) or {}).get("archivo") for section in ("perfil", "modelo")]
+    return [args.reference, args.base_package, args.base_observations, args.recovery_package,
+            args.recovery_observations, args.recovery_report, args.clip, args.frozen_criteria,
+            clip and clip["path"], *declared, *manifests.paths, *piece_paths(manifests)]
+
+
 def main(argv=None):
     args = parse_args(argv)
+    output = Path(args.output_dir)
+    target, markdown = output / "evaluacion.json", output / "evaluacion.md"
     try:
         base_meta_package = load_journey_package(args.base_package)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
@@ -109,19 +122,17 @@ def main(argv=None):
         return 2
     metadata = _segment_metadata(base_meta_package)
     try:
-        ensure_outputs_spare_inputs(
-            [Path(args.output_dir) / name for name in ("evaluacion.json", "evaluacion.md")],
-            [args.reference, args.base_package, args.base_observations, args.recovery_package,
-             args.recovery_observations, args.recovery_report, args.clip, args.frozen_criteria,
-             *(args.origin_manifest or [])])
-        manifests = manifest_paths(args.origin_manifest)
+        manifests = plan_manifests(args.origin_manifest)
+        criteria = _load_json(args.frozen_criteria) if args.frozen_criteria else {}
         clip = resolve_clip(args.clip, manifests, total_frames=metadata["total_frames"])
-        if clip and args.frozen_criteria:
-            declared = (_load_json(args.frozen_criteria).get("tramo") or {}).get("cuadros_procesados")
-            if declared is not None and int(declared) != clip["frames"]:
-                raise ProvenanceError(
-                    f"los criterios declaran {declared} cuadros y el clip anotado tiene "
-                    f"{clip['frames']}: no es el tramo que se acordó medir")
+        ensure_distinct_outputs([target, markdown])
+        ensure_outputs_spare_inputs(
+            [target, markdown], _declared_inputs(args, manifests, clip, criteria))
+        declared = (criteria.get("tramo") or {}).get("cuadros_procesados")
+        if clip and declared is not None and int(declared) != clip["frames"]:
+            raise ProvenanceError(
+                f"los criterios declaran {declared} cuadros y el clip anotado tiene "
+                f"{clip['frames']}: no es el tramo que se acordó medir")
     except ProvenanceError as error:
         print(f"error de procedencia: {error}", file=sys.stderr)
         return 2
@@ -142,11 +153,9 @@ def main(argv=None):
         print("error: la referencia no tiene ningún vehículo; si el tramo está "
               "vacío de verdad, confírmalo con --allow-empty-reference", file=sys.stderr)
         return 2
-    output = Path(args.output_dir)
-    output.mkdir(parents=True, exist_ok=True)
-    target = output / "evaluacion.json"
-    if target.exists() and not args.overwrite:
-        print(f"error: {target} ya existe; una evaluación anterior es evidencia y no se pisa. "
+    previous = [path for path in (target, markdown) if os.path.lexists(path)]
+    if previous and not args.overwrite:
+        print(f"error: {previous[0]} ya existe; una evaluación anterior es evidencia y no se pisa. "
               "Usa otro directorio o --overwrite", file=sys.stderr)
         return 2
 
@@ -175,18 +184,10 @@ def main(argv=None):
 
     try:
         base_package = base_meta_package
-        criteria_status = manifest_status = rederivation = None
+        criteria_status = rederivation = hypothesis = None
         recovery_rows = []
-        if manifests:
-            manifest_status = verify_origin_manifest(
-                manifests[0], args.base_package, args.base_observations)
-            for extra in manifests[1:]:
-                extra_status = verify_origin_manifest(
-                    extra, args.base_package, args.base_observations, require_inputs=False)
-                manifest_status["verificados"] = sorted(
-                    set(manifest_status["verificados"]) | set(extra_status["verificados"]))
-                manifest_status["ausentes"] = sorted(
-                    set(manifest_status["ausentes"]) | set(extra_status.get("ausentes") or []))
+        manifest_status = verify_manifests(
+            manifests, args.base_package, args.base_observations)
         if args.frozen_criteria:
             criteria_status = _verify_frozen_criteria(args, base_package)
         if zero_link_report is not None:
@@ -194,6 +195,8 @@ def main(argv=None):
                 zero_link_report, base_package, args.base_package, args.base_observations)
         reconcile_package_events(base_package, "base")
         base_rows = read_observation_rows(args.base_observations)
+        if zero_link_report is not None:
+            hypothesis = verify_report_consistency(zero_link_report, base_package, base_rows)
         if args.recovery_package:
             recovery_package = load_journey_package(args.recovery_package)
             _verify_recovery_derivation(base_package, recovery_package)
@@ -203,6 +206,7 @@ def main(argv=None):
                 report, base_package, args.base_package, args.base_observations)
             verify_report_outputs(report, args.recovery_package, args.recovery_observations)
             verify_embedded_derivation(report, recovery_package)
+            verify_report_consistency(report, base_package, base_rows, recovery_package)
             verify_variant_diff(base_package, recovery_package, report)
             recovery_rows = read_observation_rows(args.recovery_observations)
             verify_applied_segments(report, recovery_rows)
@@ -231,13 +235,15 @@ def main(argv=None):
                       "la variante recuperada es la corrida base, sin salidas inventadas",
             "mode": zero_link_report["mode"],
             "accepted_not_applied": sum(
-                row["decision"] == "accepted" for row in zero_link_report.get("associations") or []),
+                row["decision"] == "accepted" for row in zero_link_report["associations"]),
+            "eventos_del_reporte": hypothesis,
             "report": str(args.recovery_report),
         }
 
     level = _result_level(criteria_status, args.reference, args.frozen_criteria or None)
-    blockers = clip_acceptance_issues(
-        clip, _load_json(args.frozen_criteria) if args.frozen_criteria else None)
+    blockers = clip_acceptance_issues(clip, criteria)
+    if hypothesis == "sin_recalculo":
+        blockers.append("la corrida base no guarda zonas: la hipótesis del reporte no se recalculó")
     if manifest_status and clip and clip["verificado"]:
         manifest_status["ausentes"] = [
             name for name in manifest_status["ausentes"] if name != clip["pieza"]]
@@ -283,19 +289,22 @@ def main(argv=None):
             report, evaluations["base"], evaluations["recuperacion"],
             post_link_frames=recovery_post_link_frames(recovery_rows))
     elif zero_link_report is not None:
-        rejected = [row for row in zero_link_report.get("associations", [])
+        rejected = [row for row in zero_link_report["associations"]
                     if row["decision"] != "accepted"]
         payload["recovery_links"] = {
             "note": "sin enlaces aplicados; nada que confrontar contra la referencia",
             "rejected_count": len(rejected),
         }
 
-    target.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-
     lines = markdown_lines(level, payload["summary"], evaluations, identical_variant)
-    (output / "evaluacion.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(output / "evaluacion.json")
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        publish_texts({target: json.dumps(payload, ensure_ascii=False, indent=2),
+                       markdown: "\n".join(lines) + "\n"})
+    except OSError as error:
+        print(f"error: no se pudo publicar la evaluación: {error}", file=sys.stderr)
+        return 2
+    print(target)
     return 0
 
 

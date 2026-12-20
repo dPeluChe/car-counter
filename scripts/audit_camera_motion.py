@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 
 from carcounter.camera_motion import CameraMotionMonitor, counting_anchors
+from carcounter.output_guard import ensure_outputs_spare_inputs
 
 
 def audit(video, config, *, every=30, max_frames=None, max_drift_px=5.0):
@@ -55,7 +56,12 @@ def main():
     parser.add_argument("--output-json", required=True)
     args = parser.parse_args()
     config = json.loads(Path(args.config).read_text())
-    result = audit(args.video or config["video_path"], config, every=args.every,
+    video = args.video or config["video_path"]
+    try:
+        ensure_outputs_spare_inputs([args.output_json], [args.config, video])
+    except ValueError as error:
+        parser.error(str(error))
+    result = audit(video, config, every=args.every,
                    max_frames=args.max_frames, max_drift_px=args.max_drift_px)
     destination = Path(args.output_json)
     destination.parent.mkdir(parents=True, exist_ok=True)
