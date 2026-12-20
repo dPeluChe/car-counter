@@ -517,3 +517,16 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Ocho pruebas dependían de archivos locales no versionados; usan fixtures.
 - [ ] Re-review externo del evaluador.
 - [ ] Dos pasadas de anotación humana y su reconciliación (TODO-028).
+
+## TODO-056 · Correcciones del sexto review `added: 2026-12-19`
+
+**P0 · Décima entrega del ciclo.** Hallazgos del sexto review sobre `46e33a5`. Detalle en `docs/RESEARCH/REVIEW6_FIXES_2026_12_19.md`.
+
+- [x] Contrato único de asociaciones y derivación incrustada igual al reporte.
+- [x] Clip identificado por huella en evaluación, anotación y criterios.
+- [x] Vidas separadas de un ID purgado y una caja por ID y cuadro.
+- [x] Dirección sin evidencia anterior a un hueco.
+- [x] Ninguna salida sobre un insumo.
+- [x] Empates sin identidad arbitraria e indicadores por grupo.
+- [ ] Re-review externo.
+- [ ] Dos pasadas humanas y reconciliación; copiar `sha256` del clip desde los `.clip.json` a `referencia.clip_sha256`.

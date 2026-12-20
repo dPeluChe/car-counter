@@ -9,6 +9,8 @@ se publica aparte del veredicto del destino.
 
 from __future__ import annotations
 
+from carcounter.evaluation_associations import applied_links
+
 
 def evaluate_recovery_links(report, base_evaluation, recovery_evaluation, *,
                             post_link_frames=None):
@@ -36,15 +38,16 @@ def evaluate_recovery_links(report, base_evaluation, recovery_evaluation, *,
         return records
 
     base_records = records_by_journey(base_evaluation)
+    undecided = {number for evaluation in (base_evaluation, recovery_evaluation)
+                 for record in evaluation["vehicles"]
+                 for number in record.get("journey_candidates") or []}
     recovery_records = records_by_journey(recovery_evaluation)
     evaluations = {}
+    links = applied_links(report) if report else {}
     for association in (report or {}).get("associations", []):
-        applied = association.get("applied")
-        if applied is None:
-            applied = association.get("decision") == "accepted"
-        if not applied:
-            continue
         number = int(association["journey_number"])
+        if number not in links or not association["applied"]:
+            continue
         base = base_records.get(number)
         recovered = recovery_records.get(number)
         entry = {
@@ -56,6 +59,9 @@ def evaluate_recovery_links(report, base_evaluation, recovery_evaluation, *,
             entry["destination"] = _destination_verdict(base, recovered)
             entry["verdict"], entry["reason"] = _link_verdict(
                 number, association, base, recovered, post_link_frames)
+        elif number in undecided:
+            entry["verdict"] = "no_evaluable"
+            entry["reason"] = "emparejamiento ambiguo: el recorrido es uno de varios candidatos"
         evaluations[number] = entry
     return evaluations
 

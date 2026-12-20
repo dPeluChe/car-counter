@@ -136,6 +136,9 @@ class AccessJourneyMonitor:
             raise RuntimeError("El monitor de recorridos ya fue cerrado")
         rows = []
         candidates = []
+        lifetimes = getattr(counter, "lifetimes", None)
+        if lifetimes is not None:
+            tracked_boxes = lifetimes.resolve_boxes(tracked_boxes)
         for x1, y1, x2, y2, track_id, cls_name in tracked_boxes:
             track_id = int(track_id)
             cx, cy = (int(x1) + int(x2)) // 2, (int(y1) + int(y2)) // 2

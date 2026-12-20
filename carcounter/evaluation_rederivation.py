@@ -13,7 +13,8 @@ from carcounter.journey_provenance import ProvenanceError
 from carcounter.journey_replay import infer_frame_offset
 
 ROW_FIELDS = ("frame", "source_frame", "track_id", "journey_number", "kind", "x", "y", "bbox",
-              "class", "group", "source_track_id", "base_track_id")
+              "class", "group", "source_track_id", "base_track_id",
+              "run_id", "time_seconds", "source_time_seconds")
 # depende de --fps, que el reporte no registra; no interviene en ninguna métrica
 UNCHECKED_JOURNEY_FIELDS = ("exit_time_seconds",)
 
@@ -47,6 +48,17 @@ def _check_rows(expected, actual):
                 f"cuadro {got['frame']}, ID {got['track_id']}, recorrido {got.get('journey_number')}")
 
 
+def _check_recovery_section(base_package, recovery_package, report):
+    recovery = recovery_package.get("recovery") or {}
+    expected = {field: report.get(field)
+                for field in ("mode", "settings", "summary", "variants", "associations")}
+    expected["original_totals"] = base_package.get("totals")
+    changed = _changed_fields(expected, recovery)
+    if changed:
+        raise ProvenanceError(
+            "la sección recovery de la variante no es la del reporte: " + ", ".join(changed))
+
+
 def verify_rederivation(base_package, base_rows, recovery_package, recovery_rows, report):
     """Repite la derivación y rechaza cualquier diferencia con la variante entregada.
 
@@ -60,6 +72,7 @@ def verify_rederivation(base_package, base_rows, recovery_package, recovery_rows
                     if key != "derivation"}
     if recovery_run != {key: value for key, value in base_run.items() if key != "derivation"}:
         raise ProvenanceError("la variante altera los metadatos de la corrida base")
+    _check_recovery_section(base_package, recovery_package, report)
     config = base_run.get("config_snapshot") or {}
     if not config.get("zones") or config.get("counting_mode", "zones") != "zones":
         return {"recalculada": False,
@@ -82,6 +95,12 @@ def verify_rederivation(base_package, base_rows, recovery_package, recovery_rows
     altered = [f"recorrido {number}: {', '.join(changed[:4])}"
                for number in sorted(expected)
                if (changed := _changed_fields(expected[number], actual[number]))]
+    totals = {
+        "journeys": len(expected), "events": len(events),
+        "exit_counted": sum(row.get("status") == "exit_counted" for row in expected.values()),
+        "incomplete": sum(row.get("status") == "incomplete" for row in expected.values())}
+    if recovery_package.get("totals") != totals:
+        raise ProvenanceError("los totales de la variante no son los que produce la derivación")
     if altered:
         raise ProvenanceError(
             "la variante no es la que produce la derivación: " + "; ".join(altered[:4]))

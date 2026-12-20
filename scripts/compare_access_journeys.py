@@ -12,6 +12,7 @@ from carcounter.journey_compare import compare_journey_run
 from carcounter.journey_replay import (
     load_json_events, read_correspondences, read_observation_rows,
 )
+from carcounter.output_guard import ensure_outputs_spare_inputs
 
 
 def build_parser():
@@ -39,6 +40,9 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        ensure_outputs_spare_inputs([args.output_json], [
+            args.reference_observations, args.correspondences, args.candidate_observations,
+            args.reference_events, args.candidate_events])
         reference_rows = read_observation_rows(args.reference_observations)
         candidate_rows = read_observation_rows(args.candidate_observations)
         correspondences = read_correspondences(args.correspondences)

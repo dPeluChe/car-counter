@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 
 from carcounter.annotation_session import AnnotationSession
+from carcounter.evaluation_clip import record_annotation_clip
 from carcounter.frame_source import FrameSource
 
 DESTINATIONS = {"1": "Norte", "2": "Derecha superior", "3": "Derecha inferior"}
@@ -202,6 +203,7 @@ def main(argv=None):
     try:
         source = FrameSource(args.video)
         admission_end = resolve_admission_end(args)
+        record_annotation_clip(args.output, args.video)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

@@ -12,6 +12,7 @@ from pathlib import Path
 from carcounter.access_calibration import coverage_incidents
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import read_observation_rows
+from carcounter.output_guard import ensure_outputs_spare_inputs
 
 
 def build_parser():
@@ -30,6 +31,8 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        ensure_outputs_spare_inputs(
+            [args.output_json], [args.observations, args.journey_package, args.config])
         rows = read_observation_rows(args.observations)
         package = load_journey_package(args.journey_package)
         config = json.loads(Path(args.config).read_text(encoding="utf-8"))

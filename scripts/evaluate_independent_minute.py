@@ -14,19 +14,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from carcounter.evaluation_associations import (
+    applied_links, verify_applied_segments, verify_embedded_derivation)
+from carcounter.evaluation_clip import clip_acceptance_issues, manifest_paths, resolve_clip
 from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
 from carcounter.evaluation_derivation import (
     reconcile_package_events, verify_report_outputs, verify_report_provenance,
-    verify_variant_diff, _verify_recovery_derivation, _verify_report_correspondence)
+    verify_variant_diff, _verify_recovery_derivation)
 from carcounter.evaluation_provenance import (
     _evaluation_manifest, _result_level, _verify_frozen_criteria,
     verify_origin_manifest)
 from carcounter.evaluation_rederivation import verify_rederivation
+from carcounter.evaluation_report import markdown_lines, summary_rows
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.independent_evaluation import read_reference
-from carcounter.journey_provenance import ProvenanceError, sha256_file, validate_audit_inputs
+from carcounter.journey_provenance import ProvenanceError, validate_audit_inputs
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_render import load_journey_package
+from carcounter.output_guard import ensure_outputs_spare_inputs
 
 LIMITS_DEFAULT = {"entry_before": 60, "entry_after": 10, "exit_tolerance": 15, "position_tolerance": 6.0}
 
@@ -52,7 +57,8 @@ def parse_args(argv=None):
     parser.add_argument("--position-tolerance", type=float, default=LIMITS_DEFAULT["position_tolerance"])
     parser.add_argument("--group", default="ligeros")
     parser.add_argument("--clip",
-                        help="clip del tramo: valida dimensiones de controles y longitud del tramo")
+                        help="clip anotado; su huella debe ser la del manifiesto. Sin esta opción se usa "
+                             "la pieza de video del manifiesto")
     parser.add_argument("--allow-empty-reference", action="store_true",
                         help="confirma un tramo sin vehículos; sin ella una referencia vacía es error")
     parser.add_argument("--frozen-criteria",
@@ -83,32 +89,6 @@ def _evaluate(name, package, rows, package_path, observations_path, reference, a
     return evaluation
 
 
-def _summary_rows(evaluations):
-    rows = []
-    for name, evaluation in evaluations.items():
-        counts = evaluation["counts"]
-        coverage = evaluation["coverage"]
-        rows.append({
-            "variant": name,
-            "matched": counts.get("emparejado", 0),
-            "omitted": counts.get("omitido", 0),
-            "not_evaluable": counts.get("no_evaluable", 0),
-            "wrong_vehicle": counts.get("vehiculo_distinto", 0),
-            "destination_correct": counts.get("destino_correcto", 0),
-            "destination_offset": counts.get("destino_correcto_desfasado", 0),
-            "destination_wrong": counts.get("destino_destino_incorrecto", 0),
-            "exit_missing": counts.get("destino_salida_ausente", 0),
-            "exit_spurious": counts.get("destino_salida_espuria", 0),
-            "duplicates": len(evaluation["duplicates"]),
-            "unions": len(evaluation["unions"]),
-            "system_only": len(evaluation["system_only_journeys"]),
-            "system_borderline": len(evaluation.get("system_borderline_journeys", [])),
-            "human_vehicles": coverage["human_vehicles"],
-            "in_main": coverage["in_main_evaluation"],
-        })
-    return rows
-
-
 def _segment_metadata(package):
     """Metadatos del tramo desde el paquete: ventana de admisión y cuadros."""
     selection = package.get("selection") or {}
@@ -128,35 +108,27 @@ def main(argv=None):
         print(f"error: {error}", file=sys.stderr)
         return 2
     metadata = _segment_metadata(base_meta_package)
-    frame_size = None
-    if args.clip:
-        import cv2
-        capture = cv2.VideoCapture(str(args.clip))
-        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-        capture.release()
-        if width < 1 or height < 1:
-            print(f"error: no se pudo leer el clip {args.clip}", file=sys.stderr)
-            return 2
-        frame_size = (width, height)
-        if metadata["total_frames"] and frames != metadata["total_frames"]:
-            print(f"error: el clip tiene {frames} cuadros y el paquete registra "
-                  f"{metadata['total_frames']}: no son el mismo tramo", file=sys.stderr)
-            return 2
-        # coherencia con el clip realmente anotado: el tramo de los criterios
-        # es el clip que vio el anotador, cuadro a cuadro (quinto review)
-        if args.frozen_criteria:
-            try:
-                criteria_tramo = (_load_json(args.frozen_criteria).get("tramo") or {})
-                declared = criteria_tramo.get("cuadros_procesados")
-                if declared is not None and int(declared) != frames:
-                    print(f"error: los criterios declaran {declared} cuadros y el clip "
-                          f"anotado tiene {frames}: no es el tramo que se acordó medir",
-                          file=sys.stderr)
-                    return 2
-            except (OSError, ValueError, json.JSONDecodeError):
-                pass
+    try:
+        ensure_outputs_spare_inputs(
+            [Path(args.output_dir) / name for name in ("evaluacion.json", "evaluacion.md")],
+            [args.reference, args.base_package, args.base_observations, args.recovery_package,
+             args.recovery_observations, args.recovery_report, args.clip, args.frozen_criteria,
+             *(args.origin_manifest or [])])
+        manifests = manifest_paths(args.origin_manifest)
+        clip = resolve_clip(args.clip, manifests, total_frames=metadata["total_frames"])
+        if clip and args.frozen_criteria:
+            declared = (_load_json(args.frozen_criteria).get("tramo") or {}).get("cuadros_procesados")
+            if declared is not None and int(declared) != clip["frames"]:
+                raise ProvenanceError(
+                    f"los criterios declaran {declared} cuadros y el clip anotado tiene "
+                    f"{clip['frames']}: no es el tramo que se acordó medir")
+    except ProvenanceError as error:
+        print(f"error de procedencia: {error}", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    frame_size = (clip["width"], clip["height"]) if clip else None
     try:
         reference = read_reference(
             args.reference, frame_size=frame_size,
@@ -189,12 +161,15 @@ def main(argv=None):
 
     zero_link_report = None
     if args.recovery_report and not args.recovery_package:
-        zero_link_report = _load_json(args.recovery_report)
-        accepted = [row for row in zero_link_report.get("associations", [])
-                    if row.get("applied") or row.get("decision") == "accepted"]
+        try:
+            zero_link_report = _load_json(args.recovery_report)
+            accepted = applied_links(zero_link_report)
+        except (OSError, ValueError) as error:
+            print(f"error en el reporte de recuperación: {error}", file=sys.stderr)
+            return 2
         if accepted:
             print("error: --recovery-report sin --recovery-package solo se admite con cero "
-                  "enlaces aceptados; este reporte tiene enlaces aplicados y la variante "
+                  "enlaces aplicados; este reporte tiene enlaces aplicados y la variante "
                   "derivada es real", file=sys.stderr)
             return 2
 
@@ -202,12 +177,7 @@ def main(argv=None):
         base_package = base_meta_package
         criteria_status = manifest_status = rederivation = None
         recovery_rows = []
-        if args.origin_manifest:
-            manifests = args.origin_manifest
-            if len(manifests) == 1:
-                complementary = Path(manifests[0]).with_name("manifiesto-complementario.json")
-                if complementary.exists():
-                    manifests = manifests + [str(complementary)]
+        if manifests:
             manifest_status = verify_origin_manifest(
                 manifests[0], args.base_package, args.base_observations)
             for extra in manifests[1:]:
@@ -232,9 +202,10 @@ def main(argv=None):
             verify_report_provenance(
                 report, base_package, args.base_package, args.base_observations)
             verify_report_outputs(report, args.recovery_package, args.recovery_observations)
+            verify_embedded_derivation(report, recovery_package)
             verify_variant_diff(base_package, recovery_package, report)
             recovery_rows = read_observation_rows(args.recovery_observations)
-            _verify_report_correspondence(report, recovery_rows)
+            verify_applied_segments(report, recovery_rows)
             rederivation = verify_rederivation(
                 base_package, base_rows, recovery_package, recovery_rows, report)
         evaluations = {
@@ -256,13 +227,26 @@ def main(argv=None):
     if zero_link_report is not None:
         identical_variant = {
             "status": "identica_a_base",
-            "reason": "el reporte de recuperación no tiene enlaces aceptados; "
+            "reason": "el reporte de recuperación no aplicó enlaces; "
                       "la variante recuperada es la corrida base, sin salidas inventadas",
+            "mode": zero_link_report["mode"],
+            "accepted_not_applied": sum(
+                row["decision"] == "accepted" for row in zero_link_report.get("associations") or []),
             "report": str(args.recovery_report),
         }
 
-    level = _result_level(criteria_status, args.reference,
-                          args.frozen_criteria if args.frozen_criteria else None)
+    level = _result_level(criteria_status, args.reference, args.frozen_criteria or None)
+    blockers = clip_acceptance_issues(
+        clip, _load_json(args.frozen_criteria) if args.frozen_criteria else None)
+    if manifest_status and clip and clip["verificado"]:
+        manifest_status["ausentes"] = [
+            name for name in manifest_status["ausentes"] if name != clip["pieza"]]
+    if manifest_status and manifest_status["ausentes"]:
+        blockers.append("faltan piezas del manifiesto de origen: "
+                        + ", ".join(manifest_status["ausentes"]))
+    if blockers:
+        level["nivel"] = "provisional"
+        level["razones"] += blockers
     if manifest_status is None:
         level["nivel"] = "provisional"
         level["razones"].append(
@@ -289,10 +273,10 @@ def main(argv=None):
         "note": ("Comparación automática contra la referencia; no modifica decisiones ni marca reviewed. "
                  "No hay variante de solo sugerencias: las propuestas no alteran el conteo, "
                  "su juicio esta en recovery_links por enlace."),
-        "summary": _summary_rows(evaluations),
+        "summary": summary_rows(evaluations),
         "variants": evaluations,
         "manifest": _evaluation_manifest(
-            args, len(reference), len(base_rows), len(recovery_rows)),
+            args, len(reference), len(base_rows), len(recovery_rows), clip=clip),
     }
     if args.recovery_report and "recuperacion" in evaluations:
         payload["recovery_links"] = evaluate_recovery_links(
@@ -300,71 +284,16 @@ def main(argv=None):
             post_link_frames=recovery_post_link_frames(recovery_rows))
     elif zero_link_report is not None:
         rejected = [row for row in zero_link_report.get("associations", [])
-                    if not row.get("applied") and row.get("decision") != "accepted"]
+                    if row["decision"] != "accepted"]
         payload["recovery_links"] = {
-            "note": "sin enlaces aceptados; nada que confrontar contra la referencia",
+            "note": "sin enlaces aplicados; nada que confrontar contra la referencia",
             "rejected_count": len(rejected),
         }
 
     target.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    lines = ["# Evaluación del minuto reservado", ""]
-    lines.append(f"**Resultado {level['nivel']}**" + (
-        " — " + "; ".join(level["razones"]) if level["razones"] else
-        ": criterios firmados y referencia reconciliada verificada."))
-    lines.append("")
-    lines.append("| variante | emparejados | omitidos | no evaluable | destino correcto | destino incorrecto | espurias | duplicados | uniones |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for row in payload["summary"]:
-        lines.append(
-            f"| {row['variant']} | {row['matched']} | {row['omitted']} | {row['not_evaluable']} "
-            f"| {row['destination_correct']} | {row['destination_wrong']} | {row['exit_spurious']} "
-            f"| {row['duplicates']} | {row['unions']} |")
-    if identical_variant:
-        lines.append("")
-        lines.append(f"Variante recuperación: {identical_variant['status']} — {identical_variant['reason']}.")
-    lag = evaluations["base"].get("entry_lag_frames") or []
-    if lag:
-        median = lag[len(lag) // 2] if len(lag) % 2 else (lag[len(lag) // 2 - 1] + lag[len(lag) // 2]) / 2
-        lines.append("")
-        lines.append(f"Desfase de admisión contra cruce físico humano (base): mediana {median} cuadros, "
-                     f"mínimo {lag[0]}, máximo {lag[-1]}, {len(lag)} vehículos. "
-                     "Negativo: la admisión precede al cruce, como se esperaba.")
-    lines.append("")
-    lines.append("## Aforo por ruta (humano contra sistema, variante base)")
-    lines.append("")
-    base_routes = evaluations["base"]["routes"]
-    all_routes = sorted(set(base_routes["human"]) | set(base_routes["system"]))
-    lines.append("| ruta | humano | sistema |")
-    lines.append("|---|---:|---:|")
-    for route in all_routes:
-        lines.append(f"| {route} | {base_routes['human'].get(route, 0)} | {base_routes['system'].get(route, 0)} |")
-    borderline = evaluations["base"].get("system_borderline_journeys") or []
-    spurious = evaluations["base"]["system_only_journeys"]
-    lines.append("")
-    lines.append(f"Recorridos del sistema sin referencia en la variante base: {len(spurious)} espurios "
-                 f"({spurious}) y {len(borderline)} limítrofes de inicio ({borderline}), reportados aparte.")
-    residuals = base_routes.get("residuals") or {}
-    residual_bits = []
-    if residuals.get("system_other_groups"):
-        residual_bits.append(f"otros grupos del sistema {residuals['system_other_groups']}")
-    if residuals.get("system_ungrouped"):
-        residual_bits.append(f"{residuals['system_ungrouped']} recorridos del sistema sin grupo")
-    if residuals.get("human_other_groups"):
-        residual_bits.append(f"otros grupos humanos {residuals['human_other_groups']}")
-    if residuals.get("human_ungrouped"):
-        residual_bits.append(f"{residuals['human_ungrouped']} vehículos humanos sin grupo")
-    reconciliation = evaluations["base"].get("reconciliation") or {}
-    if residual_bits:
-        lines.append("Fuera del grupo principal: " + "; ".join(residual_bits) + ".")
-    lines.append(f"Reconciliación de la matriz dentro del grupo principal: "
-                 f"{'consistente' if reconciliation.get('consistent') else 'INCONSISTENTE'} "
-                 f"(recorridos {reconciliation.get('journeys')}, en grupo {reconciliation.get('in_main_group')}, "
-                 f"filas de matriz {reconciliation.get('matrix_rows_total')}).")
-    lines.append("")
-    lines.append("Los limítrofes e indeterminados se reportan aparte en `evaluacion.json`; "
-                 "los vehículos sin puntos de control no permiten descartar uniones.")
+    lines = markdown_lines(level, payload["summary"], evaluations, identical_variant)
     (output / "evaluacion.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(output / "evaluacion.json")
     return 0

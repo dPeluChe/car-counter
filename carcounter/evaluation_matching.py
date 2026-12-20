@@ -148,8 +148,9 @@ def _indifferent(entries, disputed):
 def assign_one_to_one(reference_rows, scored):
     """Resuelve la correspondencia uno a uno por niveles de evidencia.
 
-    Devuelve la asignación, el índice inverso, las parejas ambiguas y las
-    claves que perdieron un empate. Una clave en disputa no baja al nivel
+    Devuelve la asignación, el índice inverso, las parejas ambiguas, las claves
+    que perdieron un empate y, por clave sin identidad firme, los recorridos
+    entre los que no se puede decidir. Una clave en disputa no baja al nivel
     siguiente, y un recorrido en disputa solo baja para claves que ven igual a
     todos los disputados: lo contrario dependería del orden del archivo.
     """
@@ -158,7 +159,7 @@ def assign_one_to_one(reference_rows, scored):
     numbers = sorted({
         item["journey_number"] for entries in scored.values() for item in entries})
     if not keys or not numbers:
-        return {}, {}, set(), set()
+        return {}, {}, set(), set(), {}
     edges_by_tier = {tier: [] for tier in TIER_ORDER}
     for key in keys:
         for item in scored.get(key, []):
@@ -167,6 +168,7 @@ def assign_one_to_one(reference_rows, scored):
     ambiguous = set()
     tied_unassigned = set()
     disputed = set()
+    undecided = {}
     free_keys = list(keys)
     free_numbers = list(numbers)
     for tier in TIER_ORDER:
@@ -181,6 +183,12 @@ def assign_one_to_one(reference_rows, scored):
         tied_unassigned |= contested_keys - set(matched)
         for key, (_number, item) in matched.items():
             assignment[key] = item
+            if item["journey_number"] in disputed:
+                undecided[key] = sorted(disputed)
+        for key in contested_keys:
+            options = {number for other, number, _item in edges
+                       if other == key and number in contested_numbers}
+            undecided[key] = sorted(options | disputed if options & disputed else options)
         disputed |= contested_numbers
         used = {number for number, _item in matched.values()}
         free_keys = [key for key in free_keys if key not in matched and key not in contested_keys]
@@ -188,4 +196,4 @@ def assign_one_to_one(reference_rows, scored):
     reverse = {}
     for key, item in assignment.items():
         reverse.setdefault(item["journey_number"], []).append(key)
-    return assignment, reverse, ambiguous, tied_unassigned
+    return assignment, reverse, ambiguous, tied_unassigned, undecided

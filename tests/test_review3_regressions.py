@@ -106,7 +106,8 @@ def _recovery_points(frames, link_frame=180):
 def _link_fixture(*, base_status="emparejado", recovery_status="emparejado",
                   base_key="A", recovery_key="A", covered=(150, 200), link_frame=180,
                   base_control_state="verificado", base_points=None):
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 2}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 2}]}
     base = {"vehicles": [{
         "key": base_key, "journey_number": 1, "status": base_status,
         "destination_check": "salida_ausente",
@@ -166,7 +167,8 @@ def test_review3_consistent_link_requires_post_link_control_and_is_then_granted(
 
 def test_review3_refuted_alternatives_do_not_count_as_ambiguity():
     """Un candidato temporal adicional cuyos controles lo descartan no es ambigüedad."""
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 2}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 2}]}
     record = {
         "key": "A", "journey_number": 1, "status": "emparejado",
         "destination_check": "correcto",
@@ -190,7 +192,8 @@ def test_review3_unrefuted_alternative_is_declared_ambiguity():
                           "points": _recovery_points((150, 200))},
         "alternatives": [{"journey_number": 7, "control_state": "cobertura_insuficiente", "frame_delta": 3}],
     }
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 2}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 2}]}
     base = {"vehicles": [dict(record, destination_check="salida_ausente",
                               control_check={"state": "verificado", "covered_frames": [150],
                                              "points": _points((150,), "original")})]}
@@ -231,10 +234,13 @@ def _recovery_variant(tmp_path, package_path, observations, *, accepted=()):
     base["run"]["derivation"] = {
         "parent_run_id": base["run"]["run_id"], "mode": "recovery", "settings": {},
         "associations": [
-            {"journey_number": number, "candidate_track": candidate, "applied": True,
+            {"journey_number": number, "ended_track": 10, "candidate_track": candidate, "applied": True,
              "decision": "accepted"}
             for number, candidate in accepted],
     }
+    base["recovery"] = {
+        "mode": "recovery", "settings": {}, "original_totals": base.get("totals"),
+        "associations": base["run"]["derivation"]["associations"]}
     recovery_package = tmp_path / "recorridos-recuperados.json"
     recovery_package.write_text(json.dumps(base), encoding="utf-8")
     lines = observations.read_text(encoding="utf-8").splitlines()
@@ -255,8 +261,8 @@ def test_review3_foreign_recovery_report_is_rejected_even_sharing_base_run(tmp_p
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
     foreign_report = tmp_path / "reporte-ajeno.json"
-    foreign_report.write_text(json.dumps({"associations": [
-        {"journey_number": 7, "candidate_track": 444, "applied": True, "decision": "accepted"},
+    foreign_report.write_text(json.dumps({"mode": "recovery", "settings": {}, "associations": [
+        {"journey_number": 7, "ended_track": 10, "candidate_track": 444, "applied": True, "decision": "accepted"},
     ]}), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
@@ -277,7 +283,7 @@ def test_review3_empty_recovery_report_rejected_when_rows_have_accepted_links(tm
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
     empty_report = tmp_path / "reporte-vacio.json"
-    empty_report.write_text(json.dumps({"associations": []}), encoding="utf-8")
+    empty_report.write_text(json.dumps({"mode": "recovery", "settings": {}, "associations": []}), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -295,7 +301,7 @@ def _provenance_report(tmp_path, package_path, observations, associations,
     import hashlib, json as _json
     package = _json.loads(package_path.read_text(encoding="utf-8"))
     payload = {
-        "associations": associations,
+        "mode": "recovery", "settings": {}, "associations": associations,
         "original_event_count": len(package.get("events") or []),
         "inputs": {
             "run_id": (package.get("run") or {}).get("run_id") or "",
@@ -318,7 +324,7 @@ def test_review3_matching_report_and_rows_pass_correspondence(tmp_path):
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
     report = _provenance_report(tmp_path, package_path, observations, [
-        {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
+        {"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
     ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),
@@ -407,7 +413,7 @@ def test_review3_evaluation_manifest_records_hashes_rows_and_associations(tmp_pa
     recovery_package, recovery_observations = _recovery_variant(
         tmp_path, package_path, observations, accepted=[(1, 951)])
     report = _provenance_report(tmp_path, package_path, observations, [
-        {"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"},
+        {"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
     ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),

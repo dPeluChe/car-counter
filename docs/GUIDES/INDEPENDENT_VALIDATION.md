@@ -138,6 +138,15 @@ contra `run.cache_signature.model_sha256`, el perfil contra `run.config_snapshot
 llave por llave y las ventanas de admisión y seguimiento por ambos extremos,
 contiguas y dentro del clip, incluido el último cuadro.
 
+**Clip anotado.** El evaluador usa la pieza de video del manifiesto o la copia que
+indique `--clip`; la identidad es la huella, no la ruta ni las dimensiones. Cada
+pasada deja `<pasada>.csv.clip.json`. Al reconciliar, comprueba que las dos huellas
+coincidan y registra ese valor como `referencia.clip_sha256` en los criterios
+firmados: sin él, o si falta una pieza del manifiesto, el resultado es provisional.
+
+**Recálculo de la variante.** La variante se vuelve a derivar con el código actual.
+Si cambia la lógica de conteo o de enlaces, regenera la variante.
+
 **Caso sin enlaces aceptados.** Cuando la recuperación no acepta ningún enlace no existen `recorridos-recuperados.json` ni `observaciones-recuperadas.csv`; la variante recuperada es la corrida base y no hay nada que confrontar. El comando anterior es suficiente y correcto. Si se quiere dejar constancia explícita, se admite el reporte solo:
 
 ```bash

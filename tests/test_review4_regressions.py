@@ -22,7 +22,7 @@ def _provenance_report(tmp_path, package_path, observations, associations,
     import hashlib
     package = json.loads(package_path.read_text(encoding="utf-8"))
     payload = {
-        "associations": associations,
+        "mode": "recovery", "settings": {}, "associations": associations,
         "original_event_count": len(package.get("events") or []),
         "inputs": {
             "run_id": (package.get("run") or {}).get("run_id") or "",
@@ -306,7 +306,7 @@ def test_review4_zero_link_report_without_run_id_is_not_evidence(tmp_path):
     """Sin run_id el reporte no puede acreditar procedencia: se rechaza."""
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     report = tmp_path / "reporte-sin-runid.json"
-    report.write_text(json.dumps({"associations": [], "inputs": {}}), encoding="utf-8")
+    report.write_text(json.dumps({"mode": "recovery", "settings": {}, "associations": [], "inputs": {}}), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),

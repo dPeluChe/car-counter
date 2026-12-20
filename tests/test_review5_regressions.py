@@ -145,8 +145,11 @@ def test_review5_legitimate_explained_diff_is_accepted(tmp_path):
     altered = json.loads(package_path.read_text(encoding="utf-8"))
     altered["run"]["derivation"] = {
         "parent_run_id": "run-a", "mode": "recovery", "settings": {},
-        "associations": [{"journey_number": 1, "candidate_track": 951, "applied": True,
+        "associations": [{"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True,
                           "decision": "accepted"}]}
+    altered["recovery"] = {
+        "mode": "recovery", "settings": {}, "original_totals": altered.get("totals"),
+        "associations": altered["run"]["derivation"]["associations"]}
     altered["journeys"][0]["exit_frame"] = 26
     altered["events"][0]["frame"] = 26
     variant = tmp_path / "recorridos-recuperados.json"
@@ -157,7 +160,7 @@ def test_review5_legitimate_explained_diff_is_accepted(tmp_path):
     recovery_observations.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report = _provenance_report(
         tmp_path, package_path, observations,
-        [{"journey_number": 1, "candidate_track": 951, "applied": True, "decision": "accepted"}],
+        [{"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"}],
         recovery_package=variant, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),

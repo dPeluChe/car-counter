@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from carcounter.evaluation_associations import applied_links
 from carcounter.journey_provenance import ProvenanceError, sha256_file
 
 
@@ -235,7 +236,8 @@ def _result_level(criteria_status, reference_path, criteria_path):
     return {"nivel": "aceptacion", "razones": []}
 
 
-def _evaluation_manifest(args, reference_rows_count, base_rows_count, recovery_rows_count=0):
+def _evaluation_manifest(args, reference_rows_count, base_rows_count, recovery_rows_count=0,
+                         clip=None):
     """Huellas, conteos e identificadores de todo insumo de la evaluación.
 
     El manifiesto es la ficha de la medición: cualquier mezcla o recorte
@@ -251,6 +253,8 @@ def _evaluation_manifest(args, reference_rows_count, base_rows_count, recovery_r
         "base_package": file_entry(args.base_package),
         "base_observations": {**file_entry(args.base_observations), "rows": base_rows_count},
     }
+    if clip:
+        manifest["clip"] = clip
     if args.recovery_package:
         manifest["recovery_package"] = file_entry(args.recovery_package)
         manifest["recovery_observations"] = {
@@ -259,9 +263,7 @@ def _evaluation_manifest(args, reference_rows_count, base_rows_count, recovery_r
         report = _load_json(args.recovery_report)
         manifest["recovery_report"] = file_entry(args.recovery_report)
         manifest["recovery_report"]["accepted_associations"] = sorted(
-            [int(row["journey_number"]), int(row.get("candidate_track") or 0)]
-            for row in report.get("associations", [])
-            if row.get("applied") or row.get("decision") == "accepted")
+            [number, candidate] for number, (_ended, candidate) in applied_links(report).items())
     if args.frozen_criteria:
         manifest["frozen_criteria"] = file_entry(args.frozen_criteria)
     return manifest

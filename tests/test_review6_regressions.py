@@ -62,7 +62,12 @@ def _recovery_case(tmp_path, *, snapshot=True, alter_package=None, alter_rows=No
     variant = json.loads(json.dumps({
         **base, "events": recovered,
         "journeys": updated_journeys(journeys, recovered, [LINK], derived)}))
-    variant["run"]["derivation"] = {"parent_run_id": "run-a"}
+    variant["run"]["derivation"] = {
+        "parent_run_id": "run-a", "mode": "recovery", "settings": {}, "associations": [LINK]}
+    variant["recovery"] = {"mode": "recovery", "settings": {}, "associations": [LINK],
+                           "original_totals": base["totals"]}
+    variant["totals"] = {
+        "journeys": 2, "events": 2, "exit_counted": 2, "incomplete": 0}
     assert sorted(event["journey_number"] for event in recovered) == [1, 2]
     if alter_package:
         alter_package(variant)
@@ -179,10 +184,12 @@ def _verdicts(costs, key_names, numbers):
     scored = {key: [{"journey_number": numbers[j], "tier": tier, "within_cost": float(cost)}
                     for j, (tier, cost) in options.items()]
               for key, options in zip(key_names, costs)}
-    assignment, _reverse, ambiguous, tied = assign_one_to_one(rows, scored)
+    assignment, _reverse, ambiguous, tied, undecided = assign_one_to_one(rows, scored)
     back = {number: j for j, number in enumerate(numbers)}
     return [
-        "empate" if key in ambiguous | tied
+        ("empate", *sorted(back[number] for number in undecided[key])) if key in ambiguous | tied
+        else (tuple(sorted(back[number] for number in undecided[key])), assignment[key]["tier"])
+        if key in undecided
         else (back[assignment[key]["journey_number"]], assignment[key]["tier"])
         if key in assignment else "omitido"
         for key in key_names]
@@ -203,7 +210,7 @@ def test_tie_verdicts_do_not_depend_on_names(costs):
         for keys in itertools.permutations("ABC"[:len(costs)])
         for numbers in itertools.permutations((1, 2))]
     assert all(result == results[0] for result in results)
-    assert results[0].count("empate") == len(costs)
+    assert [verdict[0] for verdict in results[0]] == ["empate"] * len(costs)
 
 
 @pytest.mark.parametrize("field,value,reason", [

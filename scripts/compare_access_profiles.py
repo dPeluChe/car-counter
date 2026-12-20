@@ -16,6 +16,7 @@ from carcounter.access_calibration import compare_access_profiles
 from carcounter.journey_replay import (
     frame_size_from_video, read_correspondences, read_observation_rows,
 )
+from carcounter.output_guard import ensure_outputs_spare_inputs
 
 
 def build_parser():
@@ -36,6 +37,8 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        ensure_outputs_spare_inputs([args.output_json], [
+            args.observations, args.before_config, args.after_config, args.correspondences])
         before = json.loads(Path(args.before_config).read_text(encoding="utf-8"))
         after = json.loads(Path(args.after_config).read_text(encoding="utf-8"))
         rows = read_observation_rows(args.observations)

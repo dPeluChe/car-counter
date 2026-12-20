@@ -13,16 +13,15 @@ from carcounter.constants import class_group
 from carcounter.logging_config import get_logger
 from carcounter.geometry import point_in_zone, build_zone_masks
 from carcounter.counting_modes import LinesDirectionsMixin
+from carcounter.track_lifetimes import (  # noqa: F401 - constantes reexportadas
+    MAX_MISSING_FRAMES, PURGE_INTERVAL_FRAMES, TrackLifetimes,
+)
 
 log = get_logger("counting")
 
 
 def _bbox_text(bbox):
     return " ".join(str(int(value)) for value in bbox) if bbox else ""
-
-
-PURGE_INTERVAL_FRAMES = 120
-MAX_MISSING_FRAMES = 200
 
 
 class VehicleCounter(LinesDirectionsMixin):
@@ -72,6 +71,7 @@ class VehicleCounter(LinesDirectionsMixin):
         self._shape_metrics = {}  # {trk_id: {avg_width, avg_height, ...}}
         self.frame_count = 0
         self.frame_offset = 0
+        self.lifetimes = TrackLifetimes()
 
     def set_frame(self, frame_count):
         """Actualiza el frame actual."""
@@ -97,10 +97,14 @@ class VehicleCounter(LinesDirectionsMixin):
 
     def update(self, trk_id, cx, cy, cls_name, mode, bbox=None):
         """Dispatch al modo correcto. bbox=(x1,y1,x2,y2) opcional para multi-anchor."""
+        trk_id = self.lifetimes.resolve(trk_id)
         info = self.tracks_info.get(trk_id)
+        if info and self.frame_count and info["last_seen_frame"] == self.frame_count:
+            return
         if info and self.frame_count - info["last_seen_frame"] > 1:
             self._crossing_history.pop(trk_id, None)
             info["dest_frames"] = 0
+            self._track_observations.get(trk_id, {})["contiguous"] = 0
             if info["state"] == "origin" and info["zone_frames"] < self.min_origin_frames:
                 info.update(state="new", origin=None, zone_frames=0)
         observation = self._track_observations.setdefault(trk_id, {
@@ -108,6 +112,7 @@ class VehicleCounter(LinesDirectionsMixin):
             "observed_frames": 0, "first_bbox": bbox,
         })
         observation["observed_frames"] += 1
+        observation["contiguous"] = observation.get("contiguous", 0) + 1
         if bbox:
             observation["last_bbox"] = bbox
         if info and info["state"] == "done":
@@ -298,6 +303,7 @@ class VehicleCounter(LinesDirectionsMixin):
         for tid in stale_ids:
             self._archived_tracks.append(self._track_data_row(tid, self.tracks_info[tid]))
             del self.tracks_info[tid]
+            self.lifetimes.retire(tid)
             self._track_observations.pop(tid, None)
             self._id_prev_pos.pop(tid, None)
             self.trails.pop(tid, None)

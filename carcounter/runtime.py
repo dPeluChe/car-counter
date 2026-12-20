@@ -275,6 +275,7 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
 
     profiler.start("counting")
     counter.set_frame(frame_count)
+    tracked_boxes = counter.lifetimes.resolve_boxes(tracked_boxes)
     for (x1, y1, x2, y2, trk_id, cls_name) in tracked_boxes:
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
         counter.update(trk_id, cx, cy, cls_name, cfg["counting_mode"],
