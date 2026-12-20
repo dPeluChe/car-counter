@@ -1,0 +1,130 @@
+"""Verificación de procedencia antes de auditar, generar medios o decidir."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+
+class ProvenanceError(ValueError):
+    """Cruce de archivos de corridas incompatibles."""
+
+
+def sha256_file(path, chunk=1024 * 1024):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        while True:
+            data = stream.read(chunk)
+            if not data:
+                break
+            digest.update(data)
+    return digest.hexdigest()
+
+
+def _same_path(expected, actual):
+    if not expected or not actual:
+        return True
+    try:
+        return Path(expected).resolve() == Path(actual).resolve()
+    except OSError:
+        return str(expected) == str(actual)
+
+
+def validate_audit_inputs(package, rows, *, video_path=None, identity_report=None,
+                          candidate_package=None, observations_path=None,
+                          package_path=None, allow_unprovenanced=False):
+    """Rechaza cruces de corridas antes de calcular, exportar o guardar decisiones.
+
+    Devuelve el estado por insumo con el modo aplicado. El formato histórico sin
+    firma solo se acepta con ``allow_unprovenanced`` y queda rotulado como legacy.
+    """
+    errors = []
+    warnings = []
+    run = package.get("run") or {}
+    package_run_id = run.get("run_id") or ""
+
+    row_runs = {row.get("run_id") for row in rows if row.get("run_id")}
+    if len(row_runs) > 1:
+        errors.append(f"las observaciones mezclan varias corridas: {sorted(row_runs)}")
+    elif row_runs and package_run_id and row_runs != {package_run_id}:
+        errors.append(
+            f"las observaciones ({sorted(row_runs)[0]}) no corresponden al paquete ({package_run_id})")
+
+    unsigned = not row_runs or not package_run_id
+    mode = "strict"
+    if unsigned:
+        if allow_unprovenanced:
+            mode = "legacy"
+            warnings.append("insumos sin firma de corrida aceptados en modo explícito y trazable")
+        else:
+            errors.append(
+                "observaciones o paquete sin run_id de corrida; "
+                "el formato histórico requiere --allow-unprovenanced")
+
+    offsets = {row["source_frame"] - row["frame"] for row in rows if row.get("source_frame")}
+    start_frame = run.get("start_frame")
+    if len(offsets) > 1:
+        errors.append("las observaciones tienen desplazamientos de cuadro inconsistentes")
+    elif offsets and start_frame not in (None, ""):
+        offset_start = offsets.pop() + 1
+        if offset_start != int(start_frame):
+            errors.append(
+                f"el desplazamiento de las observaciones (inicio {offset_start}) "
+                f"no coincide con start_frame del paquete ({start_frame})")
+    elif not offsets:
+        warnings.append("las observaciones no traen source_frame; desplazamiento no verificado")
+
+    processed = run.get("processed_frames")
+    if processed not in (None, ""):
+        last = max(int(row["frame"]) for row in rows)
+        if last > int(processed):
+            errors.append(
+                f"las observaciones llegan al cuadro {last} pero la corrida procesó {processed}")
+
+    video_status = "no_verificado"
+    video_expected = run.get("video_sha256") or ""
+    if video_path:
+        if video_expected:
+            if not Path(video_path).is_file():
+                errors.append(f"el video no existe: {video_path}")
+            elif sha256_file(video_path) != video_expected:
+                errors.append("el video no corresponde a la corrida (sha256 distinto)")
+            else:
+                video_status = "verificado"
+        else:
+            warnings.append("el paquete no registra video_sha256; el video queda sin verificar")
+
+    if identity_report:
+        inputs = (identity_report.get("raw") or {}).get("inputs") or {}
+        for key, actual in (("observations", observations_path), ("journey_package", package_path)):
+            expected = inputs.get(key)
+            if expected and actual and not _same_path(expected, actual):
+                errors.append(f"el reporte de identidad se generó con otro {key}: {expected}")
+            elif not expected:
+                warnings.append(f"el reporte de identidad no registra su {key} de origen")
+
+    if candidate_package:
+        derivation = ((candidate_package.get("run") or {}).get("derivation")
+                      or candidate_package.get("derivation"))
+        if derivation:
+            parent = derivation.get("parent_run_id") or ""
+            if parent and package_run_id and parent != package_run_id:
+                errors.append(
+                    f"el paquete candidato deriva de la corrida {parent}, no de {package_run_id}")
+        elif allow_unprovenanced:
+            warnings.append("paquete candidato sin derivación registrada, aceptado en modo explícito")
+        else:
+            errors.append(
+                "el paquete candidato no registra corrida madre, parámetros ni asociaciones; "
+                "el formato histórico requiere --allow-unprovenanced")
+
+    if errors:
+        raise ProvenanceError("; ".join(errors))
+    return {
+        "mode": mode,
+        "run_id": package_run_id,
+        "observations_run_ids": sorted(row_runs),
+        "video": video_status,
+        "unsigned_inputs": bool(unsigned),
+        "warnings": warnings,
+    }

@@ -222,15 +222,24 @@ env/bin/python -m scripts.review_access_journeys \
   --journey-package output/agent-check-final/recorridos.json \
   --observations output/agent-check-final/observaciones.csv \
   --config output/validacion-42-Ie8Sjs/perfil-ajustado.json \
-  --identity-report output/agent-identity-diagnostic/report.json \
-  --candidate-package output/agent-identity-recovery/recorridos-recuperados.json \
+  --identity-report output/agent-identity-recovery-v2/report.json \
+  --candidate-package output/agent-identity-recovery-v2/recorridos-recuperados.json \
   --reference-dir output/validacion-42-Ie8Sjs \
   --results-json output/agent-check-final/results.json \
   --video assets/glorieta_normal.mp4 \
   --output-dir output/agent-journey-audit
 ```
 
-Filtros disponibles: `--access`, `--lane`, `--destination`, `--cause`, `--journey-number` y `--track-id` (estos dos repetibles). Sin filtros se muestran también los recorridos sin alertas. Cada caso incluye `risk_score` y `risk_reasons`, el hueco más largo, asociación de identidad, candidatos, resultado candidato si se entrega, y momentos `antes`, `durante` y `despues` con cuadro relativo y original.
+Filtros disponibles: `--access`, `--lane`, `--destination`, `--cause`, `--journey-number` y `--track-id` (estos dos repetibles). Sin filtros se muestran también los recorridos sin alertas. Cada caso incluye `risk_score` y `risk_reasons`, incidentes separados por tipo (corte de identidad, hueco, salida, fin), asociación de identidad, candidatos, resultado candidato si se entrega, y momentos `antes`, `durante` y `despues` por incidente con cuadro relativo y original.
+
+Desde las correcciones del review de `00065b6`:
+
+- El foco de un recorrido sin salida es el corte de identidad (último cuadro original e inicio del candidato), no el final del hueco más largo; los huecos quedan como incidentes separados. El clip del incidente principal cubre ambos extremos del corte aunque el candidato aparezca decenas de cuadros después, y distingue al ID original (rojo) del candidato (naranja) con leyenda.
+- Las marcas solo dibujan observaciones exactas del cuadro mostrado; dentro de un hueco o después del último punto el recorte se centra en la última posición previa y se rotula "sin observacion".
+- La procedencia se verifica antes de calcular, exportar o decidir: `run_id` de observaciones y paquete, desplazamiento e intervalo de cuadros, sha256 del video, insumos del reporte de identidad y derivación del paquete candidato (corrida madre, parámetros y asociaciones). Un cruce incompatible termina en error con código 2. Los archivos históricos sin firma requieren `--allow-unprovenanced` y el reporte queda rotulado `legacy`. El paquete recuperado debe regenerarse con esta versión para que lleve derivación.
+- La reconciliación con `results.json` compara cuadro, origen y destino por recorrido y alimenta `consistent`; se separan `internal_consistent` y `external_consistent`.
+- El cruce con `comparativa-42.csv`, `cortes.csv` y `huecos-42.csv` usa la identidad de entrada (correspondencias y posiciones de la referencia) y reporta intercambios de admisión con ambos números; los huecos recorren la unión de claves con cobertura temporal y numérica separadas.
+- Registrar una decisión exige que el recorrido exista en la variante y el candidato en las observaciones; deshacer exige revisor.
 
 Salidas:
 

@@ -26,6 +26,19 @@
 
 La [propuesta de aceptación del aforo](GUIDES/COUNTING_SCOPE.md#criterio-de-aceptación-propuesta) se confirma con la primera referencia humana. La cobertura de destinos y la continuidad de identidad se miden aparte. Se difieren la separación de frontend y API, el procesamiento remoto, el cambio de modelo y la identificación por color hasta tener esta comparación.
 
+## Ciclo de correcciones del review de `00065b6` `added: 2026-12-18`
+
+El review completo de los PR #31 a #35 reprodujo los resultados declarados (42 recorridos, 38 salidas ajustadas, 4 interrupciones, 42 con recuperación, 600 pruebas) y dictaminó **solicitar cambios antes del cierre**: 7 hallazgos de severidad alta (A1–A7) y 8 de severidad media (M1–M8), cada uno con reproducción y criterio de corrección. El informe y las evidencias quedaron en `output/review-00065b6/` (local, no versionado). Orden de corrección:
+
+| Orden | Tarea | Resultado necesario |
+|---|---|---|
+| 1 | TODO-046 | Auditoría y decisiones confiables: foco correcto, marcas con observación real, corridas aisladas, perfil protegido |
+| 2 | TODO-047 | Conteo base corregido: sentido lento, caducidad de IDs consistente, validez de calibración completa |
+| 3 | TODO-048 | Recuperación aislada: sin apropiación de eventos ajenos, resúmenes consistentes, proyecciones acotadas |
+| 4 | TODO-049 | Regresiones por hallazgo, cierre del panel en vivo y paquete para la validación independiente |
+
+Mantener la recuperación automática apagada por defecto. No usar llegar a 42 como criterio de éxito; una duda queda pendiente de revisión. En paralelo se puede seleccionar el minuto reservado y levantar la referencia humana ciega (TODO-028), pero sin activar la recuperación por defecto ni acreditar precisión hasta cerrar este ciclo.
+
 ## Prueba de regresión del acceso oeste
 
 El prototipo usó YOLOv8l VisDrone, ByteTrack, filtros y contador del proyecto. La selección, el registro por cuadro, el video y la auditoría se ejecutaron fuera de la aplicación. El segundo perfil se calibró viendo el mismo tramo. **38/42 (90.5 %) mide cobertura de salida en una muestra seleccionada por entrada.** Queda pendiente medir vehículos omitidos, intercambios de identidad y destinos erróneos con referencia independiente.
@@ -55,7 +68,7 @@ El único cambio fue ampliar la cobertura de un carril en la salida superior der
 
 **Cierre técnico.** Un comando documentado por modo, sin depender de archivos temporales. Sobre observaciones fijas, cotejar por vehículo, destino y cuadro con `salidas-base.json` y `salidas-ajustadas.json`. Probar empates, bordes temporales y repetición determinista. Separar los eventos de todo el video de los de la muestra.
 
-Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_JOURNEY_REGRESSION.md). La admisión sigue la máquina de estados del perfil; la calibración fina del cruce físico sigue en TODO-043.
+Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_JOURNEY_REGRESSION.md). La admisión sigue la máquina de estados del perfil; la calibración fina del cruce físico quedó en TODO-043 y sus correcciones del review en TODO-047.
 
 ## TODO-042 · Video de recorridos con OpenCV `added: 2026-12-18`
 
@@ -101,6 +114,53 @@ Implementación y comandos: [GUIDES/ACCESS_JOURNEY_REGRESSION.md](GUIDES/ACCESS_
 - [x] Entregar instrucciones reproducibles, versiones, perfiles, resultados base y candidato, diferencias por auto, MP4, incidencias abiertas y ejemplos de errores. Ejecutar `env/bin/python -m pytest -q`, pruebas de escritorio y replay sobre la misma caché. Verificar compatibilidad con líneas, direcciones, zonas, grupos EPS y exportaciones anteriores.
 
 **Cierre para revisión.** Otra persona puede reproducir la corrida, ubicar cada incidente y reconciliar panel, eventos y matriz origen/destino. Documentar aparte resultados de regresión, validación humana y limitaciones pendientes. La aceptación de exactitud corresponde a TODO-028, TODO-030 y TODO-031.
+
+## TODO-046 · Proteger la revisión visual y los datos de auditoría `added: 2026-12-18`
+
+**P0 · Primera entrega del ciclo de correcciones.** Hallazgos A1, A2, A3, A7, M2, M3, M4 y M6 del review de `00065b6`. Archivos: `carcounter/journey_audit.py`, `carcounter/journey_audit_video.py`, `carcounter/journey_audit_compare.py`, `carcounter/journey_review_store.py`, `scripts/review_access_journeys.py`, `scripts/recover_identities.py`, `setup_panels/access_calibration_ui.py`.
+
+- [x] Enfocar el incidente correcto (A1). Separar el mayor hueco del corte de identidad: con asociación, el foco es el corte (último cuadro original e inicio del candidato), no el final del hueco más largo. Una ficha por incidente. Exportar desde antes del primero de ambos extremos hasta después del último, con marcas distintas para ID original y candidato. Los cuatro pares reales (14, 17, 30, 36) deben verse completos en su clip; el del 30 cubre el inicio del candidato 41 cuadros después del corte.
+- [x] Dibujar solo posiciones observadas (A2). La posición anterior centra el recorte pero no se dibuja como si fuera del cuadro mostrado. Caja únicamente con observación exacta; rotular ausencias, predicciones y candidatos. Verificar JPG y cada cuadro del clip dentro de un hueco y después del último punto.
+- [x] Verificar procedencia antes de calcular, generar medios o guardar decisiones (A3). Cruzar run_id de observaciones contra paquete, intervalo, desplazamiento, video y perfil efectivo, reutilizando la comprobación del render. Rechazar cruces incompatibles con error explícito. El formato histórico sin firma solo en un modo explícito y trazable. Las decisiones del original y del recuperado no comparten versión: la derivación registra corrida madre, parámetros y asociaciones.
+- [x] Proteger el perfil original al guardar la copia calibrada (A7). Impedir el mismo archivo incluidas rutas equivalentes y enlaces. Validar primero en un temporal y reemplazar solo el destino permitido tras la verificación. Distinguir guardar un perfil pendiente de comprobar de certificar una comparación válida; no certificar cuando la comparación está invalidada. Probar cancelación, ruta original, fallo de validación y cambio de ROI.
+- [x] Reconciliación externa real (M2). Comparar destino, origen y cuadro con `results.json` por recorrido; detectar eventos huérfanos y totales incompletos; distinguir consistencia interna y externa. Un destino alterado nunca reporta `consistent=true`.
+- [x] Cruzar referencias por identidad, no por número de admisión (M3). Los números 15/16 intercambian IDs entre muestras; consumir el mapa de correspondencias y el emparejamiento por entrada, preservar ambos números y separar cambio de admisión de cambio de vehículo.
+- [x] Revisar todos los huecos (M4). Recorrer la unión de claves de ambos archivos, informar datos ausentes y separar cobertura temporal y numérica; hoy solo 19 de 54 pares comparan flujo. Probar dos huecos en un auto y un hueco nuevo en un auto que no tenía.
+- [x] Decisiones sin huérfanos (M6). Validar existencia del recorrido y del candidato en la variante antes de registrar; exigir revisor al deshacer; impedir registros en la carpeta de otra corrida.
+
+**Cierre técnico.** Los cuatro clips contienen los dos extremos; cero cajas atribuidas a cuadros sin observación; errores explícitos ante archivos incompatibles; el perfil original no puede sobrescribirse; una regresión versionada por hallazgo.
+
+## TODO-047 · Corregir el conteo base direccional y la caducidad `added: 2026-12-18`
+
+**P0 · Segunda entrega del ciclo de correcciones.** Hallazgos A5, M1 y M7. Archivos: `carcounter/access_routes.py`, `carcounter/counting.py`, `carcounter/runtime.py`, `carcounter/journey_replay.py`, `carcounter/access_calibration.py`. Comparar sobre la misma caché con la recuperación apagada; explicar cualquier cambio por vehículo y conservar las referencias históricas.
+
+- [ ] Sentido lento (A5). Mantener pendiente el destino con vector calibrado hasta tener dirección fiable; separar indeterminado de compatible. Un vehículo a 1 px/cuadro en sentido contrario no suma salida. Probar lento en ambos sentidos, detenido, reanudación y oscilación. Conservar la política de perfiles sin vector.
+- [ ] Caducidad consistente (M1). Replay y ejecución conservan el ID durante el mismo tiempo; compartir el avance de cuadro y rechazar modos no soportados. Unificar el orden de deduplicación (y/x del replay directo contra ID primario de `identity_apply`). Prueba combinada de `directions` e `identity_map` con sentido inverso, solapamiento y caducidad.
+- [ ] Validez de calibración completa (M7). Diferenciar cambios que requieren inferencia, repetir tracker o solo contar; `tracker.match_thresh` invalida la comparación porque las observaciones traen IDs del tracker anterior. Verificar el perfil contra el manifiesto, detectar salidas prematuras ya contadas y no bloquear el hilo de Tk durante los dos replays.
+
+**Cierre técnico.** Los casos lentos y de caducidad reproducidos en pruebas; la comparación de perfiles declara qué invalidez aplica; mismos 38 eventos de la regresión o explicación por vehículo.
+
+## TODO-048 · Aislar la versión recuperada `added: 2026-12-18`
+
+**P0 · Tercera entrega del ciclo de correcciones.** Hallazgos A4, A6 y M5. Archivos: `carcounter/identity_recovery.py`, `carcounter/identity_apply.py`, `carcounter/identity_signals.py`, `scripts/recover_identities.py`, `carcounter/journeys.py`, `carcounter/journey_video.py`. Comprobar cada recorrido por cuadro, señal, destino, grupo y tiempo.
+
+- [ ] Sin apropiación de eventos ajenos (A4). Excluir antes de decidir todo candidato con entrada independiente o destino registrado en la corrida completa, no solo en la muestra: hoy el conjunto de IDs contados procede de los recorridos seleccionados pero el contador completo se reproduce después (57 eventos globales contra 38 seleccionados). El caso sintético del review conserva el evento del segundo ID y deja al primero sin salida.
+- [ ] Resúmenes consistentes (A6). Calcular resumen, auditoría y render sobre la misma secuencia canónica acotada; preservar procedencia y grupo en el CSV derivado (hoy 932,990 filas con `group` vacío); mantener separado el original; rechazar derivados incompletos. Equivalencia de todos los campos y del último punto, no solo del número de eventos. Los puntos aceptados después de la salida no pasan al render (512 en los cuatro recorridos).
+- [ ] Proyecciones acotadas (M5). Comprobar límites de imagen, ROI y exclusiones antes de aceptar; derivar situaciones dudosas a revisión. Medir por separado el error de flujo antes de habilitarlo como criterio; la apariencia se registra pero no decide sola.
+
+**Cierre técnico.** La versión derivada registra corrida madre, parámetros y asociaciones con versión propia. Un candidato con evento ajeno nunca se apropia de otra entrada. Las filas derivadas conservan grupo y procedencia, y los resúmenes de los cuatro recuperados concuerdan con sus CSV.
+
+## TODO-049 · Regresiones por hallazgo y preparación de la validación independiente `added: 2026-12-18`
+
+**P0 · Cuarta entrega del ciclo de correcciones.** Hallazgo M8 y cierre del ciclo. Prepara TODO-028, TODO-030 y TODO-031 sin sustituir la revisión humana.
+
+- [ ] Cierre del panel en vivo (M8). Presentar el cierre a partir del resumen final o etiquetar el panel como provisional; el render offline define el estado final. Hoy una pérdida queda en "tránsito sin señal" en el video en vivo.
+- [ ] Errores degradados explícitos (M8). Propagar fallo de dibujo, cuadro ilegible, falta de espacio y escritura fallida; el resultado incompleto se comunica en el manifiesto. Completar los parámetros de `tests/test_calibration_background.py` y fallar ante excepciones de hilos (`KeyError: cross_class_iou` en `setup_panels/calib_tests.py`).
+- [ ] Una regresión versionada por hallazgo A1–A7 y M1–M8: cada prueba sintética falla antes de la corrección y pasa después.
+- [ ] Documentar los comandos con sus manifiestos para la nueva revisión; rotular resultados históricos por rama o commit; unificar la raíz de ejemplo de la guía de regresión; registrar las opciones necesarias para reconstruir la semilla de IDs.
+- [ ] Preparar el paquete de validación independiente: minuto reservado sin solapamiento ni reutilización para ajustes, etiquetado en dos pasadas sobre imagen limpia, límites acordados antes de evaluar (intercambios de identidad, uniones erróneas, aforo por ruta y grupo) y comparación de base/sugerencias/recuperación contra las mismas etiquetas, incluidos omitidos, duplicados, entradas limítrofes e indeterminados.
+
+**Cierre técnico.** Suite completa sin excepciones silenciosas; comandos reproducibles entregados con manifiestos; el sistema queda listo para la validación humana en video nuevo sin recalibrar.
 
 ## Auditoría de código y video: 2026-10-30
 
@@ -220,7 +280,7 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 
 ## TODO-031: Rutas completas para la presentación `added: 2026-09-14`
 
-**Prioridad:** P0. **Estado:** hay un prototipo local con recorridos desde el oeste. Persisten la integración de TODO-041 a TODO-045 y la validación humana. **Depende de:** TODO-028, TODO-030 y TODO-029 si la cámara desplaza el encuadre.
+**Prioridad:** P0. **Estado:** la integración de TODO-041 a TODO-045 quedó en `main` (`00065b6`); persisten las correcciones del review (TODO-046 a TODO-049) y la validación humana. **Depende de:** TODO-028, TODO-030 y TODO-029 si la cámara desplaza el encuadre.
 
 **Objetivo:** contar origen y destino de autos que completan el trayecto visible, sin confundir un cruce de línea con una ruta completa.
 

@@ -18,6 +18,7 @@ from carcounter.journey_audit_compare import (
 )
 from carcounter.journey_audit_report import write_outputs
 from carcounter.journey_audit_video import export_all_cases
+from carcounter.journey_provenance import validate_audit_inputs
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import read_observation_rows
 from carcounter.journey_review_store import (
@@ -39,6 +40,8 @@ def build_parser():
                         help="Directorio con comparativa-42.csv, cortes.csv y huecos-42.csv")
     parser.add_argument("--results-json", default=None, help="results.json de main.py")
     parser.add_argument("--decisions", default=None, help="Archivo separado de decisiones humanas")
+    parser.add_argument("--allow-unprovenanced", action="store_true",
+                        help="Acepta insumos sin firma de corrida; queda rotulado en el reporte")
     parser.add_argument("--no-media", action="store_true", help="No exportar recortes ni clips")
     parser.add_argument("--export-clips", action="store_true", help="Exportar clips limpio/marcado")
     parser.add_argument("--clip-window", type=int, default=30)
@@ -74,6 +77,20 @@ def _run_id(package_path, version):
     return copied
 
 
+def _validate_decision_target(package, rows, journey_number, candidate_track):
+    numbers = {int(row["journey_number"]) for row in package.get("journeys", [])}
+    if int(journey_number) not in numbers:
+        raise ValueError(
+            f"el recorrido {journey_number} no existe en la variante auditada "
+            f"(hay {len(numbers)} recorridos)")
+    if candidate_track not in (None, ""):
+        original_tracks = {
+            int(row["track_id"]) for row in rows if row.get("kind", "original") == "original"}
+        if int(candidate_track) not in original_tracks:
+            raise ValueError(
+                f"el candidato {candidate_track} no aparece en las observaciones de la corrida")
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.record_journey is not None and args.undo_decision:
@@ -92,11 +109,17 @@ def main(argv=None):
         candidate_package = load_candidate_package(args.candidate_package)
         candidate_map = journeys_by_number(candidate_package) if candidate_package else {}
         version = _run_id(args.journey_package, run_version(package, args.config, config))
+        video_path = args.video or config.get("video_path")
+        provenance = validate_audit_inputs(
+            package, rows, video_path=video_path, identity_report=identity,
+            candidate_package=candidate_package, observations_path=args.observations,
+            package_path=args.journey_package, allow_unprovenanced=args.allow_unprovenanced)
         decisions_path = Path(args.decisions) if args.decisions else output / "decisiones.json"
         if args.undo_decision:
             undo_decision(decisions_path, args.undo_decision, reviewer=args.reviewer or "",
                           run_id=version["run_id"], run_version=version)
         elif args.record_journey is not None:
+            _validate_decision_target(package, rows, args.record_journey, args.candidate_track)
             record_decision(
                 decisions_path, run_id=version["run_id"], run_version=version,
                 journey_number=args.record_journey, reviewer=args.reviewer, motive=args.motive,
@@ -124,7 +147,6 @@ def main(argv=None):
         numbers=args.journey_number, track_ids=args.track_id, cause=args.cause)
     run = package.get("run") or {}
     final_frame = int(run.get("processed_frames") or max(row["frame"] for row in rows))
-    video_path = args.video or config.get("video_path")
     media = {"available": False, "reason": "no_solicitado"}
     if not args.no_media and video_path:
         try:
@@ -138,7 +160,7 @@ def main(argv=None):
         case["media"] = (media.get("cases") or {}).get(
             str(case["journey_number"]), {"available": False, "reason": media.get("reason", "")})
 
-    reference = reconcile_reference(cases, args.reference_dir)
+    reference = reconcile_reference(cases, args.reference_dir, rows=rows)
     candidate_diff = candidate_differences(package, candidate_package) if candidate_package else {"available": False}
     panel = reconcile_panel(package, args.results_json)
     reviewed_true = sum(bool(case.get("reviewed")) for case in filtered)
@@ -162,6 +184,7 @@ def main(argv=None):
             "results_json": args.results_json, "decisions": str(decisions_path),
         },
         "run_version": version,
+        "provenance": provenance,
         "filters": {
             "access": args.access, "lane": args.lane, "destination": args.destination,
             "journey_number": args.journey_number, "track_id": args.track_id, "cause": args.cause,
