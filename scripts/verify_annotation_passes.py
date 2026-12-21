@@ -16,7 +16,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from carcounter.annotation_seal import check_closed
 from carcounter.annotation_store import load_annotations
 from carcounter.calibrated_copy import same_file
-from carcounter.evaluation_clip import expected_clip_sha
+from carcounter.evaluation_clip import expected_clip_sha, segment_bounds
+from carcounter.independent_evaluation import read_reference
+from carcounter.journey_render import load_journey_package
+
+
+def _package_bounds(origin_manifest):
+    """Límites del paquete junto al manifiesto, calculados como en la evaluación."""
+    package = Path(origin_manifest).with_name("recorridos.json")
+    if not package.is_file():
+        return {}
+    try:
+        return segment_bounds(load_journey_package(package))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"no se pudo leer el paquete {package}: {error}") from error
 
 
 def check_passes(passes, origin_manifest):
@@ -24,6 +37,7 @@ def check_passes(passes, origin_manifest):
     if same_file(*passes):
         raise ValueError("las dos pasadas son el mismo archivo")
     expected, warnings, contents = expected_clip_sha(origin_manifest=origin_manifest), [], set()
+    bounds = _package_bounds(origin_manifest)
     for annotation in passes:
         if not Path(annotation).is_file():
             raise ValueError(f"falta la pasada {annotation}")
@@ -34,6 +48,10 @@ def check_passes(passes, origin_manifest):
         if not vehicles:
             raise ValueError(f"{annotation} no tiene vehículos anotados")
         data = check_closed(annotation)
+        try:
+            read_reference(annotation, **bounds)
+        except ValueError as error:
+            raise ValueError(f"{annotation} no la acepta el evaluador: {error}") from error
         if data.get("sha256") != expected:
             raise ValueError(f"{annotation} se anotó sobre otro clip")
         contents.add(data["csv_sha256"])

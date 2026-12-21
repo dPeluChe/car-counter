@@ -552,5 +552,14 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Empates independientes sin fundirse: solo cuentan parejas de algún óptimo.
 - [x] El reporte de recuperación usa los IDs de la base en cada decisión.
 - [x] Candidato con ID 0, salidas del pipeline distintas, registro de eventos protegido y publicación todo o nada.
-- [ ] Re-review externo.
+- [x] Re-review externo: el noveno review aprobó y #41 está en main; seguimiento en TODO-059.
 - [ ] Dos pasadas humanas; cerrar cada sesión con `q`, comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.
+
+## TODO-059 · Seguimiento del noveno review `added: 2026-12-21`
+
+**P1 · Antes de firmar la evaluación oficial.** Detalle en `docs/RESEARCH/REVIEW9_FIXES_2026_12_21.md`.
+
+- [x] Un cierre forzado con pendientes queda como borrador y el verificador usa el lector del evaluador.
+- [x] IDs de origen obligatorios y enteros exactos en el reporte.
+- [x] Un CSV ausente no borra el sello de su registro.
+- [ ] Re-review externo.

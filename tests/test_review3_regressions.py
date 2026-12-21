@@ -235,7 +235,7 @@ def _recovery_variant(tmp_path, package_path, observations, *, accepted=()):
     base["run"]["derivation"] = {
         "parent_run_id": base["run"]["run_id"], "mode": "recovery", "settings": {},
         "associations": [
-            {"journey_number": number, "ended_track": 10, "candidate_track": candidate, "applied": True,
+            {"journey_number": number, "track_id": 10, "ended_track": 10, "candidate_track": candidate, "applied": True,
              "decision": "accepted"}
             for number, candidate in accepted],
     }
@@ -332,7 +332,7 @@ def test_review3_matching_report_and_rows_pass_correspondence(tmp_path):
         tmp_path, package_path, observations, accepted=[(1, 951)])
     open_journey(package_path)
     report = _provenance_report(tmp_path, package_path, observations, [
-        {"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
+        {"journey_number": 1, "track_id": 10, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
     ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),
@@ -422,7 +422,7 @@ def test_review3_evaluation_manifest_records_hashes_rows_and_associations(tmp_pa
         tmp_path, package_path, observations, accepted=[(1, 951)])
     open_journey(package_path)
     report = _provenance_report(tmp_path, package_path, observations, [
-        {"journey_number": 1, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
+        {"journey_number": 1, "track_id": 10, "ended_track": 10, "candidate_track": 951, "applied": True, "decision": "accepted"},
     ], recovery_package=recovery_package, recovery_observations=recovery_observations)
     code = evaluate_main([
         "--reference", str(reference),

@@ -6,11 +6,19 @@ from collections import Counter
 from carcounter.identity_apply import recovery_variants
 
 
-def complete_report(payload, package, recovered=None):
-    """Añade resumen, variantes y conteos coherentes con las asociaciones."""
+def complete_report(payload, package, recovered=None, *, fill_identity=True):
+    """Añade resumen, variantes, conteos e IDs de origen coherentes con las asociaciones."""
     original = package.get("events") or []
     recovered = original if recovered is None else recovered
-    rows = payload["associations"]
+    rows = [dict(row) for row in payload["associations"]]
+    payload = {**payload, "associations": rows}
+    origin = {int(row["journey_number"]): row.get("track_id") for row in package["journeys"]}
+    if fill_identity:
+        for row in rows:
+            track = origin.get(int(row["journey_number"]))
+            if track not in (None, ""):
+                row.setdefault("track_id", track)
+                row.setdefault("ended_track", track)
     decisions = Counter(row["decision"] for row in rows)
     pending = [row for row in package["journeys"]
                if row.get("exit_frame") in (None, "") and row.get("end_reason") != "exit_registered"]

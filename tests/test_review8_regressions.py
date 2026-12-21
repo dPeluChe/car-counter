@@ -439,13 +439,13 @@ def test_everything_published_is_invariant_to_names_and_order():
 
 # --- Media: la huella no se inventa para anotaciones previas ---
 
-HEADER = "clave,grupo_eps,cuadro_entrada"
+HEADER = "clave,grupo_eps,acceso,cuadro_entrada,cuadro_fin"
 
 
 def test_existing_annotations_do_not_get_a_clip_silently(tmp_path):
     clip = make_clip(tmp_path / "a.avi", 5)
     target = tmp_path / "pasada.csv"
-    target.write_text(f"{HEADER}\nH1,ligeros,3\n", encoding="utf-8")
+    target.write_text(f"{HEADER}\nH1,ligeros,Oeste,3,6\n", encoding="utf-8")
     with pytest.raises(ValueError, match="migrate-clip-record"):
         record_annotation_clip(target, clip)
     assert annotate_main(["--video", str(clip), "--output", str(target)]) == 2
@@ -478,7 +478,7 @@ def test_both_passes_are_checked_against_the_package(package, capsys):
     passes = [package.root / f"pasada-{number}.csv" for number in (1, 2)]
     args = [*map(str, passes), "--origin-manifest", str(package.manifest)]
     for number, path in enumerate(passes, 3):
-        path.write_text(HEADER + f"\nH1,ligeros,{number}\n", encoding="utf-8")
+        path.write_text(HEADER + f"\nH1,ligeros,Oeste,{number},6\n", encoding="utf-8")
     assert passes_main(args) == 2
     for path in passes:
         record_annotation_clip(path, package.clip, migration="revisor")

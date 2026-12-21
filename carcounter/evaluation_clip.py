@@ -104,6 +104,15 @@ def _annotated_rows(path):
     return sum(any(cell.strip() for cell in row) for row in rows[1:])
 
 
+def segment_bounds(package):
+    """Fin de admisión y cuadros del tramo: los mismos al verificar y al evaluar."""
+    selection = package.get("selection") or {}
+    run = package.get("run") or {}
+    total = run.get("processed_frames") or run.get("requested_max_frames")
+    return {"admission_end": selection.get("admission_end_frame"),
+            "total_frames": int(total) if total else None}
+
+
 def expected_clip_sha(journey_package=None, origin_manifest=None):
     """Huella oficial del clip: la del manifiesto dado o la del que acompaña al paquete."""
     if origin_manifest is None and journey_package is not None:
