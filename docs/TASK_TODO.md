@@ -4,6 +4,43 @@
 
 Las tareas sin `added:` son heredadas, de fecha desconocida.
 
+## Antes del ciclo de validación visual: orden y limpieza · 2026-12-21
+
+Decisión del responsable: primero ordenar carpetas, salidas y documentos; después retomar la herramienta del operador (TODO-060 a TODO-063) sobre una base estable.
+
+## TODO-064 · Estructura por proyecto y limpieza de salidas `added: 2026-12-21`
+
+**P0 · Rama `docs/validacion-visual-aforo` (PR #43).** Hoy todo cae en `output/` plano (113 entradas, 2.4 GB) mezclando corridas, revisiones de agentes, renders y evidencia congelada.
+
+- [ ] Inventario de `output/`, `assets/`, `config/` y raíz: conservar lo citado por docs o por la validación independiente, borrar lo regenerable con aprobación del responsable y reportar el espacio liberado.
+- [ ] Un proyecto por sitio de estudio: `proyectos/<id>/` con `proyecto.json` (nombre, tipo `glorieta` o `calle`, ubicación, videos), `videos/` (enlaces), `perfiles/` versionados, `cache/` de detecciones, `corridas/<fecha>-<id>/`, `revisiones/` (anotaciones, reconciliación, evaluación) e `informes/`. Ignorado por Git.
+- [ ] `carcounter/paths.py` resuelve rutas por proyecto; `main.py --project` escribe en `corridas/` sin pisar nada. Las rutas actuales siguen funcionando para los paquetes congelados.
+- [ ] Migrar la glorieta actual como primer proyecto sin alterar hashes de los paquetes congelados (mover con manifiesto, no regenerar).
+- [ ] `--no-save` no debe registrar la corrida en `data/carcounter.db` (hoy lo hace).
+
+## TODO-065 · Revisión de pruebas automatizadas `added: 2026-12-21`
+
+**P1.** 81 archivos en `tests/`, varios por ronda de review (`test_review*_regressions.py`). Agrupar por módulo, quitar las que solo cubren comportamiento retirado, mantener cada regresión que todavía atrapa un fallo (comprobado revirtiendo el cambio). La suite no puede bajar su cobertura funcional.
+
+## TODO-066 · Medición sobre la duración real del video y calles simples `added: 2026-12-21`
+
+**P0 · Criterio del responsable.** Nunca habrá ciclos completos largos: el sistema toma el video que se entregue, con su duración.
+
+- [ ] Por zona, registrar el cuadro y hora del primer vehículo observado como inicio de medición y el último como fin. El informe declara la ventana efectiva de cada acceso.
+- [ ] Mismo flujo para una calle (dos sentidos, carriles, giros) además de glorieta. El tipo de sitio decide la plantilla de zonas y de reporte.
+
+## TODO-067 · Ubicación con OpenStreetMap `added: 2026-12-21`
+
+**P2 · Diferenciador.** Ubicar el sitio del video en OpenStreetMap: nombres reales de calles, avenidas y sentidos. Asociar cada acceso del perfil a una vía OSM y georreferenciar el cuadro (puntos de control imagen → mapa). Respetar licencia y atribución de OSM.
+
+## TODO-068 · Visualización 3D de recorridos `added: 2026-12-21`
+
+**P2 · Diferenciador, después de TODO-067.** Escena three.js sobre la base OSM con los recorridos detectados reproducidos en el tiempo, conteos por acceso y filtros por origen, destino y grupo. Datos solo desde los paquetes exportados; marcar qué está verificado por humano.
+
+## TODO-069 · Reportes de resultados por estudio `added: 2026-12-21`
+
+**P1.** Informe compartible por proyecto y análisis: calles, entradas, salidas, matriz origen-destino, ventana efectiva, cobertura, pendientes y nivel de verificación (automático, corregido, referencia humana). HTML/PDF más CSV/JSON. Base: exportaciones de TODO-063.
+
 ## Ciclo de validación visual del aforo · 2026-12-21
 
 **Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
