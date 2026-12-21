@@ -1,3 +1,4 @@
+from carcounter.geometry import point_to_line_side
 from carcounter.geometry_validation import finite_point
 
 
@@ -42,8 +43,8 @@ def _entry_crossed(counter, track_id, zone):
         return True
     (ax, ay), (bx, by) = line
     x, y = counter.trails[track_id][-1]
-    ahead = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
-    forward = (bx - ax) * vector[1] - (by - ay) * vector[0]
+    ahead = point_to_line_side(x, y, ax, ay, bx, by)
+    forward = point_to_line_side(ax + vector[0], ay + vector[1], ax, ay, bx, by)
     return ahead * forward > 0
 
 

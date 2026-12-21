@@ -82,6 +82,7 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 
 **P0 · Extiende TODO-033 y TODO-043.** Preparar un segundo acceso en calibración mientras se valida Oeste. Condicionar la aceptación de nuevas calles a la revisión de TODO-031.
 
+- [ ] El configurador Tk conserva `zone_roles` pero pierde `street_marks`: el conteo seguiría con las líneas y el plano no. Guardar línea y calle en cada rol, de entrada y de salida, y leerlas de ahí.
 - [x] Marcador O/D por calle (`scripts/mark_streets.py`); el plano y el anotador usan sus códigos y la entrada se cuenta al cruzar la línea.
 - [ ] Usar un perfil versionado común para zonas, nombres, carriles, sentidos, retornos y movimientos permitidos. Reutilizar el editor y la validación geométrica. Generar el plano neutro y las opciones de salida desde el perfil, sustituyendo los tres destinos fijos. Admitir destino observado fuera del catálogo con nota para revisión.
 - [ ] Comprobar el sentido al entrar y salir, el tránsito esperado y las salidas prematuras. Probar cola detenida, arranque, roce de zona, sentido contrario, retorno y vuelta completa. Señalar recorridos incompatibles para revisar. Acordar cuándo un reingreso constituye un viaje nuevo.

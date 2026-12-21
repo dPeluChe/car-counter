@@ -18,7 +18,7 @@ from carcounter import projects
 from carcounter.detection_cache import cache_metadata
 from carcounter.evaluation_clip import package_clip
 from carcounter.evaluation_manifests import plan_manifests
-from carcounter.flight_workspace import flight_profile, flight_video, require_flight
+from carcounter.flight_workspace import exit_destinations, flight_profile, flight_video, require_flight
 from carcounter.journey_provenance import sha256_file
 from carcounter.paths import PROJECT_ROOT
 from carcounter.street_marks import marked_exits
@@ -57,6 +57,8 @@ def _relative(path):
 def resolve(args, root=None):
     """Insumos verificados antes de gastar la corrida."""
     folder, flight = projects.load(require_flight(args.project), root)
+    if not projects.valid_name(args.name):
+        raise ValueError(f"nombre de paquete inválido: {args.name!r}")
     if args.name in flight["reviews"] or (folder / "reviews" / args.name).exists():
         raise ValueError(f"el paquete {args.name} ya existe")
     for kind, name in (("cache", args.cache), ("reviews", args.clip_review)):
@@ -66,10 +68,16 @@ def resolve(args, root=None):
     config = json.loads(Path(profile).read_text(encoding="utf-8")) if profile else {}
     if not marked_exits(config):
         raise ValueError("el perfil del vuelo no tiene calles marcadas: usa scripts/mark_streets.py")
+    exit_destinations({"run": {"config_snapshot": config}})
     roles = config["zone_roles"].values()
     if args.access not in [role["access"] for role in roles if role["role"] == "entry"]:
         raise ValueError(f"el perfil no tiene la entrada {args.access!r}")
-    signature, frames = cache_metadata(folder / flight["cache"][args.cache])
+    cache = folder / flight["cache"][args.cache]
+    signature, frames = cache_metadata(cache)
+    start = signature.get("start_frame", 1)
+    missing = [key for key in ("video_sha256", "model_sha256") if not signature.get(key)]
+    if missing or not config.get("model_path"):
+        raise ValueError(f"procedencia incompleta: {', '.join(missing) or 'model_path del perfil'}")
     if not 0 < args.admission_frames < frames:
         raise ValueError(f"la admisión debe quedar dentro de los {frames} cuadros de la caché")
     source = folder / flight["reviews"][args.clip_review]
@@ -77,11 +85,11 @@ def resolve(args, root=None):
     if clip is None or sha256_file(clip[0]) != clip[1]:
         raise ValueError(f"{args.clip_review} no aporta un clip íntegro")
     old = json.loads((source / "recorridos.json").read_text(encoding="utf-8"))["run"]
-    if (old["start_frame"], old["processed_frames"]) != (signature.get("start_frame", 1), frames):
+    if (old["start_frame"], old["processed_frames"]) != (start, frames):
         raise ValueError("el clip y la caché no son del mismo tramo")
     return {"target": folder / "reviews" / args.name, "profile": Path(profile), "frames": frames,
-            "video": flight_video(args.project, root=root), "start": signature.get("start_frame", 1),
-            "cache": folder / flight["cache"][args.cache], "clip": clip[0], "signature": signature}
+            "video": flight_video(args.project, root=root), "start": start,
+            "model": config["model_path"], "cache": cache, "clip": clip[0], "signature": signature}
 
 
 def base_command(args, inputs, target):
@@ -98,7 +106,6 @@ def base_command(args, inputs, target):
 
 
 def criteria(args, inputs, final):
-    model = json.loads(inputs["profile"].read_text(encoding="utf-8"))["model_path"]
     return {
         "schema_version": 1, "estado": "propuesto_pendiente_de_acuerdo_humano",
         "tramo": {"video": _relative(inputs["video"]),
@@ -108,7 +115,7 @@ def criteria(args, inputs, final):
                   "seguimiento_relativo": [args.admission_frames + 1, inputs["frames"]]},
         "perfil": {"archivo": _relative(final / "perfil.json"), "sha256": sha256_file(inputs["profile"]),
                    "regla": "congelado; mover las líneas exige otro paquete"},
-        "modelo": {"archivo": model, "sha256": inputs["signature"]["model_sha256"]},
+        "modelo": {"archivo": inputs["model"], "sha256": inputs["signature"]["model_sha256"]},
         "tolerancias_propuestas": TOLERANCES, "reglas": RULES,
         "acuerdo_humano": {"revisor": "", "fecha": "", "alcance": "",
                            "nota": "firmar aqui convierte las tolerancias propuestas en congeladas"}}
@@ -124,6 +131,7 @@ def _link_or_copy(source, target):
 def build(args, root=None, run=subprocess.run):
     inputs = resolve(args, root)
     final = inputs["target"]
+    agreement = criteria(args, inputs, final)
     work = final.with_name(f".{args.name}.en-proceso")
     work.mkdir()
     try:
@@ -132,9 +140,9 @@ def build(args, root=None, run=subprocess.run):
         _link_or_copy(inputs["clip"], work / "clip.mp4")
         from scripts.render_annotator_map import main as render
         if render(["--package", str(work / "recorridos.json"), "--clip", str(work / "clip.mp4"),
-                   "--output", str(work / "plano-lineas.png")]):
+                   "--frame", str(min(900, inputs["frames"])), "--output", str(work / "plano-lineas.png")]):
             raise ValueError("no se pudo generar el plano")
-        projects.write_json(work, "criterios-congelados.json", criteria(args, inputs, final))
+        projects.write_json(work, "criterios-congelados.json", agreement)
         pieces = {path.name: {"sha256": sha256_file(path)} for path in sorted(work.iterdir())}
         pieces["recorridos.json"]["run_id"] = json.loads(
             (work / "recorridos.json").read_text(encoding="utf-8"))["run"]["run_id"]

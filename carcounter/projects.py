@@ -167,6 +167,10 @@ def register_profile(ref, path, *, root=None):
     write_json(folder, PROJECT_FILE, data)
 
 
+def valid_name(name):
+    return bool(_NAME.match(name))
+
+
 def register_review(ref, name, *, root=None):
     """Registra un paquete ya creado dentro de reviews/ del vuelo."""
     folder, data = load(ref, root)

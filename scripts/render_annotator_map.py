@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -20,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 import numpy as np
 
+from carcounter.draw_utils import TextStyler
 from carcounter.flight_workspace import annotation_inputs, exit_destinations
 from carcounter.street_marks import mark_code, travel_direction
 
@@ -106,23 +106,22 @@ def _outward(edge, center):
 def _badge(canvas, position, text, color):
     cv2.circle(canvas, position, 19, (20, 20, 20), -1)
     cv2.circle(canvas, position, 19, color, 3)
-    (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8 if len(text) == 1 else 0.6, 2)
+    scale = 0.8 if len(text) == 1 else 0.6
+    (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
     cv2.putText(canvas, text, (position[0] - width // 2, position[1] + height // 2),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8 if len(text) == 1 else 0.6, (255, 255, 255), 2)
+                cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), 2)
 
 
-def _draw_zone(canvas, item, color, center, direction, mark):
+def _draw_zone(canvas, item, color, center, direction, code):
     """Polígono fino, borde de cruce grueso, flecha de marcha y la tecla del anotador."""
-    if "mark" not in item:
-        cv2.polylines(canvas, [np.array(item["points"], dtype=np.int32)], True, color, 1)
     if "mark" in item:
         a, b = item["mark"]["line"]
         x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
         ux, uy = travel_direction(item["mark"])
         if direction == "entry":
             ux, uy = -ux, -uy
-        mark = mark_code(item["mark"])
     else:
+        cv2.polylines(canvas, [np.array(item["points"], dtype=np.int32)], True, color, 1)
         crossing = crossing_edge(item["points"], center)
         a, b = crossing["edge"]
         x, y = crossing["middle"]
@@ -132,11 +131,11 @@ def _draw_zone(canvas, item, color, center, direction, mark):
     tail, tip = (outside, inside) if direction == "entry" else (inside, outside)
     cv2.line(canvas, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), color, 5)
     cv2.arrowedLine(canvas, tail, tip, color, 2, tipLength=0.2)
-    _badge(canvas, (int(x + ux * 72), int(y + uy * 72)), mark, color)
+    _badge(canvas, (int(x + ux * 72), int(y + uy * 72)), code, color)
 
 
-def _ascii(text):
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+def _code(item, key):
+    return mark_code(item["mark"]) if "mark" in item else key
 
 
 def _draw_legend(canvas, rows):
@@ -146,7 +145,7 @@ def _draw_legend(canvas, rows):
     for index, (mark, text, color) in enumerate(rows):
         y = 68 + 34 * index
         cv2.line(canvas, (14, y - 7), (48, y - 7), color, 6)
-        cv2.putText(canvas, f"{mark}  {_ascii(text)}", (62, y),
+        cv2.putText(canvas, f"{mark}  {TextStyler.ascii_text(text)}", (62, y),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2)
 
 
@@ -156,16 +155,18 @@ def render_map(frame, geometry, keys=None):
     center = ring_center(geometry)
     rows = []
     for item in geometry["entries"]:
-        _draw_zone(canvas, item, ENTRY_COLOR, center, "entry", "E")
-        rows.append((mark_code(item["mark"]) if "mark" in item else "E", f"ENTRADA {item['label']}", ENTRY_COLOR))
+        code = _code(item, "E")
+        _draw_zone(canvas, item, ENTRY_COLOR, center, "entry", code)
+        rows.append((code, f"ENTRADA {item['label']}", ENTRY_COLOR))
     exits = []
     for index, item in enumerate(geometry["exits"]):
         exits.append(((keys or {}).get(item["label"], str(index + 1)), item))
-    for index, (mark, item) in enumerate(sorted(exits, key=lambda pair: pair[0])):
+    for index, (key, item) in enumerate(sorted(exits, key=lambda pair: pair[0])):
         color = EXIT_COLORS[index % len(EXIT_COLORS)]
-        _draw_zone(canvas, item, color, center, "exit", mark)
-        legend = f"SALIDA {item['label']}" + (f" (tecla {mark})" if "mark" in item else "")
-        rows.append((mark_code(item["mark"]) if "mark" in item else mark, legend, color))
+        code = _code(item, key)
+        _draw_zone(canvas, item, color, center, "exit", code)
+        legend = f"SALIDA {item['label']}" + (f" (tecla {key})" if "mark" in item else "")
+        rows.append((code, legend, color))
     _draw_legend(canvas, rows)
     return canvas
 

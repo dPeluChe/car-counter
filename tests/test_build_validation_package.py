@@ -107,6 +107,7 @@ def test_failed_run_leaves_nothing_behind(ready):
     ({"access": "Norte"}, "no tiene la entrada"),
     ({"cache": "otra"}, "no tiene otra"),
     ({"admission-frames": "9"}, "admisión"),
+    ({"name": "con espacio"}, "inválido"),
 ])
 def test_wrong_inputs_stop_before_running(ready, change, message):
     with pytest.raises(ValueError, match=message):
@@ -118,3 +119,14 @@ def test_street_number_is_the_exit_key():
     session = type("S", (), {"destinations": flight_workspace.exit_destinations(
         {"run": {"config_snapshot": config}})})()
     assert annotate_minute.exit_legend(session) == "2 Calle 2"
+
+
+def test_unsupported_street_number_is_reported_not_replaced(tmp_path):
+    data = marks()
+    data["streets"]["12"] = "Lejana"
+    data["marks"].append(mark("D", "12", ((500, 50), (500, 150))))
+    config = street_marks.marks_to_config(data, {}, 640)
+    package = tmp_path / "recorridos.json"
+    package.write_text(json.dumps({"run": {"config_snapshot": config}}))
+    with pytest.raises(SystemExit):
+        annotate_minute.parse_args(["--video", "x.mp4", "--output", "p.csv", "--journey-package", str(package)])
