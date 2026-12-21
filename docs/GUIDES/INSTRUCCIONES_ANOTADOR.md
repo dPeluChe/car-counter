@@ -73,7 +73,33 @@ mide es la coincidencia entre anotadores y luego contra el sistema.
 
 Estos casos se analizan aparte; no se borran ni se fuerzan.
 
-## Flujo con la herramienta
+## Contar en el navegador (recomendado)
+
+```
+env/bin/python scripts/count_cars.py --project <cliente>/<proyecto>/<vuelo> \
+  --review <paquete> --pass N
+```
+
+Se abre una página con el video. Todo se guarda solo y al reabrir continúa.
+Solo muestra tus propias marcas, nunca resultados del sistema.
+
+1. **Contar.** Corre el video y haz clic en cada auto cuando cruza la línea
+   verde. Se detiene al terminar el minuto. Barra espaciadora: correr o pausar;
+   flechas: un cuadro; con Mayúsculas, diez.
+2. **Salidas.** La página lleva a cada auto. Corre el video y síguelo con la
+   vista: se pausa dos veces para que hagas clic en su centro. Cuando cruce una
+   línea naranja, presiona su número. Si no se ve salir o hay duda, usa esos
+   botones.
+3. **Terminar y revisar** cierra la pasada y dice qué autos faltan.
+
+La página marca sola como limítrofe a quien entra después del corte. No pregunta
+por los que ya se veían en el cuadro 1: se separan al reconciliar.
+
+La ventana anterior, descrita abajo, sigue disponible para carril, clase visible
+y paquetes sin calles marcadas. Ambas guardan el mismo archivo: no las abras a la
+vez.
+
+## Ventana cuadro a cuadro
 
 ```
 env/bin/python scripts/annotate_minute.py --project <cliente>/<proyecto>/<vuelo> \
