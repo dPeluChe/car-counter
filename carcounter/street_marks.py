@@ -6,6 +6,8 @@ import copy
 import json
 import math
 
+from shapely.geometry import LineString, Polygon, box
+
 from carcounter import projects
 from carcounter.app_config import AppConfig
 from carcounter.config_io import load_config
@@ -78,16 +80,36 @@ def mark_zone(mark, depth):
     return [[round(x), round(y)] for x, y in corners]
 
 
+def _inside_roi(zone, roi):
+    """Recorta la zona al área con detecciones: lo de fuera no cuenta y solo generaba avisos falsos."""
+    clipped = Polygon(zone).intersection(box(*roi)) if roi else None
+    if clipped is None or clipped.geom_type != "Polygon" or clipped.is_empty:
+        return zone
+    return [[round(x), round(y)] for x, y in clipped.exterior.coords[:-1]]
+
+
+def outside_warnings(marks, roi):
+    warnings = []
+    for mark in marks if roi else []:
+        line = LineString(mark["line"])
+        lost = 1 - line.intersection(box(*roi)).length / line.length
+        if lost > 0.01:
+            warnings.append(f"{mark_code(mark)}: {max(1, round(lost * 100))} % de la línea queda fuera "
+                            "del área que se analiza y ahí no se detectan autos.")
+    return warnings
+
+
 def marks_to_config(data, base, frame_width):
     """Perfil nuevo: conserva detección, seguimiento y exclusiones; reemplaza la geometría de conteo."""
     config = copy.deepcopy(base)
     config.pop("geometry_reference", None)
     config.update(counting_mode="zones", zones={}, lines=[], directions={}, zone_roles={})
     config.setdefault("exclusion_zones", {})
+    roi = config.get("settings", {}).get("inference_roi")
     depth = max(12, round(frame_width * DEPTH_SHARE))
     for mark in sorted(data["marks"], key=lambda item: (int(item["street"]), item["kind"] != "O")):
         code, number = mark_code(mark), str(mark["street"])
-        config["zones"][code] = mark_zone(mark, depth)
+        config["zones"][code] = _inside_roi(mark_zone(mark, depth), roi)
         role = {"role": ROLES[mark["kind"]],
                 "access": data["streets"][number].strip() or f"Calle {number}"}
         if mark["kind"] == "D":
@@ -149,6 +171,7 @@ def save_marks(ref, data, frame_width, root=None):
     config = marks_to_config(data, base_config(ref, root), frame_width)
     parsed = AppConfig.from_dict(config)
     errors, warnings = parsed.validate(), parsed.geometry_findings()[1]
+    warnings = outside_warnings(data["marks"], config.get("settings", {}).get("inference_roi")) + warnings
     if errors:
         return None, errors, warnings
     target = save_flight_profile(ref, config, root)

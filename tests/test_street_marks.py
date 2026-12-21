@@ -111,6 +111,16 @@ def test_save_creates_versions_and_clears_the_draft(root):
     assert first.read_bytes() == original
 
 
+def test_only_the_line_outside_the_analysed_area_warns():
+    base = {"settings": {"inference_roi": [80, 40, 420, 200]}}
+    config = street_marks.marks_to_config(marks(), base, 1920)
+    assert min(p[0] for p in config["zones"]["O1"]) == 80
+    parsed = AppConfig.from_dict(config)
+    assert parsed.validate() == [] and parsed.geometry_findings()[1] == []
+    assert street_marks.outside_warnings(marks()["marks"], [80, 40, 420, 200]) == []
+    assert street_marks.outside_warnings(marks()["marks"], [80, 100, 420, 200])[0].startswith("O1: 50 %")
+
+
 def test_incomplete_marks_stay_as_draft(root):
     data = marks()
     data["marks"].pop()
