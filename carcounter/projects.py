@@ -167,6 +167,17 @@ def register_profile(ref, path, *, root=None):
     write_json(folder, PROJECT_FILE, data)
 
 
+def register_review(ref, name, *, root=None):
+    """Registra un paquete ya creado dentro de reviews/ del vuelo."""
+    folder, data = load(ref, root)
+    if not _NAME.match(name) or not (folder / "reviews" / name).is_dir():
+        raise ValueError(f"no existe la revisión {name!r} en {ref}")
+    if name in data["reviews"]:
+        raise FileExistsError(f"review {name} ya existe en {ref}")
+    data["reviews"][name] = f"reviews/{name}"
+    write_json(folder, FLIGHT_FILE, data)
+
+
 def set_default(ref, kind, name, *, root=None):
     folder, data = load(ref, root)
     if kind == "profile" and len(split_ref(ref)) == 2:

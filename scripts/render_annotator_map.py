@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from carcounter.flight_workspace import annotation_inputs, exit_destinations
+from carcounter.street_marks import mark_code, travel_direction
 
 ENTRY_COLOR = (60, 200, 60)
 EXIT_COLORS = [(220, 90, 230), (40, 150, 255), (255, 190, 60), (60, 230, 230), (90, 90, 255),
@@ -35,6 +36,8 @@ def zone_geometry(package, minute_exits=None):
     snapshot = (package.get("run") or {}).get("config_snapshot") or {}
     zones = snapshot.get("zones") or {}
     roles = snapshot.get("zone_roles") or {}
+    marks = {mark_code(mark): mark for mark in (snapshot.get("street_marks") or {}).get("marks", [])}
+    access = (package.get("selection") or {}).get("access")
     entries = []
     exits = []
     for name, role_info in sorted(roles.items()):
@@ -43,7 +46,9 @@ def zone_geometry(package, minute_exits=None):
             continue
         label = (role_info.get("access") or name).strip()
         item = {"zone": name, "label": label, "points": points}
-        if role_info.get("role") == "entry":
+        if name in marks:
+            item["mark"] = marks[name]
+        if role_info.get("role") == "entry" and access in (None, "all", label):
             entries.append(item)
         elif role_info.get("role") == "exit" and (minute_exits is None or label in minute_exits):
             exits.append(item)
@@ -101,18 +106,27 @@ def _outward(edge, center):
 def _badge(canvas, position, text, color):
     cv2.circle(canvas, position, 19, (20, 20, 20), -1)
     cv2.circle(canvas, position, 19, color, 3)
-    (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8 if len(text) == 1 else 0.6, 2)
     cv2.putText(canvas, text, (position[0] - width // 2, position[1] + height // 2),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8 if len(text) == 1 else 0.6, (255, 255, 255), 2)
 
 
 def _draw_zone(canvas, item, color, center, direction, mark):
     """Polígono fino, borde de cruce grueso, flecha de marcha y la tecla del anotador."""
-    cv2.polylines(canvas, [np.array(item["points"], dtype=np.int32)], True, color, 1)
-    crossing = crossing_edge(item["points"], center)
-    a, b = crossing["edge"]
-    x, y = crossing["middle"]
-    ux, uy = _outward(crossing["edge"], center)
+    if "mark" not in item:
+        cv2.polylines(canvas, [np.array(item["points"], dtype=np.int32)], True, color, 1)
+    if "mark" in item:
+        a, b = item["mark"]["line"]
+        x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        ux, uy = travel_direction(item["mark"])
+        if direction == "entry":
+            ux, uy = -ux, -uy
+        mark = mark_code(item["mark"])
+    else:
+        crossing = crossing_edge(item["points"], center)
+        a, b = crossing["edge"]
+        x, y = crossing["middle"]
+        ux, uy = _outward(crossing["edge"], center)
     outside = (int(x + ux * 45), int(y + uy * 45))
     inside = (int(x - ux * 35), int(y - uy * 35))
     tail, tip = (outside, inside) if direction == "entry" else (inside, outside)
@@ -143,14 +157,15 @@ def render_map(frame, geometry, keys=None):
     rows = []
     for item in geometry["entries"]:
         _draw_zone(canvas, item, ENTRY_COLOR, center, "entry", "E")
-        rows.append(("E", f"ENTRADA {item['label']}", ENTRY_COLOR))
+        rows.append((mark_code(item["mark"]) if "mark" in item else "E", f"ENTRADA {item['label']}", ENTRY_COLOR))
     exits = []
     for index, item in enumerate(geometry["exits"]):
         exits.append(((keys or {}).get(item["label"], str(index + 1)), item))
     for index, (mark, item) in enumerate(sorted(exits, key=lambda pair: pair[0])):
         color = EXIT_COLORS[index % len(EXIT_COLORS)]
         _draw_zone(canvas, item, color, center, "exit", mark)
-        rows.append((mark, f"SALIDA {item['label']}", color))
+        legend = f"SALIDA {item['label']}" + (f" (tecla {mark})" if "mark" in item else "")
+        rows.append((mark_code(item["mark"]) if "mark" in item else mark, legend, color))
     _draw_legend(canvas, rows)
     return canvas
 

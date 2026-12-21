@@ -85,8 +85,14 @@ def register_if_project_profile(ref, path, root=None):
 
 
 def exit_destinations(package):
-    """{tecla: salida} con las salidas del perfil del paquete; 1, 2 y 3 no cambian de significado."""
+    """{tecla: salida}: el número de calle si el perfil tiene marcas; si no, 1, 2 y 3 son las de siempre."""
+    from carcounter.street_marks import marked_exits
     snapshot = (package.get("run") or {}).get("config_snapshot") or {}
+    marked = marked_exits(snapshot)
+    if marked:
+        if max(map(int, marked)) > 9:
+            raise ValueError("el anotador admite calles numeradas del 1 al 9")
+        return marked
     names = [role.get("access") for role in (snapshot.get("zone_roles") or {}).values()
              if role.get("role") == "exit" and role.get("access")]
     names = list(dict.fromkeys(names))

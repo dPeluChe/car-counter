@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Arma el paquete congelado de una entrada: corrida base, clip, plano, criterios y manifiesto.
+
+Usa las líneas del perfil del vuelo y una caché ya grabada; nunca reemplaza un paquete.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from carcounter import projects
+from carcounter.detection_cache import cache_metadata
+from carcounter.evaluation_clip import package_clip
+from carcounter.evaluation_manifests import plan_manifests
+from carcounter.flight_workspace import flight_profile, flight_video, require_flight
+from carcounter.journey_provenance import sha256_file
+from carcounter.paths import PROJECT_ROOT
+from carcounter.street_marks import marked_exits
+
+TOLERANCES = {"admision_antes_del_cruce_cuadros": 15, "admision_despues_del_cruce_cuadros": 15,
+              "posicion_control_mediana_px": 6.0, "cuadro_salida": 15}
+RULES = {
+    "grupo_principal": "ligeros",
+    "limitrofes": "se anotan y reportan aparte; fuera del denominador principal",
+    "indeterminados": "no suman acierto ni error; se listan con motivo",
+    "duplicados": "error del sistema; dos recorridos para un vehiculo humano",
+    "uniones_erroneas": "error del sistema; un recorrido mezcla dos vehiculos humanos",
+    "intercambio_identidad": "error del sistema; el recorrido cambia de vehiculo en el anillo",
+    "motos_y_pesados": "se evaluan aparte del ensayo de ligeros",
+    "reviewed_true": "solo el revisor tras reconciliar dos pasadas independientes"}
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", required=True, metavar="CLIENT/PROJECT/FLIGHT")
+    parser.add_argument("--name", required=True, help="nombre del paquete nuevo en reviews/")
+    parser.add_argument("--access", required=True, help="calle de entrada, como se llama en el perfil")
+    parser.add_argument("--cache", required=True, help="caché del tramo registrada en el vuelo")
+    parser.add_argument("--clip-review", required=True, help="paquete registrado que aporta el clip del tramo")
+    parser.add_argument("--admission-frames", type=int, default=1799)
+    return parser.parse_args(argv)
+
+
+def _relative(path):
+    try:
+        return str(Path(path).relative_to(PROJECT_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def resolve(args, root=None):
+    """Insumos verificados antes de gastar la corrida."""
+    folder, flight = projects.load(require_flight(args.project), root)
+    if args.name in flight["reviews"] or (folder / "reviews" / args.name).exists():
+        raise ValueError(f"el paquete {args.name} ya existe")
+    for kind, name in (("cache", args.cache), ("reviews", args.clip_review)):
+        if name not in flight[kind]:
+            raise ValueError(f"{args.project} no tiene {name} en {kind}")
+    profile = flight_profile(args.project, root=root)
+    config = json.loads(Path(profile).read_text(encoding="utf-8")) if profile else {}
+    if not marked_exits(config):
+        raise ValueError("el perfil del vuelo no tiene calles marcadas: usa scripts/mark_streets.py")
+    roles = config["zone_roles"].values()
+    if args.access not in [role["access"] for role in roles if role["role"] == "entry"]:
+        raise ValueError(f"el perfil no tiene la entrada {args.access!r}")
+    signature, frames = cache_metadata(folder / flight["cache"][args.cache])
+    if not 0 < args.admission_frames < frames:
+        raise ValueError(f"la admisión debe quedar dentro de los {frames} cuadros de la caché")
+    source = folder / flight["reviews"][args.clip_review]
+    clip = package_clip(plan_manifests([source / "manifiesto.json"]))
+    if clip is None or sha256_file(clip[0]) != clip[1]:
+        raise ValueError(f"{args.clip_review} no aporta un clip íntegro")
+    old = json.loads((source / "recorridos.json").read_text(encoding="utf-8"))["run"]
+    if (old["start_frame"], old["processed_frames"]) != (signature.get("start_frame", 1), frames):
+        raise ValueError("el clip y la caché no son del mismo tramo")
+    return {"target": folder / "reviews" / args.name, "profile": Path(profile), "frames": frames,
+            "video": flight_video(args.project, root=root), "start": signature.get("start_frame", 1),
+            "cache": folder / flight["cache"][args.cache], "clip": clip[0], "signature": signature}
+
+
+def base_command(args, inputs, target):
+    return [sys.executable, "main.py", "--config", str(target / "perfil.json"),
+            "--video", inputs["video"], "--replay-detections", str(inputs["cache"]),
+            "--start-frame", str(inputs["start"]), "--max-frames", str(inputs["frames"]),
+            "--headless", "--no-save", "--journey-access", args.access, "--journey-group", "ligeros",
+            "--journey-admission-frames", str(args.admission_frames),
+            "--journey-followup-frames", str(inputs["frames"] - args.admission_frames),
+            "--output-journey-observations-csv", str(target / "observaciones.csv"),
+            "--output-journeys-csv", str(target / "recorridos.csv"),
+            "--output-journey-events-json", str(target / "recorridos.json"),
+            "--output-json", str(target / "results.json")]
+
+
+def criteria(args, inputs, final):
+    model = json.loads(inputs["profile"].read_text(encoding="utf-8"))["model_path"]
+    return {
+        "schema_version": 1, "estado": "propuesto_pendiente_de_acuerdo_humano",
+        "tramo": {"video": _relative(inputs["video"]),
+                  "video_sha256": inputs["signature"]["video_sha256"],
+                  "cuadro_inicial_fuente": inputs["start"], "cuadros_procesados": inputs["frames"],
+                  "admision_relativa": [1, args.admission_frames],
+                  "seguimiento_relativo": [args.admission_frames + 1, inputs["frames"]]},
+        "perfil": {"archivo": _relative(final / "perfil.json"), "sha256": sha256_file(inputs["profile"]),
+                   "regla": "congelado; mover las líneas exige otro paquete"},
+        "modelo": {"archivo": model, "sha256": inputs["signature"]["model_sha256"]},
+        "tolerancias_propuestas": TOLERANCES, "reglas": RULES,
+        "acuerdo_humano": {"revisor": "", "fecha": "", "alcance": "",
+                           "nota": "firmar aqui convierte las tolerancias propuestas en congeladas"}}
+
+
+def _link_or_copy(source, target):
+    try:
+        os.link(source.resolve(), target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
+def build(args, root=None, run=subprocess.run):
+    inputs = resolve(args, root)
+    final = inputs["target"]
+    work = final.with_name(f".{args.name}.en-proceso")
+    work.mkdir()
+    try:
+        shutil.copy2(inputs["profile"], work / "perfil.json")
+        run(base_command(args, inputs, work), cwd=PROJECT_ROOT, check=True)
+        _link_or_copy(inputs["clip"], work / "clip.mp4")
+        from scripts.render_annotator_map import main as render
+        if render(["--package", str(work / "recorridos.json"), "--clip", str(work / "clip.mp4"),
+                   "--output", str(work / "plano-lineas.png")]):
+            raise ValueError("no se pudo generar el plano")
+        projects.write_json(work, "criterios-congelados.json", criteria(args, inputs, final))
+        pieces = {path.name: {"sha256": sha256_file(path)} for path in sorted(work.iterdir())}
+        pieces["recorridos.json"]["run_id"] = json.loads(
+            (work / "recorridos.json").read_text(encoding="utf-8"))["run"]["run_id"]
+        projects.write_json(work, "manifiesto.json", {
+            "schema_version": 1, "paquete": args.name, "creado": date.today().isoformat(),
+            "acceso": args.access, "cache": {"nombre": args.cache, "sha256": sha256_file(inputs["cache"])},
+            "piezas": pieces,
+            "reglas": ["nada de este paquete se usa para ajustar el perfil",
+                       "la referencia no copia eventos del sistema",
+                       "reviewed=true solo tras reconciliacion humana"]})
+        work.rename(final)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    projects.register_review(args.project, args.name, root=root)
+    return final
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    try:
+        print(build(args))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

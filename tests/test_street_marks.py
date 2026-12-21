@@ -184,3 +184,32 @@ def test_server_rejects_other_sites_and_bad_input(request_):
     assert request_("GET", "/api/flight?ref=../../x/y")[0] == 400
     assert request_("POST", "/api/save", [1])[0] == 400
     assert request_("GET", "/api/frame?ref=cliente/cruce/otro")[0] == 400
+
+
+def _count(positions):
+    config = street_marks.marks_to_config(marks(), {}, 1920)
+    zones = {name: np.array(points, np.int32) for name, points in config["zones"].items()}
+    counter = VehicleCounter(zones, [], zone_roles=config["zone_roles"], directions=config["directions"])
+    states = []
+    for frame, (x, y) in enumerate(positions, 1):
+        counter.set_frame(frame)
+        counter.update(1, x, y, "car", "zones")
+        states.append(counter.tracks_info[1]["state"])
+    return counter, states
+
+
+def test_queue_jitter_at_the_back_of_the_zone_is_not_an_entry():
+    waiting = [(55 + shift, 100) for shift in (1, 1, 1, 1, -1, -1, 1, 1, -1)]
+    side = [(80, 60), (80, 60), (80, 60), (80, 48), (80, 48)]
+    moving = [(x, 100) for x in range(60, 470, 2)]
+    counter, states = _count(waiting + side + moving)
+    queue = len(waiting) + len(side)
+    assert "transit" not in states[:queue]
+    assert (60 + 2 * (states.index("transit") - queue)) == 102
+    assert [event["route"] for event in counter.counting_events] == ["Poniente → Calle 2"]
+
+
+def test_entry_line_needs_direction():
+    config = street_marks.marks_to_config(marks(), {}, 1920)
+    del config["zone_roles"]["O1"]["direction"]
+    assert any("O1: line requiere" in error for error in AppConfig.from_dict(config).validate())

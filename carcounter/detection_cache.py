@@ -38,10 +38,15 @@ def _open_readonly(path):
     return closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True))
 
 
-def cache_start_frame(path):
+def cache_metadata(path):
+    """(firma, cuadros) de una caché; 0 cuadros si quedó incompleta."""
     with _open_readonly(path) as db:
-        row = db.execute("SELECT value FROM metadata WHERE key='signature'").fetchone()
-    return json.loads(row[0]).get("start_frame", 1) if row else 1
+        metadata = dict(db.execute("SELECT key, value FROM metadata"))
+    return json.loads(metadata.get("signature", "{}")), int(metadata.get("complete", 0))
+
+
+def cache_start_frame(path):
+    return cache_metadata(path)[0].get("start_frame", 1)
 
 
 def iter_raw_detections(path):

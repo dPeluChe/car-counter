@@ -25,7 +25,8 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 
 | Script | Uso |
 |---|---|
-| `render_annotator_map.py` | Plano neutral del anotador: borde de cruce y tecla de cada salida sobre un cuadro (`--project`, `--review`) |
+| `build_validation_package.py` | Armar el paquete congelado de una entrada desde las líneas marcadas ([guía](../docs/GUIDES/INDEPENDENT_VALIDATION.md)) |
+| `render_annotator_map.py` | Plano neutral del anotador: línea, sentido y código de cada entrada y salida (`--project`, `--review`) |
 | `annotate_minute.py` | Anotación ciega cuadro a cuadro del minuto reservado ([instrucciones](../docs/GUIDES/INSTRUCCIONES_ANOTADOR.md)) |
 | `verify_annotation_passes.py` | Comprobar que las dos pasadas están cerradas y son del clip oficial |
 | `verify_validation_package.py` | Verificar la integridad del paquete congelado |
