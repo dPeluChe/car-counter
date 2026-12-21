@@ -56,6 +56,36 @@ def _require_equal(label, expected, actual):
                         for key in changed[:3]))
 
 
+def _track_key(value):
+    return None if value in (None, "") else str(int(float(value)))
+
+
+def _verify_identities(associations, base_package, base_rows):
+    """Cada decisión, también la rechazada, habla del ID que la base dejó sin salida.
+
+    Los candidatos deben existir en las observaciones base cuando se tienen
+    (octavo review: un ID inventado pasaba con la misma decisión).
+    """
+    origin = {int(row["journey_number"]): _track_key(row.get("track_id"))
+              for row in base_package.get("journeys") or []}
+    observed = {_track_key(row.get("track_id")) for row in base_rows or []} - {None}
+    for row in associations:
+        number = int(row["journey_number"])
+        for field in ("track_id", "ended_track"):
+            if field in row and _track_key(row[field]) != origin.get(number):
+                raise ProvenanceError(
+                    f"la asociación del recorrido {number} declara {field}={row[field]} "
+                    f"y la base registra el ID {origin.get(number)}")
+        tracks = [row.get("candidate_track")] + [
+            item.get("track_id") for item in row.get("alternatives") or []
+            if isinstance(item, dict)]
+        unknown = sorted({_track_key(track) for track in tracks} - {None} - observed)
+        if observed and unknown:
+            raise ProvenanceError(
+                f"la asociación del recorrido {number} cita IDs que no aparecen en las "
+                f"observaciones base: {', '.join(unknown[:3])}")
+
+
 def verify_report_consistency(report, base_package, base_rows, recovery_package=None):
     """Asociaciones, resumen, conteos y eventos deben contar la misma historia.
 
@@ -74,6 +104,7 @@ def verify_report_consistency(report, base_package, base_rows, recovery_package=
         raise ProvenanceError(
             f"el reporte decide sobre los recorridos {numbers} y la base deja sin salida "
             f"{_pending_journeys(base_package)}")
+    _verify_identities(associations, base_package, base_rows)
     _require_equal("summary", _expected_summary(base_package, associations, gaps), summary)
     _require_equal("los conteos", {
         "original_event_count": len(original), "recovered_event_count": len(recovered),

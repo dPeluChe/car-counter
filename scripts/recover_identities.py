@@ -109,7 +109,7 @@ def _write_associations(path, associations):
             appearance = evidence.get("appearance") or {}
             writer.writerow({
                 "journey_number": row["journey_number"], "ended_track": row["ended_track"],
-                "candidate_track": row.get("candidate_track") or "",
+                "candidate_track": "" if row.get("candidate_track") is None else row["candidate_track"],
                 "decision": row["decision"], "status": row["status"],
                 "applied": row.get("applied", False), "cause": row["cause"], "reason": row["reason"],
                 "warnings": ";".join(row.get("warnings") or []),

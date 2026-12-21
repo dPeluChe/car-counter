@@ -110,15 +110,15 @@ def _assign_tier(keys, numbers, edges):
 
 
 def _contested(keys, numbers, edges, matched):
-    """Claves y recorridos que cambian en algún óptimo global de igual coste.
+    """Por clave en disputa, los recorridos que recibe en algún óptimo de igual coste.
 
     Fija cada pareja alternativa y resuelve el resto: si se conservan la
-    cardinalidad y el coste, esa pareja era igual de defendible. Es una
-    propiedad del conjunto de óptimos, así que no depende de los nombres de
-    las claves ni de cuál óptimo devolvió el solver.
+    cardinalidad y el coste, esa pareja era igual de defendible. Solo cuentan
+    las parejas de algún óptimo; una compatible que sube el coste no une dos
+    empates independientes (octavo review).
     """
     best_cost = sum(item["within_cost"] for _number, item in matched.values())
-    contested_keys, contested_numbers = set(), set()
+    options = {}
     for key, number, item in edges:
         if key in matched and matched[key][0] == number:
             continue
@@ -133,9 +133,9 @@ def _contested(keys, numbers, edges, matched):
         for other in set(alternative) | set(matched):
             current = matched[other][0] if other in matched else None
             if alternative.get(other) != current:
-                contested_keys.add(other)
-                contested_numbers |= {alternative.get(other), current} - {None}
-    return contested_keys, contested_numbers
+                options.setdefault(other, set()).update(
+                    {alternative.get(other), current} - {None})
+    return options
 
 
 def _indifferent(entries, disputed):
@@ -178,16 +178,16 @@ def assign_one_to_one(reference_rows, scored):
         if not edges:
             continue
         matched = _assign_tier(free_keys, free_numbers, edges)
-        contested_keys, contested_numbers = _contested(free_keys, free_numbers, edges, matched)
+        options_by_key = _contested(free_keys, free_numbers, edges, matched)
+        contested_keys = set(options_by_key)
+        contested_numbers = set().union(*options_by_key.values()) if options_by_key else set()
         ambiguous |= contested_keys & set(matched)
         tied_unassigned |= contested_keys - set(matched)
         for key, (_number, item) in matched.items():
             assignment[key] = item
             if item["journey_number"] in disputed:
                 undecided[key] = sorted(disputed)
-        for key in contested_keys:
-            options = {number for other, number, _item in edges
-                       if other == key and number in contested_numbers}
+        for key, options in options_by_key.items():
             undecided[key] = sorted(options | disputed if options & disputed else options)
         disputed |= contested_numbers
         used = {number for number, _item in matched.values()}

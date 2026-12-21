@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 
 from carcounter.annotation_session import AnnotationSession
+from carcounter.annotation_seal import close as close_pass
 from carcounter.evaluation_clip import expected_clip_sha, record_annotation_clip
 from carcounter.frame_source import FrameSource
 
@@ -265,6 +266,11 @@ def main(argv=None):
     finally:
         source.close()
         cv2.destroyAllWindows()
+    try:
+        close_pass(args.output)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     print(f"pasada guardada en {args.output}: {len(session.vehicles)} vehículos")
     return 0
 

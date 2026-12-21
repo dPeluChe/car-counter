@@ -7,12 +7,11 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from carcounter.annotation_seal import OPEN, RECORD_SUFFIX, content_sha, reopen, write_record
 from carcounter.evaluation_manifests import hashed_pieces, load_manifest, plan_manifests
 from carcounter.journey_provenance import ProvenanceError, sha256_file
-from carcounter.output_guard import publish_texts
 
 CLIP_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv")
-RECORD_SUFFIX = ".clip.json"
 
 
 def is_clip(name):
@@ -132,7 +131,8 @@ def record_annotation_clip(annotation_path, video_path, *, expected_sha=None, mi
         previous = json.loads(target.read_text(encoding="utf-8"))
         if previous.get("sha256") != identity["sha256"]:
             raise ValueError(f"la pasada se empezó con otro clip ({target}): no se puede mezclar")
-        return previous
+        return reopen(annotation_path, previous, rows=_annotated_rows(annotation_path),
+                      migration=(migration or "").strip())
     rows = _annotated_rows(annotation_path)
     migration = (migration or "").strip()
     if rows and not migration:
@@ -146,6 +146,7 @@ def record_annotation_clip(annotation_path, video_path, *, expected_sha=None, mi
             "motivo": migration, "vehiculos_previos": rows,
             "csv_sha256": sha256_file(annotation_path),
             "fecha": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    identity.update(csv_sha256=content_sha(annotation_path), estado=OPEN)
     target.parent.mkdir(parents=True, exist_ok=True)
-    publish_texts({target: json.dumps(identity, ensure_ascii=False, indent=2) + "\n"})
+    write_record(annotation_path, identity)
     return identity

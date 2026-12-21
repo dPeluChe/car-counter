@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import secrets
+import shutil
 import tempfile
 from itertools import combinations
 from pathlib import Path
@@ -44,16 +46,38 @@ def ensure_distinct_outputs(outputs):
             raise ValueError(f"las salidas {first} y {second} son el mismo archivo")
 
 
+def _check_targets(targets):
+    for target in targets:
+        if target.is_dir() or (target.exists() and not target.is_file()):
+            raise IsADirectoryError(f"el destino {target} no es un archivo")
+        if not target.parent.is_dir():
+            raise FileNotFoundError(f"no existe la carpeta de {target}")
+
+
+def _backup(target):
+    """Copia por enlace del destino previo; sin él, reemplazar no tiene vuelta atrás."""
+    if not target.exists():
+        return None
+    backup = target.with_name(f".{target.name}-{secrets.token_hex(8)}.prev")
+    try:
+        os.link(target, backup)
+    except OSError:
+        shutil.copy2(target, backup)
+    return backup
+
+
 def publish_texts(texts):
     """Escribe todo en temporales y al final reemplaza los destinos.
 
     Reemplazar el nombre no toca el contenido de otro archivo que estuviera
-    enlazado a él, y un fallo de escritura no deja salidas a medias.
+    enlazado a él. Si un reemplazo falla, los anteriores se revierten: o se
+    publican todos o queda lo que había (octavo review).
     """
-    pending = []
+    targets = [Path(target) for target in texts]
+    _check_targets(targets)
+    pending, backups, done = [], {}, []
     try:
-        for target, text in texts.items():
-            target = Path(target)
+        for target, text in zip(targets, texts.values()):
             with tempfile.NamedTemporaryFile(
                     "w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}-",
                     suffix=".tmp", delete=False) as stream:
@@ -62,8 +86,20 @@ def publish_texts(texts):
         umask = os.umask(0)
         os.umask(umask)
         for temporary, target in pending:
+            backups[target] = _backup(target)
             temporary.chmod(0o666 & ~umask)
             temporary.replace(target)
+            done.append(target)
+    except BaseException:
+        for target in reversed(done):
+            if backups.get(target) is not None:
+                backups.pop(target).replace(target)
+            else:
+                target.unlink(missing_ok=True)
+        raise
     finally:
         for temporary, _target in pending:
             temporary.unlink(missing_ok=True)
+        for backup in backups.values():
+            if backup is not None:
+                backup.unlink(missing_ok=True)

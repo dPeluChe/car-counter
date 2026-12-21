@@ -156,8 +156,10 @@ def test_review5_legitimate_explained_diff_is_accepted(tmp_path):
     altered["events"][0]["frame"] = 26
     variant = tmp_path / "recorridos-recuperados.json"
     variant.write_text(json.dumps(altered), encoding="utf-8")
+    with observations.open("a", encoding="utf-8") as stream:
+        stream.write("run-a,25,124,951,,,80,30,70,20,90,40,car,ligeros\n")
     lines = observations.read_text(encoding="utf-8").splitlines()
-    lines.append("run-a,25,124,951,1,association_accepted,80,30,70,20,90,40,car,ligeros")
+    lines[-1] = "run-a,25,124,951,1,association_accepted,80,30,70,20,90,40,car,ligeros"
     recovery_observations = tmp_path / "observaciones-recuperadas.csv"
     recovery_observations.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report = _provenance_report(

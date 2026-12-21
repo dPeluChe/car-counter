@@ -8,7 +8,10 @@ Nada aquí lee resultados del sistema: la anotación es ciega por diseño.
 from __future__ import annotations
 
 import csv
+import io
 from pathlib import Path
+
+from carcounter.annotation_seal import stage_content
 
 REFERENCE_FIELDS = [
     "clave", "grupo_eps", "clase_visible", "acceso", "carril", "cuadro_entrada",
@@ -104,13 +107,17 @@ def load_annotations(path):
 
 
 def save_annotations(path, vehicles):
-    """Escritura atómica: el archivo nunca queda a medias aunque se interrumpa."""
+    """Escritura atómica y sellada: el registro del clip conoce el contenido nuevo."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=REFERENCE_FIELDS)
+    writer.writeheader()
+    for vehicle in vehicles:
+        writer.writerow(vehicle_to_row(vehicle))
+    text = buffer.getvalue()
+    stage_content(path, text)
     temporary = path.with_name(path.name + ".tmp")
     with temporary.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=REFERENCE_FIELDS)
-        writer.writeheader()
-        for vehicle in vehicles:
-            writer.writerow(vehicle_to_row(vehicle))
+        stream.write(text)
     temporary.replace(path)

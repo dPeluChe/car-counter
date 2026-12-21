@@ -299,8 +299,8 @@ def main(argv=None):
     lines = markdown_lines(level, payload["summary"], evaluations, identical_variant)
     try:
         output.mkdir(parents=True, exist_ok=True)
-        publish_texts({target: json.dumps(payload, ensure_ascii=False, indent=2),
-                       markdown: "\n".join(lines) + "\n"})
+        publish_texts({markdown: "\n".join(lines) + "\n",
+                       target: json.dumps(payload, ensure_ascii=False, indent=2)})
     except OSError as error:
         print(f"error: no se pudo publicar la evaluación: {error}", file=sys.stderr)
         return 2

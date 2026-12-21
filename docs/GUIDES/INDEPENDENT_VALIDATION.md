@@ -154,6 +154,13 @@ firmados: sin él, o si falta una pieza del manifiesto, el resultado es provisio
 Una pasada con vehículos y sin registro no se retoma hasta confirmar el clip con
 `--migrate-clip-record "quién y por qué"`; esa huella queda como declarada.
 
+El registro también sella el contenido del CSV en cada guardado. Cierra siempre la
+sesión con `q`: una sesión abierta, un CSV copiado o editado fuera del anotador, una
+pasada vacía o dos pasadas con el mismo contenido no se verifican. Un cambio externo
+legítimo se declara al reabrir con `--migrate-clip-record`, igual que una pasada
+empezada antes del sello. Guarda cada CSV junto con su `.clip.json`; no los copies
+por separado. Estados y casos en `docs/RESEARCH/REVIEW8_FIXES_2026_12_21.md`.
+
 **Manifiestos.** El complementario entra solo. Repetir `--origin-manifest` sirve
 para auxiliares del mismo `paquete`; no pueden aportar otro video.
 

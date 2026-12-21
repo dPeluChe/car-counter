@@ -244,8 +244,11 @@ def _recovery_variant(tmp_path, package_path, observations, *, accepted=()):
         "associations": base["run"]["derivation"]["associations"]}
     recovery_package = tmp_path / "recorridos-recuperados.json"
     recovery_package.write_text(json.dumps(base), encoding="utf-8")
+    with observations.open("a", encoding="utf-8") as stream:
+        for _number, candidate in accepted:
+            stream.write(f"{base['run']['run_id']},25,124,{candidate},,,80,30,70,20,90,40,car\n")
     lines = observations.read_text(encoding="utf-8").splitlines()
-    header, rows = lines[0], lines[1:]
+    header, rows = lines[0], lines[1:-len(accepted) or None]
     for number, candidate in accepted:
         rows.append(f"{base['run']['run_id']},25,124,{candidate},{number},association_accepted,"
                     f"80,30,70,20,90,40,car")
@@ -434,7 +437,7 @@ def test_review3_evaluation_manifest_records_hashes_rows_and_associations(tmp_pa
     manifest = payload["manifest"]
     import hashlib
     assert manifest["reference"]["sha256"] == hashlib.sha256(reference.read_bytes()).hexdigest()
-    assert manifest["base_observations"]["rows"] == 29
+    assert manifest["base_observations"]["rows"] == 30
     assert manifest["recovery_observations"]["rows"] == 30
     assert manifest["recovery_report"]["accepted_associations"] == [[1, 951]]
     assert manifest["reference_rows"] == 1

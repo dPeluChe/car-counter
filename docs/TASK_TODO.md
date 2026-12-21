@@ -541,5 +541,16 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Todo lo publicado es invariante a renumerar recorridos y claves.
 - [x] Huella del clip solo en pasadas nuevas; migración declarada.
 - [x] IDs reutilizados sin colisión posible y tiempo de salida recalculado.
-- [ ] Re-review externo.
+- [x] Re-review externo: octavo review, sigue en TODO-058.
 - [ ] Dos pasadas humanas; comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.
+
+## TODO-058 · Correcciones del octavo review `added: 2026-12-21`
+
+**P0 · Duodécima entrega del ciclo.** Hallazgos del octavo review sobre `a5eb4d3`. Detalle en `docs/RESEARCH/REVIEW8_FIXES_2026_12_21.md`.
+
+- [x] Cada pasada sella su contenido; el verificador exige sesión cerrada y CSV sellado.
+- [x] Empates independientes sin fundirse: solo cuentan parejas de algún óptimo.
+- [x] El reporte de recuperación usa los IDs de la base en cada decisión.
+- [x] Candidato con ID 0, salidas del pipeline distintas, registro de eventos protegido y publicación todo o nada.
+- [ ] Re-review externo.
+- [ ] Dos pasadas humanas; cerrar cada sesión con `q`, comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.

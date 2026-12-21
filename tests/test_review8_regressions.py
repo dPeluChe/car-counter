@@ -8,6 +8,7 @@ import shutil
 
 import pytest
 
+from carcounter.annotation_seal import close as close_pass
 from carcounter.evaluation_anomalies import MIXED
 from carcounter.evaluation_clip import expected_clip_sha, record_annotation_clip
 from carcounter.evaluation_manifests import COMPLEMENT_NAME, plan_manifests
@@ -453,7 +454,8 @@ def test_existing_annotations_do_not_get_a_clip_silently(tmp_path):
     assert record["procedencia"] == "declarada"
     assert record["migracion"]["vehiculos_previos"] == 1
     assert record["migracion"]["csv_sha256"] == sha(target)
-    assert record_annotation_clip(target, clip) == record
+    reopened = record_annotation_clip(target, clip)
+    assert {key: reopened[key] for key in record} == record
 
 
 def test_empty_template_starts_a_verified_pass(package):
@@ -475,11 +477,12 @@ def test_empty_template_starts_a_verified_pass(package):
 def test_both_passes_are_checked_against_the_package(package, capsys):
     passes = [package.root / f"pasada-{number}.csv" for number in (1, 2)]
     args = [*map(str, passes), "--origin-manifest", str(package.manifest)]
-    for path in passes:
-        path.write_text(HEADER + "\nH1,ligeros,3\n", encoding="utf-8")
+    for number, path in enumerate(passes, 3):
+        path.write_text(HEADER + f"\nH1,ligeros,{number}\n", encoding="utf-8")
     assert passes_main(args) == 2
     for path in passes:
         record_annotation_clip(path, package.clip, migration="revisor")
+        close_pass(path)
     assert passes_main(args) == 0
     output = capsys.readouterr()
     assert sha(package.clip) in output.out
