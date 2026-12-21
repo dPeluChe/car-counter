@@ -35,7 +35,7 @@ def package(tmp_path):
 
 def _vehicles(note):
     vehicle = empty_vehicle("H1")
-    vehicle.update(entry_frame=3, notes=note)
+    vehicle.update(entry_frame=3, end_frame=6, notes=note)
     return [vehicle]
 
 
@@ -114,7 +114,7 @@ def test_external_change_needs_a_declared_migration(package, capsys):
     first = _annotate(package, "a.csv", "uno")
     second = _annotate(package, "b.csv", "dos")
     with second.open("a", encoding="utf-8") as stream:
-        stream.write("H2,ligeros,auto,Oeste,,5,,,,,,,editado a mano\n")
+        stream.write("H2,ligeros,auto,Oeste,,5,,,,7,,,editado a mano\n")
     with pytest.raises(ValueError, match="migrate-clip-record"):
         record_annotation_clip(second, package.clip)
     record = record_annotation_clip(second, package.clip, migration="revisor: corrección de H2")

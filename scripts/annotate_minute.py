@@ -266,11 +266,15 @@ def main(argv=None):
     finally:
         source.close()
         cv2.destroyAllWindows()
+    pending = session.pending_closure()
     try:
-        close_pass(args.output)
+        close_pass(args.output, pending)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    if pending:
+        print(f"aviso: borrador con {len(pending)} vehículos pendientes; la pasada no está "
+              "lista para reconciliar hasta resolverlos", file=sys.stderr)
     print(f"pasada guardada en {args.output}: {len(session.vehicles)} vehículos")
     return 0
 

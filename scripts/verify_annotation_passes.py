@@ -8,6 +8,7 @@ anotaran dos personas distintas: eso lo firma el revisor.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +18,17 @@ from carcounter.annotation_seal import check_closed
 from carcounter.annotation_store import load_annotations
 from carcounter.calibrated_copy import same_file
 from carcounter.evaluation_clip import expected_clip_sha
+from carcounter.independent_evaluation import read_reference
+
+
+def _package_bounds(origin_manifest):
+    """Cuadros y fin de admisión del paquete junto al manifiesto, como al anotar."""
+    package = Path(origin_manifest).with_name("recorridos.json")
+    if not package.is_file():
+        return {}
+    data = json.loads(package.read_text(encoding="utf-8"))
+    return {"total_frames": (data.get("run") or {}).get("processed_frames"),
+            "admission_end": (data.get("selection") or {}).get("admission_end_frame")}
 
 
 def check_passes(passes, origin_manifest):
@@ -34,6 +46,10 @@ def check_passes(passes, origin_manifest):
         if not vehicles:
             raise ValueError(f"{annotation} no tiene vehículos anotados")
         data = check_closed(annotation)
+        try:
+            read_reference(annotation, **_package_bounds(origin_manifest))
+        except ValueError as error:
+            raise ValueError(f"{annotation} no la acepta el evaluador: {error}") from error
         if data.get("sha256") != expected:
             raise ValueError(f"{annotation} se anotó sobre otro clip")
         contents.add(data["csv_sha256"])
