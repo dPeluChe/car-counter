@@ -78,7 +78,7 @@ Con 5 px el umbral queda al nivel del ruido de la estimación (2 a 5 px en tomas
 
 Cómo usarlo:
 
-1. Dibujar zonas y exclusiones de cada tramo y guardar un perfil por tramo. La imagen de referencia de cada uno queda en el `--frames-dir` usado (para esta tabla: `output/segments_normal_10px/segments/tramo04_frame3601.jpg`). El configurador abre videos, no imágenes.
+1. Dibujar zonas y exclusiones de cada tramo y guardar un perfil por tramo. La imagen de referencia de cada uno queda en el `--frames-dir` usado (para esta tabla: `output/segments_normal_10px/segments/tramo04_frame3601.jpg`, borrada el 2026-12-21; se regenera con `make segment-video`). El configurador abre videos, no imágenes.
 2. Correr cada tramo con su perfil: `main.py --video assets/glorieta_normal.mp4 --start-frame <inicio> --max-frames <frames>`. Los frames de los eventos se cuentan desde `--start-frame`; el JSON guarda `run.start_frame`.
 3. Los tramos `transition` no se cuentan hasta tener corrección geométrica (TODO-029).
 

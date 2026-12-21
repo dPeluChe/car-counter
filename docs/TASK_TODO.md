@@ -8,15 +8,16 @@ Las tareas sin `added:` son heredadas, de fecha desconocida.
 
 Decisión del responsable: primero ordenar carpetas, salidas y documentos; después retomar la herramienta del operador (TODO-060 a TODO-063) sobre una base estable.
 
-## TODO-064 · Estructura por proyecto y limpieza de salidas `added: 2026-12-21`
+## TODO-064 · Estructura por cliente, proyecto y vuelo, y limpieza `added: 2026-12-21`
 
-**P0 · Rama `docs/validacion-visual-aforo` (PR #43).** Hoy todo cae en `output/` plano (113 entradas, 2.4 GB) mezclando corridas, revisiones de agentes, renders y evidencia congelada.
+**P0 · Rama `docs/validacion-visual-aforo` (PR #43).** Antes todo caía en `output/` plano (113 entradas, 2.4 GB) y los videos sueltos en `assets/`.
 
-- [x] Limpieza de `output/` aprobada por el responsable (2026-12-21): de 113 entradas a 16, 2.4 GB → 1.0 GB, más 87 MB de renders en la raíz. Quedan la evidencia congelada, la caché de calibración, los reportes de review y `aerial_low_conf.sqlite` (`make replay-aerial`). Los informes de RESEARCH anteriores citan salidas que ya no existen: son históricos.
-- [x] `proyectos/<id>/` con `proyecto.json`, `videos/`, `perfiles/`, `cache/`, `corridas/`, `revisiones/` e `informes/`; `scripts/project.py` y `main.py --project`. Guía: [PROJECTS.md](GUIDES/PROJECTS.md).
-- [x] Glorieta actual registrada como `glorieta-piloto` con enlaces: la evidencia congelada no se movió y conserva sus hashes.
-- [ ] Pendiente: `assets/` (`graphics*.png`, `traffic_cam.mp4` y `test_2.mp4` sin uso) y los cinco `config/*.json` sin referencias. El responsable no aprobó tocarlos en esta ronda.
-- [ ] Que el configurador Tk y el anotador lean y guarden en el proyecto.
+- [x] Limpieza de `output/` aprobada por el responsable: de 113 entradas a 16, 2.4 GB → 1.0 GB, más 87 MB de renders en la raíz. Quedan la evidencia congelada, las cachés, los reportes de review y `aerial_low_conf.sqlite` (`make replay-aerial`).
+- [x] `clients/<cliente>/projects/<proyecto>/flights/<vuelo>` con `scripts/project.py` y `main.py --project`; perfiles por proyecto; videos, cachés, corridas y revisiones por vuelo. Guía: [PROJECTS.md](GUIDES/PROJECTS.md).
+- [x] Videos registrados como vuelos sin duplicarlos: los del disco externo se enlazan y los locales se trasladaron. Los de prueba ajenos al cliente van en `demos`. `assets/` conserva `mask.png` y enlaces de compatibilidad. Se retiraron del repositorio `traffic_cam.mp4` y `graphics*.png`, y se borraron `archive/` y cinco perfiles de `config/` sin uso.
+- [x] Documentación al día: README, [VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.md) con resumen vigente y notas anteriores archivadas, índice de reviews, `scripts/README.md`.
+- [ ] Que el configurador Tk, el asistente y el anotador lean y guarden en el vuelo.
+- [ ] Nombre definitivo del proyecto piloto (hoy `glorieta-piloto`) y fechas de cada vuelo.
 
 ## TODO-065 · Revisión de pruebas automatizadas `added: 2026-12-21`
 
@@ -539,7 +540,7 @@ Desde 2026-09-14 `tests/test_api.py` corre completo con `TestClient` (incluye `e
 
 ### TODO-022: Evaluación de supervision
 
-**Prioridad:** investigación diferida. El [informe](RESEARCH/SUPERVISION_EVAL.md) propone descartar la migración completa.
+**Prioridad:** investigación diferida. El [informe](RESEARCH/SUPERVISION_EVAL_2026_04_15.md) propone descartar la migración completa.
 
 - [ ] Si se retoma una migración, contrastar la API que se vaya a instalar y medir contra el mismo perfil/video; el informe no ejecutó benchmark ni prototipo.
 - [ ] Registrar decisión con evidencia de mantenimiento o comportamiento, sin tratar estimaciones de milisegundos como tiempos medidos.

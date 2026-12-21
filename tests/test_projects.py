@@ -1,6 +1,5 @@
 import json
 from datetime import datetime
-from types import SimpleNamespace
 
 import pytest
 
@@ -8,84 +7,114 @@ from carcounter import projects
 from main import build_parser
 from scripts import project as project_cli
 
+FLIGHT = "cliente-a/glorieta-x/vuelo-01"
+
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    folder = tmp_path / "proyectos"
-    monkeypatch.setenv("CARCOUNTER_PROJECTS_DIR", str(folder))
+    folder = tmp_path / "clients"
+    monkeypatch.setenv("CARCOUNTER_CLIENTS_DIR", str(folder))
     return folder
 
 
-def _project(root, tmp_path):
-    projects.create_project("glorieta-x", name="Glorieta X", site_type="glorieta")
+def _study(tmp_path):
+    projects.create_client("cliente-a", name="Cliente A")
+    projects.create_project("cliente-a/glorieta-x", name="Glorieta X", site_type="roundabout")
+    projects.create_flight(FLIGHT, date="2026-11-04")
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"v")
     profile = tmp_path / "perfil.json"
     profile.write_text('{"zones": {}}')
-    projects.add_item("glorieta-x", "video", video)
-    projects.add_item("glorieta-x", "perfil", profile, name="v1")
-    return root / "glorieta-x"
+    projects.add_item(FLIGHT, "video", video)
+    projects.add_item("cliente-a/glorieta-x", "profile", profile, name="v1")
+    return projects.ref_dir("cliente-a/glorieta-x")
 
 
-def test_create_project_builds_layout_and_rejects_duplicates(root):
-    data = projects.create_project("calle-1", name="Calle 1", site_type="calle")
-    assert data["tipo"] == "calle"
-    assert all((root / "calle-1" / sub).is_dir() for sub in projects.SUBDIRS)
-    with pytest.raises(FileExistsError):
-        projects.create_project("calle-1", name="otra", site_type="calle")
+def test_tree_layout(root, tmp_path):
+    base = _study(tmp_path)
+    assert all((base / sub).is_dir() for sub in projects.PROJECT_DIRS)
+    flight = base / "flights" / "vuelo-01"
+    assert all((flight / sub).is_dir() for sub in projects.FLIGHT_DIRS)
+    assert (flight / "videos" / "clip.mp4").is_symlink()
+    assert not (base / "profiles" / "v1.json").is_symlink()
+    assert projects.list_tree() == ["cliente-a", "cliente-a/glorieta-x", FLIGHT]
 
 
-@pytest.mark.parametrize("bad", ["", "A", "../x", "con espacio", "x" * 70])
-def test_invalid_ids_are_rejected(root, bad):
+def test_parents_must_exist_and_nothing_is_replaced(root, tmp_path):
     with pytest.raises(ValueError):
-        projects.create_project(bad, name="n", site_type="calle")
-
-
-def test_unknown_site_type_is_rejected(root):
-    with pytest.raises(ValueError):
-        projects.create_project("plaza", name="n", site_type="plaza")
-
-
-def test_videos_are_linked_profiles_copied_and_never_replaced(root, tmp_path):
-    base = _project(root, tmp_path)
-    assert (base / "videos" / "clip.mp4").is_symlink()
-    assert not (base / "perfiles" / "v1.json").is_symlink()
-    _, data = projects.load_project("glorieta-x")
-    assert data["video_principal"] == "clip" and data["perfil_activo"] == "v1"
+        projects.create_project("nadie/p1", name="p", site_type="street")
+    _study(tmp_path)
     with pytest.raises(FileExistsError):
-        projects.add_item("glorieta-x", "perfil", tmp_path / "perfil.json", name="v1")
+        projects.create_flight(FLIGHT)
+    with pytest.raises(FileExistsError):
+        projects.add_item("cliente-a/glorieta-x", "profile", tmp_path / "perfil.json", name="v1")
+    with pytest.raises(ValueError):
+        projects.add_item("cliente-a/glorieta-x", "video", tmp_path / "clip.mp4")
+
+
+@pytest.mark.parametrize("bad", ["", "cliente-a", "a/b/c/d", "MAYUS/x", "eps/../x", "eps/con espacio"])
+def test_invalid_refs(root, bad):
+    with pytest.raises(ValueError):
+        projects.split_ref(bad)
+
+
+def test_move_relocates_local_file_instead_of_linking(root, tmp_path):
+    _study(tmp_path)
+    local = tmp_path / "local.mp4"
+    local.write_bytes(b"x")
+    target = projects.add_item(FLIGHT, "video", local, name="recorte", move=True)
+    assert not local.exists() and target.is_file() and not target.is_symlink()
+
+
+def test_unknown_site_type(root):
+    projects.create_client("cliente-a", name="Cliente A")
+    with pytest.raises(ValueError):
+        projects.create_project("cliente-a/plaza", name="n", site_type="plaza")
 
 
 def test_apply_project_fills_defaults_and_keeps_explicit_paths(root, tmp_path):
-    base = _project(root, tmp_path)
-    (base / "cache" / "det.sqlite").write_bytes(b"")
+    base = _study(tmp_path)
+    flight = base / "flights" / "vuelo-01"
+    (flight / "cache" / "det.sqlite").write_bytes(b"")
     parser = build_parser()
-    args = parser.parse_args(["--project", "glorieta-x", "--run-label", "oeste",
+    args = parser.parse_args(["--project", FLIGHT, "--run-label", "oeste",
                               "--output-journeys-csv", "recorridos.csv",
                               "--output-csv", str(tmp_path / "fuera.csv"),
                               "--replay-detections", "det.sqlite"])
     run = projects.apply_project(args, parser)
-    assert run.parent == base / "corridas" and run.name.endswith("-oeste")
-    assert args.config == str(base / "perfiles" / "v1.json")
-    assert args.video == str(base / "videos" / "clip.mp4")
+    assert run.parent == flight / "runs" and run.name.endswith("-oeste")
+    assert args.config == str(base / "profiles" / "v1.json")
+    assert args.video == str(flight / "videos" / "clip.mp4")
     assert args.output_json == str(run / "results.json")
     assert args.output == str(run / "render.mp4")
     assert args.output_journeys_csv == str(run / "recorridos.csv")
     assert args.output_csv == str(tmp_path / "fuera.csv")
-    assert args.replay_detections == str(base / "cache" / "det.sqlite")
-    assert json.loads((run / projects.RUN_FILE).read_text())["proyecto"] == "glorieta-x"
+    assert args.replay_detections == str(flight / "cache" / "det.sqlite")
+    assert json.loads((run / projects.RUN_FILE).read_text())["flight"] == FLIGHT
 
 
-def test_profile_and_video_can_be_named_from_the_project(root, tmp_path):
-    base = _project(root, tmp_path)
+def test_flight_profile_overrides_project_default_and_names_resolve(root, tmp_path):
+    base = _study(tmp_path)
     other = tmp_path / "otro.json"
     other.write_text("{}")
-    projects.add_item("glorieta-x", "perfil", other, name="v2")
+    projects.add_item("cliente-a/glorieta-x", "profile", other, name="v2")
+    projects.set_default(FLIGHT, "profile", "v2")
     parser = build_parser()
-    args = parser.parse_args(["--project", "glorieta-x", "--config", "v2", "--video", "clip"])
+    args = parser.parse_args(["--project", FLIGHT])
     projects.apply_project(args, parser)
-    assert args.config == str(base / "perfiles" / "v2.json")
-    assert args.video == str(base / "videos" / "clip.mp4")
+    assert args.config == str(base / "profiles" / "v2.json")
+    args = parser.parse_args(["--project", FLIGHT, "--config", "v1", "--video", "clip"])
+    projects.apply_project(args, parser)
+    assert args.config == str(base / "profiles" / "v1.json")
+    with pytest.raises(ValueError):
+        projects.set_default(FLIGHT, "profile", "no-existe")
+
+
+def test_project_without_flight_is_rejected(root, tmp_path):
+    _study(tmp_path)
+    parser = build_parser()
+    with pytest.raises(SystemExit):
+        projects.apply_project(parser.parse_args(["--project", "cliente-a/glorieta-x"]), parser)
 
 
 def test_apply_project_without_flag_changes_nothing(root):
@@ -97,21 +126,23 @@ def test_apply_project_without_flag_changes_nothing(root):
 
 
 def test_run_dirs_never_collide(root, tmp_path):
-    _project(root, tmp_path)
+    _study(tmp_path)
     moment = datetime(2026, 12, 21, 10, 0, 0)
-    projects.new_run_dir("glorieta-x", now=moment)
-    with pytest.raises(FileExistsError):
-        projects.new_run_dir("glorieta-x", now=moment)
+    first = projects.new_run_dir(FLIGHT, now=moment)
+    second = projects.new_run_dir(FLIGHT, now=moment)
+    assert first != second and second.name == first.name + "-2"
 
 
 def test_cli_round_trip(root, tmp_path, capsys):
     video = tmp_path / "v.mp4"
     video.write_bytes(b"v")
-    assert project_cli.main(["nuevo", "calle-2", "--nombre", "Calle 2", "--tipo", "calle"]) == 0
-    assert project_cli.main(["agregar", "calle-2", "video", str(video)]) == 0
-    assert project_cli.main(["usar", "calle-2", "perfil", "nada"]) == 2
+    assert project_cli.main(["client", "demos", "--name", "Demos"]) == 0
+    assert project_cli.main(["project", "demos/autopista", "--name", "A", "--site-type", "street"]) == 0
+    assert project_cli.main(["flight", "demos/autopista/camara-fija"]) == 0
+    assert project_cli.main(["add", "demos/autopista/camara-fija", "video", str(video)]) == 0
+    assert project_cli.main(["use", "demos/autopista/camara-fija", "video", "nada"]) == 2
     capsys.readouterr()
-    assert project_cli.main(["info", "calle-2"]) == 0
+    assert project_cli.main(["info", "demos/autopista/camara-fija"]) == 0
     info = json.loads(capsys.readouterr().out)
-    assert info["video_principal"] == "v" and info["corridas"] == []
-    assert project_cli.main(["info", "no-existe"]) == 2
+    assert info["main_video"] == "v" and info["runs"] == []
+    assert project_cli.main(["info", "demos/no-existe"]) == 2

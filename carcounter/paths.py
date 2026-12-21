@@ -39,9 +39,9 @@ class Paths:
         return self.root / "output" / "benchmarks"
 
     @property
-    def projects_dir(self) -> Path:
-        override = os.environ.get("CARCOUNTER_PROJECTS_DIR")
-        return Path(override) if override else self.root / "proyectos"
+    def clients_dir(self) -> Path:
+        override = os.environ.get("CARCOUNTER_CLIENTS_DIR")
+        return Path(override) if override else self.root / "clients"
 
     @property
     def data_dir(self) -> Path:

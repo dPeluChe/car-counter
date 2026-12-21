@@ -1,43 +1,61 @@
-# Proyectos de estudio
+# Clientes, proyectos y vuelos
 
-Un proyecto es un sitio medido (glorieta o calle) con todo lo que se produce sobre él. Vive en `proyectos/<id>/`, ignorado por Git: contiene videos y datos del cliente. Para guardarlo en otro disco, define `CARCOUNTER_PROJECTS_DIR`.
+Todo lo que se mide vive en `clients/`, ignorado por Git: contiene videos y datos del cliente. Para guardarlo en otro disco, define `CARCOUNTER_CLIENTS_DIR`.
+
+- **Cliente**: quien encarga los estudios; `demos` agrupa videos de prueba ajenos a clientes.
+- **Proyecto**: un sitio medido, de tipo `roundabout` (glorieta) o `street` (calle o intersección). Guarda sus perfiles de zonas e informes.
+- **Vuelo**: una captura de video del sitio (fecha, altura, encuadre). Guarda videos, cachés de detección, corridas y revisiones.
 
 ```
-proyectos/<id>/
-  proyecto.json   nombre, tipo, ubicación, catálogo y elementos por defecto
-  videos/         enlaces a los videos originales (no se copian)
-  perfiles/       zonas y accesos; copias versionadas, nunca se reemplazan
-  cache/          enlaces a cachés de detecciones (.sqlite) para replay
-  corridas/       una carpeta por ejecución: <AAAAMMDD-HHMMSS>[-etiqueta]/
-  revisiones/     anotaciones, reconciliación, evaluación y reportes de review
-  informes/       entregables del estudio
+clients/<cliente>/
+  client.json
+  projects/<proyecto>/
+    project.json            nombre, tipo, ubicación, perfiles y perfil activo
+    profiles/               zonas y accesos; copias versionadas, nunca se reemplazan
+    reports/                entregables del estudio
+    flights/<vuelo>/
+      flight.json           fecha, notas, videos, video principal y perfil del vuelo
+      videos/               enlaces a los originales o el archivo local trasladado
+      cache/                cachés de detecciones (.sqlite) para replay
+      runs/<AAAAMMDD-HHMMSS>[-etiqueta]/   una carpeta por ejecución, con run.json
+      reviews/              anotaciones, evaluaciones y reportes de review
 ```
 
-Cada corrida guarda `corrida.json` con comando, perfil, video y caché usados, y sus salidas: `results.json`, `render.mp4` si se renderiza, y las que se pidan con ruta relativa.
+## Datos locales
+
+El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el repositorio es público: `env/bin/python scripts/project.py list` lo muestra.
+
+`assets/` conserva solo `mask.png` y enlaces de compatibilidad para el Makefile, los valores por defecto y los paquetes congelados (`glorieta_normal.mp4`, `glorieta_test1min.mp4`, `glorieta_fast.MP4`). Un video nuevo entra a su vuelo, no a `assets/`.
+
+`output/` guarda solo la evidencia congelada anterior a esta estructura; sus manifiestos citan esas rutas, por eso se enlaza desde `reviews/` y no se mueve.
 
 ## Comandos
 
 ```bash
-env/bin/python scripts/project.py nuevo calle-reforma --nombre "Reforma y Juárez" --tipo calle
-env/bin/python scripts/project.py agregar calle-reforma video assets/reforma.mp4
-env/bin/python scripts/project.py agregar calle-reforma perfil config/config.json --nombre v1
-env/bin/python scripts/project.py agregar calle-reforma cache output/detecciones.sqlite --nombre completo
-env/bin/python scripts/project.py usar calle-reforma perfil v1
-env/bin/python scripts/project.py info calle-reforma
+env/bin/python scripts/project.py client cliente-a --name "Cliente A"
+env/bin/python scripts/project.py project cliente-a/cruce-norte --name "Cruce norte" --site-type street
+env/bin/python scripts/project.py flight cliente-a/cruce-norte/vuelo-02 --date 2027-01-15
+env/bin/python scripts/project.py add cliente-a/cruce-norte/vuelo-02 video /Volumes/<disco>/video.mp4
+env/bin/python scripts/project.py add cliente-a/cruce-norte profile config/config.json --name v1
+env/bin/python scripts/project.py use cliente-a/cruce-norte/vuelo-02 profile v1
+env/bin/python scripts/project.py list
+env/bin/python scripts/project.py info cliente-a/cruce-norte/vuelo-02
 ```
 
-Con `main.py --project <id>`:
+`add ... video` enlaza el archivo; con `--move` lo traslada al vuelo (para archivos locales, así no se duplican).
 
-- sin `--config` usa el perfil activo; `--config <nombre>` elige otro perfil del proyecto;
-- sin `--video` usa el video principal; `--video <nombre>` elige otro;
-- `--replay-detections <archivo>` busca primero en `cache/`;
-- toda salida con ruta relativa (`--output-journeys-csv recorridos.csv`) va a la corrida nueva; las absolutas se respetan;
-- `--run-label` nombra la corrida.
+Con `main.py --project <cliente>/<proyecto>/<vuelo>`:
 
-Ejemplo, el piloto de seis accesos sobre el tramo de calibración:
+- sin `--config` usa el perfil del vuelo o, si no tiene, el activo del proyecto; `--config <nombre>` elige otro perfil del proyecto;
+- sin `--video` usa el video principal; `--video <nombre>` elige otro del vuelo;
+- `--replay-detections <archivo>` busca en `cache/` del vuelo y `--record-detections <archivo>` graba ahí;
+- toda salida con ruta relativa va a la corrida nueva; las absolutas se respetan;
+- `--run-label` nombra la corrida; dos corridas en el mismo segundo reciben sufijo `-2`.
+
+Ejemplo: el piloto de seis accesos sobre el tramo de calibración.
 
 ```bash
-env/bin/python main.py --project glorieta-piloto --run-label piloto-6-accesos \
+env/bin/python main.py --project <cliente>/glorieta-piloto/alto-13min --run-label piloto-6-accesos \
   --config exploratorio-6-accesos --replay-detections calibracion-5396.sqlite \
   --start-frame 5396 --max-frames 4500 --headless --no-save \
   --journey-admission-frames 1799 --journey-followup-frames 2701 \
@@ -48,5 +66,5 @@ env/bin/python main.py --project glorieta-piloto --run-label piloto-6-accesos \
 ## Reglas
 
 1. Un perfil agregado no se edita: una geometría nueva es otro perfil con otro nombre.
-2. Las revisiones congeladas (`output/validacion-independiente`, `output/anotacion-172c6d8`) se enlazan, no se mueven: sus manifiestos y la documentación citan esas rutas.
+2. Las revisiones congeladas se enlazan, no se mueven.
 3. Sin `--project`, `main.py` conserva su comportamiento anterior.

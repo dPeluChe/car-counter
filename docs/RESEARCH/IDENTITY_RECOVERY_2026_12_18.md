@@ -1,5 +1,7 @@
 # Recuperación de identidad sobre la caché del acceso oeste — 2026-12-18
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 ## Alcance
 
 Evaluación en modo diagnóstico y recuperación de los cuatro recorridos sin salida de la regresión del acceso oeste. Se usó la misma caché `output/agent-check-final/observaciones.csv` y el paquete `output/agent-check-final/recorridos.json`, sin inferencia nueva y sin revisión humana. La recuperación automática permanece apagada por defecto.

@@ -1,5 +1,7 @@
 # Correcciones del tercer review (`4e7843d`): evidencia y reproducción
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 2026-12-18. Índice de verificación de la sexta entrega (TODO-052), sobre los hallazgos del tercer informe (`output/review-4e7843d/INFORME.md`, local no versionado; evidencias en `output/review-4e7843d/evidencias.zip`). Cada reproducción del reviewer tiene aquí su corrección y su regresión versionada. Suite: 820 pruebas en `fix/review-evaluator-hardening`.
 
 ## Estado por hallazgo
