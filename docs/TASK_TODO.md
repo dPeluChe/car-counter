@@ -152,7 +152,8 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 - [ ] Sobre el original sin marcas, asignar una clave humana por auto y anotar acceso, carril, cuadro de entrada, puntos de control dentro del anillo, salida y cuadro final. Incluir omitidos, autos sobre el borde inicial y salidas posteriores al minuto. Separar casos indeterminables y explicar su tratamiento en los denominadores. Evaluar motos y pesados aparte del ensayo de ligeros.
 - [ ] Corregir todas las cajas/clases del alcance en LabelMe u otro editor compatible; añadir también autos omitidos. Registrar revisor, fecha y alcance antes de marcar `flags.reviewed=true`.
 - [ ] Contar eventos humanos independientemente del overlay: frame, ruta/sentido, clase y casos incompletos; no copiar eventos predichos a la referencia.
-- [ ] Antes de las dos pasadas, acordar qué salidas se anotan. El perfil congelado define siete, pero el plano y las instrucciones solo dibujan tres. Con `--project` el anotador ofrece las siete; falta fijar el borde de cruce de las otras cuatro y regenerar el plano.
+- [x] Salidas a anotar: las siete del perfil, por decisión del responsable (2026-12-21). El plano y las instrucciones las numeran con la tecla del anotador; los bordes de Norte, Derecha superior y Derecha inferior no cambiaron.
+- [ ] Confirmar sobre el plano los bordes propuestos de Norte lateral, Diagonal izquierda, Sur y Retorno oeste antes de empezar, y dejar constancia al firmar los criterios.
 - [ ] Hacer las dos pasadas independientes, cerrar cada sesión con `q`, comprobarlas con `scripts/verify_annotation_passes.py`, copiar el `sha256` del clip a `referencia.clip_sha256` y firmar los criterios.
 - [ ] Acordar márgenes al inicio/final del tramo y el trato de vehículos que ya están dentro del encuadre.
 - [ ] Contar eventos humanos con grupos EPS en dos pasadas o por dos personas y reconciliar diferencias antes de `reviewed=true`.

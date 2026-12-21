@@ -9,8 +9,22 @@ revisión. Cada pasada se hace sin ver la otra.
 
 Cada vehículo que **entra a la glorieta por el acceso Oeste** durante el clip,
 desde su entrada hasta su salida o hasta que deja de verse. Vehículos de
-otros accesos no se anotan. Los destinos posibles son tres: **Norte**,
-**Derecha superior** y **Derecha inferior** (ver el plano).
+otros accesos no se anotan. Los destinos son las **siete salidas** del perfil:
+
+| Tecla | Salida |
+|---|---|
+| `1` | Norte |
+| `2` | Derecha superior |
+| `3` | Derecha inferior |
+| `4` | Norte lateral |
+| `5` | Diagonal izquierda |
+| `6` | Sur |
+| `7` | Retorno oeste |
+
+El plano lleva el mismo número en cada salida. Si un vehículo sale por otra
+calle, márcalo indeterminado (`i`) y escribe por dónde salió en las notas (`t`).
+
+Los planos y paquetes anteriores solo mostraban tres salidas: no los uses.
 
 ## Numeración de cuadros
 
@@ -21,7 +35,7 @@ registra en todas las marcas.
 ## Las líneas de cruce
 
 El plano `plano-lineas.png` muestra las líneas que definen el conteo. Cada
-zona se dibuja tenue y **el borde grueso es la línea de cruce acordada**:
+zona se dibuja con línea fina y **el borde grueso es la línea de cruce**:
 el borde de la bocacalle, con una flecha que indica el sentido de marcha.
 
 **Regla de cruce congelada** — la misma para todos los anotadores:
@@ -36,9 +50,10 @@ el borde de la bocacalle, con una flecha que indica el sentido de marcha.
 
 - **ENTRADA Oeste** (verde): la entrada cuenta cuando el centro cruza el
   borde grueso hacia el anillo.
-- **SALIDA Norte / Derecha superior / Derecha inferior**: la salida cuenta
-  cuando el centro cruza el borde grueso del color correspondiente hacia
-  esa bocacalle.
+- **SALIDA** (números 1 a 7): la salida cuenta cuando el centro cruza el
+  borde grueso del color correspondiente hacia esa bocacalle.
+- Si el vehículo sale por un carril que el borde no alcanza a cubrir, usa la
+  prolongación de esa misma línea.
 
 Estudia el plano antes de empezar y tenlo a la mano: es la imagen de
 práctica con los bordes exactos. El criterio es tu juicio sobre el video,
@@ -63,16 +78,14 @@ Estos casos se analizan aparte; no se borran ni se fuerzan.
 ## Flujo con la herramienta
 
 ```
-env/bin/python scripts/annotate_minute.py \
-  --video output/validacion-independiente/minuto-reservado.mp4 \
-  --output output/validacion-independiente/referencia-pasada-N.csv \
-  --journey-package output/validacion-independiente/recorridos.json
+env/bin/python scripts/annotate_minute.py --project <cliente>/<proyecto>/<vuelo> \
+  --review validacion-independiente --pass N
 ```
 
-Si el paquete está en un vuelo, `--project <vuelo> --review <paquete> --pass N`
-sustituye esas tres rutas ([guía](PROJECTS.md)). Ese modo ofrece todas las salidas
-del perfil, no solo las tres del plano: no lo uses en las pasadas oficiales hasta
-que se acuerde el borde de cruce de las demás (TODO-028).
+`N` es 1 o 2. El archivo de la pasada y el plano quedan en
+`reviews/pasadas-validacion-independiente/` del vuelo ([guía](PROJECTS.md)). El
+plano se regenera con `scripts/render_annotator_map.py` y las mismas opciones
+`--project` y `--review`.
 
 El paquete fija el corte de admisión (cuadro 1799): la pantalla muestra
 `[admision]` hasta ese cuadro y `[seguimiento]` después, con exactamente la
@@ -86,8 +99,7 @@ a mano; si alguna vez difiere del paquete la herramienta se niega a arrancar.
    del anillo: clic sobre el centro del vehículo y `c` en cada uno. En
    pelotones conviene más separación entre los puntos.
 4. Cuando cruce una salida: clic sobre el vehículo en el cuadro del cruce y
-   `1` (Norte), `2` (Derecha superior) o `3` (Derecha inferior). Si se pierde
-   sin salir, `0` y luego `b` en el último cuadro visible.
+   el número de esa salida en el plano (`1` a `7`). Si se pierde sin salir, `0` y luego `b` en el último cuadro visible.
 5. Cambia de vehículo con `[`/`]`. Las teclas `g` (grupo: ligero, pesado,
    dos ruedas) y `v` (clase visible) ajustan la clasificación del vehículo
    actual. `k` cicla el carril (A, B, C) y `t` abre el texto de notas para

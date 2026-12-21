@@ -12,20 +12,25 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import unicodedata
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cv2
 import numpy as np
 
+from carcounter.flight_workspace import annotation_inputs, exit_destinations
+
 ENTRY_COLOR = (60, 200, 60)
-EXIT_COLORS = [(60, 160, 240), (240, 180, 60), (200, 90, 220), (90, 220, 200)]
+EXIT_COLORS = [(220, 90, 230), (40, 150, 255), (255, 190, 60), (60, 230, 230), (90, 90, 255),
+               (200, 255, 120), (255, 120, 160)]
 
 
 def zone_geometry(package, minute_exits=None):
     """Geometría neutral del paquete: zonas con su rol, nada de resultados.
 
-    ``minute_exits`` limita las salidas a las del protocolo del minuto; las
-    demás líneas de la glorieta no se anotan en esta validación.
+    ``minute_exits`` limita las salidas; sin él van todas las del perfil.
     """
     snapshot = (package.get("run") or {}).get("config_snapshot") or {}
     zones = snapshot.get("zones") or {}
@@ -83,69 +88,108 @@ def crossing_edge(points, center):
     return {"edge": best[1], "middle": best[2]}
 
 
-def _draw_zone(canvas, overlay, item, color, center, direction):
-    """Polígono tenue con el borde de cruce resaltado y flecha de marcha."""
-    points = np.array(item["points"], dtype=np.int32)
-    cv2.fillPoly(overlay, [points], color)
-    cv2.polylines(canvas, [points], True, color, 1)
+def _outward(edge, center):
+    """Normal unitaria del borde, del anillo hacia la calle."""
+    (ax, ay), (bx, by) = edge
+    length = max(((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5, 1.0)
+    nx, ny = (by - ay) / length, (ax - bx) / length
+    middle = ((ax + bx) / 2.0, (ay + by) / 2.0)
+    away = (middle[0] - center[0]) * nx + (middle[1] - center[1]) * ny
+    return (nx, ny) if away >= 0 else (-nx, -ny)
+
+
+def _badge(canvas, position, text, color):
+    cv2.circle(canvas, position, 19, (20, 20, 20), -1)
+    cv2.circle(canvas, position, 19, color, 3)
+    (width, height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    cv2.putText(canvas, text, (position[0] - width // 2, position[1] + height // 2),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+
+
+def _draw_zone(canvas, item, color, center, direction, mark):
+    """Polígono fino, borde de cruce grueso, flecha de marcha y la tecla del anotador."""
+    cv2.polylines(canvas, [np.array(item["points"], dtype=np.int32)], True, color, 1)
     crossing = crossing_edge(item["points"], center)
-    label = "ENTRADA" if direction == "entry" else "SALIDA"
-    if crossing is not None:
-        a, b = crossing["edge"]
-        middle = crossing["middle"]
-        outward = (middle[0] - center[0], middle[1] - center[1])
-        length = max((outward[0] ** 2 + outward[1] ** 2) ** 0.5, 1.0)
-        unit = (outward[0] / length, outward[1] / length)
-        span = 60.0
-        outside = (int(middle[0] + unit[0] * span), int(middle[1] + unit[1] * span))
-        inside = (int(middle[0] - unit[0] * span), int(middle[1] - unit[1] * span))
-        tail, tip = (outside, inside) if direction == "entry" else (inside, outside)
-        cv2.line(canvas, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), color, 6)
-        cv2.arrowedLine(canvas, tail, tip, color, 3, tipLength=0.15)
-        cv2.putText(canvas, f"{label} {item['label']}", (int(a[0]), int(a[1])),
-                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
-    else:
-        anchor = tuple(points[0])
-        cv2.putText(canvas, f"{label} {item['label']}", anchor,
-                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)
+    a, b = crossing["edge"]
+    x, y = crossing["middle"]
+    ux, uy = _outward(crossing["edge"], center)
+    outside = (int(x + ux * 45), int(y + uy * 45))
+    inside = (int(x - ux * 35), int(y - uy * 35))
+    tail, tip = (outside, inside) if direction == "entry" else (inside, outside)
+    cv2.line(canvas, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), color, 5)
+    cv2.arrowedLine(canvas, tail, tip, color, 2, tipLength=0.2)
+    _badge(canvas, (int(x + ux * 72), int(y + uy * 72)), mark, color)
 
 
-def render_map(frame, geometry):
-    """Dibuja las líneas sobre el cuadro con rótulos ASCII (OpenCV no usa UTF-8)."""
+def _ascii(text):
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
+def _draw_legend(canvas, rows):
+    cv2.rectangle(canvas, (0, 0), (470, 62 + 34 * len(rows)), (20, 20, 20), -1)
+    cv2.putText(canvas, "Bordes de cruce (centro del vehiculo)", (14, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.68, (255, 255, 255), 2)
+    for index, (mark, text, color) in enumerate(rows):
+        y = 68 + 34 * index
+        cv2.line(canvas, (14, y - 7), (48, y - 7), color, 6)
+        cv2.putText(canvas, f"{mark}  {_ascii(text)}", (62, y),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2)
+
+
+def render_map(frame, geometry, keys=None):
+    """Líneas sobre el cuadro; ``keys`` es {salida: tecla} del anotador."""
     canvas = frame.copy()
-    overlay = frame.copy()
     center = ring_center(geometry)
+    rows = []
     for item in geometry["entries"]:
-        _draw_zone(canvas, overlay, item, ENTRY_COLOR, center, "entry")
+        _draw_zone(canvas, item, ENTRY_COLOR, center, "entry", "E")
+        rows.append(("E", f"ENTRADA {item['label']}", ENTRY_COLOR))
+    exits = []
     for index, item in enumerate(geometry["exits"]):
+        exits.append(((keys or {}).get(item["label"], str(index + 1)), item))
+    for index, (mark, item) in enumerate(sorted(exits, key=lambda pair: pair[0])):
         color = EXIT_COLORS[index % len(EXIT_COLORS)]
-        _draw_zone(canvas, overlay, item, color, center, "exit")
-    blended = cv2.addWeighted(overlay, 0.10, canvas, 0.90, 0)
-    cv2.putText(blended, "Bordes de cruce acordados (centro del vehiculo) - sin resultados",
-                (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
-    return blended
+        _draw_zone(canvas, item, color, center, "exit", mark)
+        rows.append((mark, f"SALIDA {item['label']}", color))
+    _draw_legend(canvas, rows)
+    return canvas
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--package", required=True, help="recorridos.json del minuto (solo se lee la geometria)")
-    parser.add_argument("--clip", required=True, help="minuto-reservado.mp4")
+    parser.add_argument("--project", metavar="CLIENT/PROJECT/FLIGHT",
+                        help="vuelo: con --review deja el plano junto a las pasadas")
+    parser.add_argument("--review", help="paquete de anotación enlazado en reviews/ del vuelo")
+    parser.add_argument("--package", help="recorridos.json del minuto (solo se lee la geometria)")
+    parser.add_argument("--clip", help="minuto-reservado.mp4")
     parser.add_argument("--frame", type=int, default=900, help="cuadro del clip para el plano")
-    parser.add_argument("--output", required=True, help="plano-lineas.png de salida")
-    parser.add_argument("--zones-out", help="exporta la geometria neutral en JSON para annotate_minute --zones")
-    parser.add_argument("--exits", default="Norte,Derecha superior,Derecha inferior",
-                        help="salidas del protocolo, separadas por coma")
-    return parser.parse_args(argv)
+    parser.add_argument("--output", help="plano-lineas.png de salida")
+    parser.add_argument("--zones-out", help="exporta la geometria neutral en JSON")
+    parser.add_argument("--exits", help="solo estas salidas, separadas por coma; por defecto, todas")
+    args = parser.parse_args(argv)
+    if args.project:
+        if not args.review or args.package or args.clip or args.output:
+            parser.error("--project requiere --review y no admite --package, --clip ni --output")
+        try:
+            clip, package, target = annotation_inputs(args.project, args.review, 1)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        args.clip, args.package = str(clip), str(package)
+        args.output = str(target.with_name("plano-lineas.png"))
+    elif not (args.package and args.clip and args.output):
+        parser.error("se requieren --package, --clip y --output, o --project con --review")
+    return args
 
 
 def main(argv=None):
     args = parse_args(argv)
     package = json.loads(Path(args.package).read_text(encoding="utf-8"))
-    exits = {part.strip() for part in args.exits.split(",") if part.strip()}
+    exits = {part.strip() for part in args.exits.split(",") if part.strip()} if args.exits else None
     geometry = zone_geometry(package, exits)
-    if not geometry["entries"]:
-        print("error: el paquete no registra ninguna zona de entrada", file=sys.stderr)
+    if not geometry["entries"] or not geometry["exits"]:
+        print("error: el paquete no registra zonas de entrada y salida", file=sys.stderr)
         return 2
+    keys = {name: key for key, name in exit_destinations(package).items()}
     capture = cv2.VideoCapture(str(args.clip))
     capture.set(cv2.CAP_PROP_POS_FRAMES, args.frame - 1)
     ok, frame = capture.read()
@@ -153,8 +197,10 @@ def main(argv=None):
     if not ok:
         print(f"error: no se pudo leer el cuadro {args.frame} del clip", file=sys.stderr)
         return 2
-    rendered = render_map(frame, geometry)
-    cv2.imwrite(str(args.output), rendered)
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(args.output), render_map(frame, geometry, keys)):
+        print(f"error: no se pudo escribir {args.output}", file=sys.stderr)
+        return 2
     if args.zones_out:
         Path(args.zones_out).write_text(
             json.dumps(geometry, ensure_ascii=False, indent=2), encoding="utf-8")

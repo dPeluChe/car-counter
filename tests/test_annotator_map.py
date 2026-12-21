@@ -63,3 +63,9 @@ def test_map_has_no_prediction_content():
     geometry = zone_geometry(package)
     assert "events" not in geometry and "journeys" not in geometry
     assert geometry["entries"][0]["label"] == "Oeste"
+
+
+def test_arrow_points_out_across_the_edge():
+    from scripts.render_annotator_map import _outward
+    assert _outward(((10, 0), (10, 20)), (0, 0)) == (1.0, 0.0)
+    assert _outward(((10, 20), (10, 0)), (50, 10)) == (-1.0, 0.0)
