@@ -18,6 +18,9 @@ from carcounter.street_marks import mark_code, marked_exits, travel_direction
 LINE_REACH = 60
 # Los carriles distan unos 16 px: un radio mayor confunde autos vecinos con un doble clic
 DOUBLE_CLICK_FRAMES, DOUBLE_CLICK_PX = 8, 6
+SAME_CAR_FRAMES, SAME_CAR_PX = 2, 9
+# El clic con el video corriendo puede llegar tarde: el primer clic en pausa corrige la entrada
+EARLY_CLICK = 30
 
 
 def _distance_to_segment(point, line):
@@ -154,8 +157,19 @@ class CountPass:
             raise ValueError("ese momento es anterior a la entrada del auto")
 
     def _do_point(self, body, vehicle):
-        self._after_entry(vehicle)
-        self.session.set_pending_position(*self._position(body))
+        session, spot = self.session, self._position(body)
+        for other in session.vehicles:
+            if other is not vehicle and any(
+                    abs(point["frame"] - session.frame) <= SAME_CAR_FRAMES
+                    and math.dist((point["x"], point["y"]), spot) <= SAME_CAR_PX
+                    for point in other["control_points"]):
+                raise ValueError(f"ese parece ser el auto {other['key'][1:]}: si lo contaste dos veces, borra uno")
+        early = (vehicle["entry_frame"] or 0) - session.frame
+        if early > 0:
+            if early > EARLY_CLICK or vehicle["control_points"]:
+                raise ValueError("ese momento es anterior a la entrada del auto")
+            self._do_move_entry(body, vehicle)
+        self.session.set_pending_position(*spot)
         self.session.add_control_point()
 
     def _do_undo_point(self, _body, _vehicle):

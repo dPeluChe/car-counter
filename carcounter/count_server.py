@@ -2,15 +2,19 @@
 import re
 import shutil
 import subprocess
+import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
 
+from carcounter.frame_source import FrameSource
 from carcounter.local_server import LocalHandler
+from carcounter.visual_follower import Follower, starting_angle
 
 PAGE = Path(__file__).resolve().parent / "web" / "count_cars.html"
 FPS, CHUNK = 30, 1 << 20
+FOLLOW_FRAMES = 120
 
 
 def frame_count(path):
@@ -40,7 +44,37 @@ def playback_copy(clip, folder, clip_sha):
     return target
 
 
+class FollowDesk:
+    """Un solo seguimiento activo: cada clic reemplaza al anterior."""
+
+    def __init__(self, video, entry, exits):
+        self.video, self.entry, self.exits = video, entry, exits
+        self._lock, self._source, self._active, self._id = threading.Lock(), None, None, 0
+
+    def follow(self, body):
+        with self._lock:
+            if "id" not in body:
+                self._start(int(body["frame"]), (float(body["x"]), float(body["y"])))
+            elif body["id"] != self._id:
+                raise ValueError("ese seguimiento ya terminó")
+            first = self._active.frame + 1
+            path = self._active.advance(FOLLOW_FRAMES)
+            return {"id": self._id, "first": first, "path": path, "outcome": self._active.outcome}
+
+    def _start(self, frame, point):
+        if self._source is None:
+            self._source = FrameSource(self.video, cache_size=1)
+        if not (1 <= frame <= self._source.total_frames and 0 <= point[0] < self._source.width
+                and 0 <= point[1] < self._source.height):
+            raise ValueError("el clic quedó fuera del video")
+        self._id += 1
+        self._active = Follower(self._source, frame, point,
+                                starting_angle(point, self.entry, self.exits), self.exits)
+
+
 def make_server(counting, video, port=0):
+    desk = FollowDesk(video, counting.entry, counting.exits)
+
     class Handler(LocalHandler):
         def get(self, path, _query):
             if path == "/":
@@ -54,6 +88,8 @@ def make_server(counting, video, port=0):
         def post(self, path, body):
             if path == "/api/act":
                 return self.send({**counting.act(body), "fps": FPS})
+            if path == "/api/follow":
+                return self.send(desk.follow(body))
             if path == "/api/finish":
                 return self.send({"pending": counting.finish()})
             self.not_found()

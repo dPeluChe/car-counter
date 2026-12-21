@@ -9,8 +9,9 @@ import pytest
 from carcounter import count_server, street_marks
 from carcounter.annotation_seal import check_closed, read_record
 from carcounter.annotation_store import empty_vehicle, load_annotations, save_annotations
-from carcounter.count_pass import CountPass
+from carcounter.count_pass import CountPass, pass_lines
 from carcounter.evaluation_clip import record_annotation_clip
+from carcounter.visual_follower import Follower, crossed_exit
 from tests.test_street_marks import marks
 
 
@@ -77,7 +78,7 @@ def test_rejected_marks_change_nothing(target):
     key = _entry(counting)
     counting.act({"action": "point", "key": key, "frame": 30, "x": 200, "y": 100})
     before = target.read_bytes()
-    for bad in ({"action": "point", "frame": 5, "x": 1, "y": 1}, {"action": "point", "frame": 40, "x": 640, "y": 1},
+    for bad in ({"action": "point", "frame": 5, "x": 200, "y": 100}, {"action": "point", "frame": 40, "x": 640, "y": 1},
                 {"action": "exit", "frame": 20, "street": "2"}, {"action": "exit", "frame": 40, "street": "9"},
                 {"action": "no_exit", "frame": 20}, {"action": "move_entry", "frame": 31},
                 {"action": "unsure", "frame": 40, "note": " "}, {"action": "otra", "frame": 40},
@@ -85,6 +86,17 @@ def test_rejected_marks_change_nothing(target):
         with pytest.raises(ValueError):
             counting.act({"key": key, **bad})
     assert target.read_bytes() == before
+
+
+def test_paused_click_corrects_a_late_entry_and_same_car_is_reported(target):
+    counting = _open(target)
+    first, second = _entry(counting, frame=40), _entry(counting, frame=42, y=130)
+    counting.act({"action": "point", "key": first, "frame": 34, "x": 95, "y": 100})
+    assert load_annotations(target)[0]["entry_frame"] == 34 and not counting.state()["vehicles"][0]["issues"][1:]
+    with pytest.raises(ValueError, match="parece ser el auto 1"):
+        counting.act({"action": "point", "key": second, "frame": 35, "x": 98, "y": 101})
+    with pytest.raises(ValueError, match="anterior a la entrada"):
+        counting.act({"action": "point", "key": second, "frame": 11, "x": 98, "y": 130})
 
 
 def test_unsure_then_exit_and_delete(target):
@@ -147,3 +159,57 @@ def test_playback_copy_keeps_every_frame(clip, tmp_path):
     copy = count_server.playback_copy(clip, tmp_path, "a" * 64)
     assert count_server.frame_count(copy) == 100
     assert count_server.playback_copy(clip, tmp_path, "a" * 64) == copy
+
+
+class _Road:
+    """Auto claro que avanza 3 px por cuadro junto a otro igual en el carril vecino."""
+
+    total_frames, width, height = 90, 640, 360
+
+    def __init__(self, vanish=None):
+        self.vanish = vanish
+        self.floor = cv2.GaussianBlur(np.random.default_rng(1).integers(60, 90, (360, 640, 3), np.uint8), (0, 0), 2)
+
+    def frame(self, number):
+        image = self.floor.copy()
+        for x, y, color in ((100 + 3 * number, 100, (210, 200, 190)), (112 + 3 * number, 118, (60, 40, 170))):
+            if self.vanish is None or number < self.vanish:
+                cv2.rectangle(image, (x - 12, y - 5), (x + 12, y + 5), color, -1)
+                cv2.rectangle(image, (x + 2, y - 4), (x + 6, y + 4), (20, 20, 20), -1)
+        return image
+
+
+EXIT = {"street": "2", "line": [[300, 80], [300, 130]], "direction": (1.0, 0.0)}
+
+
+def test_follower_keeps_its_car_and_stops_at_the_exit():
+    follower = Follower(_Road(), 1, (104, 101), 0.0, [EXIT])
+    path = follower.advance(500)
+    assert follower.outcome["kind"] == "exit" and follower.outcome["street"] == "2"
+    assert abs(follower.outcome["frame"] - 67) <= 2
+    assert all(abs(y - 101) < 3 for _x, y in path)
+
+
+def test_follower_reports_lost_and_end():
+    lost = Follower(_Road(vanish=20), 1, (103, 100), 0.0, [])
+    lost.advance(500)
+    assert lost.outcome["kind"] == "lost" and lost.outcome["frame"] < 60
+    ends = Follower(_Road(), 1, (103, 100), 0.0, [])
+    assert len(ends.advance(500)) == 89 and ends.outcome == {"kind": "end", "frame": 90}
+
+
+def test_exit_only_counts_in_its_direction_and_width():
+    assert crossed_exit((298, 100), (302, 100), [EXIT]) == "2"
+    assert crossed_exit((302, 100), (298, 100), [EXIT]) is None
+    assert crossed_exit((298, 160), (302, 160), [EXIT]) is None
+
+
+def test_follow_continues_and_a_new_click_replaces_it(target, clip):
+    desk = count_server.FollowDesk(clip, *pass_lines(_package(), "Poniente"))
+    first = desk.follow({"frame": 1, "x": 100, "y": 100})
+    assert first["first"] == 2
+    desk.follow({"frame": 5, "x": 100, "y": 100})
+    with pytest.raises(ValueError, match="ya terminó"):
+        desk.follow({"id": first["id"]})
+    with pytest.raises(ValueError, match="fuera"):
+        desk.follow({"frame": 1, "x": 900, "y": 100})

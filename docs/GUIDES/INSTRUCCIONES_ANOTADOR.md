@@ -86,11 +86,17 @@ Solo muestra tus propias marcas, nunca resultados del sistema.
 1. **Contar.** Corre el video y haz clic en cada auto cuando cruza la línea
    verde. Se detiene al terminar el minuto. Barra espaciadora: correr o pausar;
    flechas: un cuadro; con Mayúsculas, diez.
-2. **Salidas.** La página lleva a cada auto. Corre el video y síguelo con la
-   vista: se pausa dos veces para que hagas clic en su centro. Cuando cruce una
-   línea naranja, presiona su número. Si no se ve salir o hay duda, usa esos
-   botones.
+2. **Salidas.** La página lleva a cada auto en pausa. Haz clic en él y un marcador
+   lo sigue. Al cruzar una salida, el video se detiene: haz clic en el auto para
+   confirmar. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
+   en el correcto. También puedes elegir la salida por su número, «No se ve salir»
+   o «No estoy seguro».
 3. **Terminar y revisar** cierra la pasada y dice qué autos faltan.
+
+El marcador compara la imagen del auto cuadro a cuadro desde tu clic; no usa
+detecciones ni recorridos del sistema. Es una ayuda: lo que se guarda son tus
+clics y tu confirmación. En calibración, con un solo clic llegó a la misma salida
+que el sistema en 51 de 60 pruebas, así que hay que vigilarlo.
 
 La página marca sola como limítrofe a quien entra después del corte. No pregunta
 por los que ya se veían en el cuadro 1: se separan al reconciliar.
