@@ -6,6 +6,7 @@ import subprocess
 import sys
 from tkinter import filedialog, messagebox
 
+from carcounter import projects
 from carcounter.paths import paths
 from carcounter.process_utils import kill_group, terminate_group
 from carcounter.wizard_actions import (
@@ -18,6 +19,8 @@ KILL_AFTER_MS = 10_000
 
 
 def _mtime(path):
+    if not path:
+        return None
     try:
         return Path(path).stat().st_mtime
     except OSError:
@@ -61,8 +64,8 @@ class RunControlMixin:
         if model.setup_model is None:
             messagebox.showwarning("Modelo", "El configurador calibra con YOLO: se abrirá con su modelo por "
                                              "defecto. RF-DETR solo se usa al ejecutar.")
-        config = self._selected_config.get()
-        if not config:
+        config, flight = self._selected_config.get(), self._selected_flight
+        if not config and not flight:
             config = filedialog.asksaveasfilename(
                 title="Guardar perfil nuevo", initialdir=str(paths.config_dir),
                 initialfile=f"{Path(video).stem}.json", defaultextension=".json",
@@ -71,7 +74,8 @@ class RunControlMixin:
                 return
             self._selected_config.set(config)
         self._setup_mtime = _mtime(config)
-        self._launch(build_setup_command(sys.executable, video, config, model.setup_model), "setup")
+        self._profile_before_setup = self._flight_profile(flight) if flight else ""
+        self._launch(build_setup_command(sys.executable, video, config, model.setup_model, flight), "setup")
         self._status.set("Configurador abierto: guarda el perfil y ciérralo para volver")
         self._refresh_step()
 
@@ -106,10 +110,13 @@ class RunControlMixin:
         if not self._confirm_video_matches(video, profile_video):
             return
 
-        run_dir = make_run_dir(video)
+        flight = self._selected_flight
+        run_dir = projects.new_run_dir(flight, "asistente") if flight else make_run_dir(video)
         run_dir.mkdir(parents=True, exist_ok=True)
         command = build_run_command(sys.executable, config, video, profile_video,
                                      self._selected_tracker.get(), model.args, run_dir)
+        if flight:
+            projects.write_run_record(run_dir, flight, command, profile=config, video=video)
         (run_dir / "command.txt").write_text(shlex.join(command) + "\n", encoding="utf-8")
         self._run_dir = run_dir
         self._log_file = open(run_dir / "run.log", "w", encoding="utf-8")
@@ -141,6 +148,12 @@ class RunControlMixin:
 
     def _finish_setup(self, code):
         config = self._selected_config.get()
+        if self._selected_flight:
+            # Cada guardado en un vuelo es un archivo nuevo, no el mismo con otra fecha
+            current = self._flight_profile(self._selected_flight)
+            if current != self._profile_before_setup:
+                config, self._setup_mtime = current, None
+                self._selected_config.set(config)
         saved = _mtime(config)
         if saved is not None and saved != self._setup_mtime:
             self._status.set(f"Perfil guardado: {Path(config).name}")

@@ -125,8 +125,10 @@ def same_file(first, second):
     return bool(first and second) and Path(first).resolve() == Path(second).resolve()
 
 
-def build_setup_command(python, video, config, model_path=None):
-    command = [python, "setup.py", "--video", video, "--config", config]
+def build_setup_command(python, video, config, model_path=None, flight=None):
+    command = [python, "setup.py", "--video", video]
+    command += ["--config", config] if config else []
+    command += ["--project", flight] if flight else []
     return command + (["--model", model_path] if model_path else [])
 
 

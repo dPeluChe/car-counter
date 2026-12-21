@@ -31,6 +31,7 @@ Cada estudio se organiza como `clients/<cliente>/projects/<proyecto>/flights/<vu
 
 ```bash
 env/bin/python scripts/project.py list                                   # clientes, proyectos y vuelos
+env/bin/python setup.py --project <cliente>/<proyecto>/<vuelo>           # calibrar; cada guardado es una versión nueva
 env/bin/python main.py --project <cliente>/<proyecto>/<vuelo> \
   --replay-detections <cache>.sqlite --headless --no-save \
   --journey-admission-frames 1799 --journey-followup-frames 2701 \

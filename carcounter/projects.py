@@ -154,6 +154,19 @@ def add_item(ref, kind, source, *, name=None, move=False, root=None):
     return target
 
 
+def register_profile(ref, path, *, root=None):
+    """Registra un perfil ya escrito en profiles/ del proyecto."""
+    folder, data = project_of(ref, root)
+    path = Path(path)
+    if path.parent.resolve() != (folder / "profiles").resolve():
+        raise ValueError(f"{path} no está en los perfiles de {ref}")
+    if path.stem in data["profiles"]:
+        raise FileExistsError(f"profile {path.stem} ya existe en {ref}")
+    data["profiles"][path.stem] = f"profiles/{path.name}"
+    data["active_profile"] = data.get("active_profile") or path.stem
+    _write(folder, PROJECT_FILE, data)
+
+
 def set_default(ref, kind, name, *, root=None):
     folder, data = load(ref, root)
     if kind == "profile" and len(split_ref(ref)) == 2:
@@ -197,6 +210,12 @@ def new_run_dir(ref, label=None, *, root=None, now=None):
         except FileExistsError:
             continue
     raise FileExistsError(f"demasiadas corridas {base} en {folder}")
+
+
+def write_run_record(run, ref, command, *, profile, video, cache=None):
+    _write(run, RUN_FILE, {"flight": ref, "started": _now().isoformat(timespec="seconds"),
+                           "command": list(command), "profile": profile, "video": video,
+                           "cache": cache})
 
 
 def add_project_arguments(parser):
@@ -243,8 +262,7 @@ def apply_project(args, parser, *, root=None):
             cached = flight_dir / "cache" / value
             if name == "record_detections" or cached.exists():
                 setattr(args, name, str(cached))
-    _write(run, RUN_FILE, {"flight": args.project, "started": _now().isoformat(timespec="seconds"),
-                           "command": sys.argv, "profile": args.config, "video": args.video,
-                           "cache": getattr(args, "replay_detections", None)})
+    write_run_record(run, args.project, sys.argv, profile=args.config, video=args.video,
+                     cache=getattr(args, "replay_detections", None))
     log.info("Vuelo %s · corrida %s", args.project, run)
     return run

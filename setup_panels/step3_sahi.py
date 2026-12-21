@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from carcounter.app_config import AppConfig
+from carcounter.autosave import clear_checkpoint
 from carcounter.config_io import build_config, save_config
 
 # Un slider puede corresponder a varios nombres segun el checkpoint (VisDrone dice "motor", COCO "motorcycle")
@@ -192,6 +193,10 @@ class SAHIMixin:
             config["geometry_reference"] = dict(reference)
         return config
 
+    def _run_hint(self):
+        ref = getattr(self, "_flight_ref", None)
+        return f"--project {ref}" if ref else f"--config {self._output_config}"
+
     def _save_config(self):
         ok, msg = self._validate_zones()
         if not ok:
@@ -214,7 +219,15 @@ class SAHIMixin:
             else:
                 config["geometry_reference"] = dict(self.geometry_reference)
             validate_profile_video(config, self.video_path)
-            save_config(self._output_config, config)
+            if getattr(self, "_flight_ref", None):
+                from carcounter.flight_workspace import next_profile_path, save_flight_profile
+                saved = str(save_flight_profile(self._flight_ref, config))
+                clear_checkpoint(self._output_config)
+                # El autoguardado se busca por la próxima versión, la que abrirá otra sesión
+                self._output_config = str(next_profile_path(self._flight_ref))
+            else:
+                saved = self._output_config
+                save_config(saved, config)
         except Exception as e:
             messagebox.showerror("Error", f"No se pudo guardar:\n{e}")
             return
@@ -224,12 +237,12 @@ class SAHIMixin:
             self._autosave.mark_clean()
         excl_info = f" · {len(self.exclusion_zones)} excl" if self.exclusion_zones else ""
         self.lbl_save_status.config(
-            text=f"✅ Guardado: {self._output_config}\n{len(self.zones)} zonas{excl_info} · SAHI {self.slice_w.get()}×{self.slice_h.get()}",
+            text=f"✅ Guardado: {saved}\n{len(self.zones)} zonas{excl_info} · SAHI {self.slice_w.get()}×{self.slice_h.get()}",
             fg="#A6E3A1")
-        self.status_var.set(f"✅ Perfil guardado en {self._output_config}")
+        self.status_var.set(f"✅ Perfil guardado en {saved}")
         excl_msg = f"\nExclusiones: {', '.join(self.exclusion_zones)}" if self.exclusion_zones else ""
         roi_msg = f"\n\nAviso: {msg}" if msg else ""
         messagebox.showinfo("Guardado",
-                            f"Perfil guardado en:\n{self._output_config}\n\n"
+                            f"Perfil guardado en:\n{saved}\n\n"
                             f"Zonas: {', '.join(self.zones)}{excl_msg}{roi_msg}\n\n"
-                            f"Para contar:\n  env/bin/python main.py --config {self._output_config}")
+                            f"Para contar:\n  env/bin/python main.py {self._run_hint()}")

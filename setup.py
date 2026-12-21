@@ -275,29 +275,46 @@ class SetupApp(CanvasMixin, VideoModelMixin, ConfigLoaderMixin, ExclusionMixin,
             self._on_calib_release(event)
 
 
+def resolve_session(parser, args):
+    """(perfil que se abre, video, perfil que se guarda)."""
+    if not args.project:
+        config = args.config or OUTPUT_CONFIG
+        return config, args.video or DEFAULT_VIDEO, config
+    from carcounter import flight_workspace as flights
+    try:
+        return (flights.flight_profile(args.project, args.config),
+                flights.flight_video(args.project, args.video),
+                str(flights.next_profile_path(args.project)))
+    except ValueError as error:
+        parser.error(str(error))
+
+
 # ─────────────────────────────────────────────
 # Entry point
 # ─────────────────────────────────────────────
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Car Counter — Configurador interactivo")
-    parser.add_argument("--video", type=str, default=DEFAULT_VIDEO, help="Ruta al video")
-    parser.add_argument("--config", type=str, default=OUTPUT_CONFIG,
-                        help="Archivo de configuración (entrada y salida).")
+    parser.add_argument("--video", type=str, default=None, help="Ruta al video, o su nombre en el vuelo")
+    parser.add_argument("--config", type=str, default=None,
+                        help="Archivo de configuración (entrada y salida). Con --project, perfil de partida")
+    parser.add_argument("--project", metavar="CLIENT/PROJECT/FLIGHT",
+                        help="Vuelo: abre su video y perfil, y cada guardado crea una versión nueva")
     parser.add_argument("--model", type=str, default=None,
                         help="Pesos YOLO para calibrar y previsualizar (el wizard lo pasa)")
     args = parser.parse_args()
 
     if args.model:
         MODEL_PATH = args.model
-    OUTPUT_CONFIG = args.config
+    source_config, video, OUTPUT_CONFIG = resolve_session(parser, args)
     app = SetupApp()
+    app._flight_ref = args.project
     app._output_config = OUTPUT_CONFIG
     # Un --model explicito no lo pisa el model_path del perfil que se cargue abajo
     app._model_override = bool(args.model)
-    if args.video != DEFAULT_VIDEO:
-        app.video_path = args.video
+    if video != DEFAULT_VIDEO:
+        app.video_path = video
         app._load_frame()
-    if os.path.isfile(args.config):
-        app._load_from_config(args.config)
+    if source_config and os.path.isfile(source_config):
+        app._load_from_config(source_config)
     app.mainloop()

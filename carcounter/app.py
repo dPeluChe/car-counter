@@ -26,6 +26,7 @@ class CarCounterApp(ModelStepMixin, VideoStepMixin, LaunchStepMixin, RunControlM
         self._selected_video = tk.StringVar(value="")
         # Sin perfil por defecto: uno viejo de config/ daría zonas que no son las del video elegido
         self._selected_config = tk.StringVar(value="")
+        self._selected_flight = ""
         self._selected_tracker = tk.StringVar(value="bytetrack")
         self._custom_model_path = ""
         self._current_step = 0
@@ -34,6 +35,7 @@ class CarCounterApp(ModelStepMixin, VideoStepMixin, LaunchStepMixin, RunControlM
         self._run_dir = None
         self._log_file = None
         self._setup_mtime = None
+        self._profile_before_setup = ""
         self._cancel_btn = None
 
         self._build_ui()

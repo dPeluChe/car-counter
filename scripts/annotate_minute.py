@@ -9,7 +9,9 @@ y ninguna ve la otra ni resultados automáticos.
 """
 
 import argparse
+import json
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -22,11 +24,25 @@ from carcounter.evaluation_clip import expected_clip_sha, record_annotation_clip
 from carcounter.frame_source import FrameSource
 
 DESTINATIONS = {"1": "Norte", "2": "Derecha superior", "3": "Derecha inferior"}
+FIXED_KEYS = "1/2/3 salida"
 # cv2.putText solo rinde ASCII: la ayuda en pantalla va sin acentos
 HELP = ("a/d -1/+1 cuadro  A/D -10/+10  clic posicion  e entrada  c control  "
-        "1/2/3 salida  0 sin salida  b fin")
+        f"{FIXED_KEYS}  0 sin salida  b fin")
 HELP2 = ("n nuevo  [/] cambiar  u quita control  x borra x2  g grupo  v clase  "
          "k carril  m limitrofe  i indeterminado  t notas  q salir")
+
+
+def _destinations(session):
+    return getattr(session, "destinations", None) or DESTINATIONS
+
+
+def exit_legend(session):
+    """Teclas y salidas en ASCII, o vacío con las tres de siempre."""
+    keys = _destinations(session)
+    if keys == DESTINATIONS:
+        return ""
+    text = "  ".join(f"{key} {name}" for key, name in keys.items())
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
 def handle_key(session, key):
@@ -58,8 +74,8 @@ def handle_key(session, key):
             session.mark_entry()
         elif key == ord("c"):
             session.add_control_point()
-        elif key in (ord("1"), ord("2"), ord("3")):
-            session.mark_exit(DESTINATIONS[chr(key)])
+        elif chr(key) in _destinations(session):
+            session.mark_exit(_destinations(session)[chr(key)])
         elif key == ord("0"):
             session.mark_no_exit()
         elif key == ord("b"):
@@ -124,7 +140,8 @@ def draw_overlay(display, session, scale):
     """
     height, width = display.shape[:2]
     bar = display.copy()
-    cv2.rectangle(bar, (0, 0), (width, 66), (20, 20, 20), -1)
+    legend = exit_legend(session)
+    cv2.rectangle(bar, (0, 0), (width, 88 if legend else 66), (20, 20, 20), -1)
     cv2.addWeighted(bar, 0.75, display, 0.25, 0, display)
 
     phase = session.phase() if hasattr(session, "phase") else ""
@@ -134,6 +151,10 @@ def draw_overlay(display, session, scale):
                 (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
     cv2.putText(display, _vehicle_line(session), (10, 50),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 230, 255), 1)
+
+    if legend:
+        cv2.putText(display, f"salidas: {legend}", (10, 76),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 220, 160), 1)
 
     vehicle = session.current_vehicle()
     if vehicle is not None:
@@ -154,7 +175,8 @@ def draw_overlay(display, session, scale):
     if session.message:
         cv2.putText(display, session.message, (10, height - 32),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (120, 255, 160), 1)
-    cv2.putText(display, HELP, (10, height - 14),
+    help_line = HELP.replace(FIXED_KEYS, "1-9 salida") if legend else HELP
+    cv2.putText(display, help_line, (10, height - 14),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.34, (190, 190, 190), 1)
     cv2.putText(display, HELP2, (10, height - 2),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.34, (150, 150, 150), 1)
@@ -163,9 +185,14 @@ def draw_overlay(display, session, scale):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--video", required=True, help="clip limpio del minuto reservado")
-    parser.add_argument("--output", required=True, help="referencia-pasada-N.csv de esta pasada")
-    parser.add_argument("--access", default="Oeste", help="acceso de entrada del ensayo")
+    parser.add_argument("--project", metavar="CLIENT/PROJECT/FLIGHT",
+                        help="vuelo: con --review y --pass resuelve clip, paquete, salidas y archivo")
+    parser.add_argument("--review", help="paquete de anotación enlazado en reviews/ del vuelo")
+    parser.add_argument("--pass", dest="pass_number", type=int, help="número de pasada")
+    parser.add_argument("--video", help="clip limpio del minuto reservado")
+    parser.add_argument("--output", help="referencia-pasada-N.csv de esta pasada")
+    parser.add_argument("--access", default=None,
+                        help="acceso de entrada (con --project, el del paquete; si no, Oeste)")
     parser.add_argument("--admission-end", type=int, default=None,
                         help="último cuadro de admisión; después la interfaz marca seguimiento")
     parser.add_argument("--journey-package", default=None,
@@ -179,7 +206,33 @@ def parse_args(argv=None):
                              "que se anotó con este clip y por qué; queda como declarada")
     parser.add_argument("--display-scale", type=float, default=0.5,
                         help="escala de la ventana; las coordenadas se guardan a resolución completa")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.destinations = None
+    if args.project:
+        clash = [name for name in ("video", "output", "journey_package", "origin_manifest")
+                 if getattr(args, name)]
+        if clash or not args.review or args.pass_number is None:
+            parser.error("--project requiere --review y --pass, y no admite --video, --output, "
+                         "--journey-package ni --origin-manifest")
+        try:
+            _resolve_flight(args)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+    elif args.review or args.pass_number is not None:
+        parser.error("--review y --pass requieren --project")
+    elif not args.video or not args.output:
+        parser.error("se requieren --video y --output, o --project con --review y --pass")
+    args.access = args.access or "Oeste"
+    return args
+
+
+def _resolve_flight(args):
+    from carcounter.flight_workspace import annotation_inputs, exit_destinations
+    clip, journeys, target = annotation_inputs(args.project, args.review, args.pass_number)
+    package = json.loads(journeys.read_text(encoding="utf-8"))
+    args.destinations = exit_destinations(package)
+    args.access = args.access or (package.get("selection") or {}).get("access")
+    args.video, args.journey_package, args.output = str(clip), str(journeys), str(target)
 
 
 def resolve_admission_end(args):
@@ -191,7 +244,6 @@ def resolve_admission_end(args):
     """
     if not args.journey_package:
         return args.admission_end
-    import json
     try:
         package = json.loads(Path(args.journey_package).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -218,6 +270,7 @@ def main(argv=None):
         return 2
     session = AnnotationSession(args.output, source.total_frames, access=args.access,
                                 admission_end=admission_end)
+    session.destinations = args.destinations
     scale = float(args.display_scale)
     width = int(source.width * scale)
     height = int(source.height * scale)
@@ -235,6 +288,8 @@ def main(argv=None):
     print(f"cuadros: {source.total_frames}; salida: {args.output}")
     print(HELP)
     print(HELP2)
+    if exit_legend(session):
+        print(f"salidas: {exit_legend(session)}")
     try:
         while True:
             frame = source.frame(session.frame)

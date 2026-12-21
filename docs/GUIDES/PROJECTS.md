@@ -55,7 +55,7 @@ Con `main.py --project <cliente>/<proyecto>/<vuelo>`:
 Ejemplo: el piloto de seis accesos sobre el tramo de calibración.
 
 ```bash
-env/bin/python main.py --project <cliente>/glorieta-piloto/alto-13min --run-label piloto-6-accesos \
+env/bin/python main.py --project cliente-a/glorieta-x/vuelo-01 --run-label piloto-6-accesos \
   --config exploratorio-6-accesos --replay-detections calibracion-5396.sqlite \
   --start-frame 5396 --max-frames 4500 --headless --no-save \
   --journey-admission-frames 1799 --journey-followup-frames 2701 \
@@ -63,8 +63,23 @@ env/bin/python main.py --project <cliente>/glorieta-piloto/alto-13min --run-labe
   --output-od-group-csv od.csv
 ```
 
+## Configurador, asistente y anotador
+
+```bash
+env/bin/python setup.py --project cliente-a/glorieta-x/vuelo-01
+env/bin/python -m carcounter
+env/bin/python scripts/annotate_minute.py --project cliente-a/glorieta-x/vuelo-01 \
+  --review <paquete> --pass 1
+```
+
+**Configurador.** Abre el video principal y el perfil del vuelo; `--video` y `--config` eligen otros por nombre. Cada guardado crea `profiles/<vuelo>-vN.json` y lo deja como perfil del vuelo; guardar sin cambios no crea otra versión. Si el vuelo no tiene perfil propio empieza vacío: no hereda el activo del proyecto porque puede ser de otro encuadre.
+
+**Asistente.** El paso 2 lista los videos de cada vuelo junto a los de `assets/`. Al elegir uno del vuelo carga su perfil, y la ejecución va a `runs/` con su `run.json`. Un video en un disco desconectado aparece como no disponible.
+
+**Anotador.** `--review` es un paquete enlazado en `reviews/` con `manifiesto.json` y `recorridos.json`. De ahí salen el clip, la ventana, el acceso y las salidas del perfil: 1, 2 y 3 conservan su significado y las demás siguen desde 4. La pasada se guarda en `reviews/pasadas-<paquete>/`, nunca dentro del paquete.
+
 ## Reglas
 
 1. Un perfil agregado no se edita: una geometría nueva es otro perfil con otro nombre.
 2. Las revisiones congeladas se enlazan, no se mueven.
-3. Sin `--project`, `main.py` conserva su comportamiento anterior.
+3. Sin `--project`, `main.py`, el configurador y el anotador conservan su comportamiento anterior.
