@@ -32,7 +32,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 ## TODO-067 · Ubicación con OpenStreetMap `added: 2026-12-21`
 
-**P2 · Diferenciador.** Ubicar el sitio del video en OpenStreetMap: nombres reales de calles, avenidas y sentidos. Asociar cada acceso del perfil a una vía OSM y georreferenciar el cuadro (puntos de control imagen → mapa). Respetar licencia y atribución de OSM.
+**P2 · Diferenciador.** Ubicar el sitio del video en OpenStreetMap: nombres reales de calles, avenidas y sentidos. Asociar cada acceso del perfil a una vía OSM y georreferenciar el cuadro (puntos de control imagen → mapa). Respetar licencia y atribución de OSM. Punto de partida: `street_marks` ya guarda calle, línea y sentido; el nombre OSM se propone por cercanía y el operador confirma.
 
 ## TODO-068 · Visualización 3D de recorridos `added: 2026-12-21`
 
@@ -82,6 +82,7 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 
 **P0 · Extiende TODO-033 y TODO-043.** Preparar un segundo acceso en calibración mientras se valida Oeste. Condicionar la aceptación de nuevas calles a la revisión de TODO-031.
 
+- [ ] Marcador O/D por calle implementado (`scripts/mark_streets.py`). Falta la confirmación humana de las líneas y que el plano y el anotador usen sus códigos.
 - [ ] Usar un perfil versionado común para zonas, nombres, carriles, sentidos, retornos y movimientos permitidos. Reutilizar el editor y la validación geométrica. Generar el plano neutro y las opciones de salida desde el perfil, sustituyendo los tres destinos fijos. Admitir destino observado fuera del catálogo con nota para revisión.
 - [ ] Comprobar el sentido al entrar y salir, el tránsito esperado y las salidas prematuras. Probar cola detenida, arranque, roce de zona, sentido contrario, retorno y vuelta completa. Señalar recorridos incompatibles para revisar. Acordar cuándo un reingreso constituye un viaje nuevo.
 - [ ] Empezar por Derecha superior y contrastar con Derecha inferior. Confirmar sobre el video los límites y sentidos físicos, incluidos los posibles accesos laterales. Conservar el anillo visible. Reutilizar la caché compatible y comparar la corrida conjunta con el filtro de cada origen. Registrar diferencias por recorrido.

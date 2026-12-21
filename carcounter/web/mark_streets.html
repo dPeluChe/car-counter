@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marcador de calles</title>
+<style>
+:root{--bg:#15181b;--panel:#1e2226;--line:#343a40;--text:#eef1f3;--dim:#a3adb5;--o:#54d66b;--d:#ff8a3d;--bad:#ff6b6b;--focus:#7cc4ff}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+aside{width:340px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+header,footer{padding:14px 16px;border-bottom:1px solid var(--line)}
+footer{border:0;border-top:1px solid var(--line)}
+h1{font-size:16px;margin:0 0 10px}
+label{display:block;color:var(--dim);font-size:12px}
+select,input[type=text]{width:100%;margin-top:4px;padding:7px 8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;font:inherit}
+#streets{flex:1;overflow:auto;padding:0 16px}
+.street{padding:14px 0;border-bottom:1px solid var(--line)}
+.head{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.head b{width:20px;text-align:center}.head input{margin:0}
+.row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px}
+.row.sel{background:#2b3137}
+.code{font-weight:700;min-width:34px;text-align:left}.O{color:var(--o)}.D{color:var(--d)}
+.info{flex:1;font-size:12px;color:var(--dim)}.info.bad{color:var(--bad)}
+button{background:#2b3137;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.row button{padding:3px 8px;font-size:12px}
+.row .code{background:none;border:0;padding:3px 0;font-size:14px}
+#save{width:100%;background:var(--o);color:#0c1a0f;border:0;font-weight:700;padding:10px}
+#add{width:100%;margin:14px 0}
+#message{margin:10px 0 0;font-size:13px;max-height:170px;overflow:auto;white-space:pre-line}
+#message.bad{color:var(--bad)}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+#bar{display:flex;gap:16px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);color:var(--dim)}
+#bar input[type=range]{flex:1;min-width:80px}#bar label{font-size:13px;color:var(--text);white-space:nowrap}
+#time{font-variant-numeric:tabular-nums;white-space:nowrap}
+#hint{padding:7px 14px;font-size:13px;color:var(--dim);border-bottom:1px solid var(--line)}
+#hint.draw{color:#111;background:#ffd75e}
+svg{flex:1;min-height:0;width:100%;background:#0b0d0e;touch-action:none;cursor:grab}
+svg.draw{cursor:crosshair}
+.grab{cursor:move}.end{cursor:pointer}
+svg text{font:700 15px system-ui,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none;user-select:none;-webkit-user-select:none}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>Marcador de calles</h1>
+    <label>Proyecto y vuelo<select id="flight"></select></label>
+  </header>
+  <div id="streets"></div>
+  <footer>
+    <button id="save" disabled>Guardar para el análisis</button>
+    <div id="message" role="status"></div>
+  </footer>
+</aside>
+<main>
+  <div id="bar">
+    <span id="time">Cuadro 1</span>
+    <input id="frame" type="range" min="1" value="1" aria-label="Cuadro del video">
+    <label><input id="flowOn" type="checkbox"> Ver sentido del tráfico</label>
+    <button id="undo" disabled>Deshacer</button>
+    <button id="fit">Ver todo</button>
+  </div>
+  <div id="hint"></div>
+  <svg id="view" role="img" aria-label="Cuadro del video con las líneas de entrada y salida"></svg>
+</main>
+<script>
+const $ = id => document.getElementById(id), view = $("view"), NS = "http://www.w3.org/2000/svg";
+const HELP = "Arrastra los extremos para ajustar el ancho y la línea para moverla. Rueda: acercar. Arrastrar el fondo: mover la vista.";
+let ref = "", info = null, data = null, checks = {}, arrows = null, box = null;
+let selected = null, drawing = null, drag = null, history = [], timer = null, pending = null, turn = 0;
+
+const code = m => m.kind + m.street;
+const el = (name, attrs, parent) => { const n = document.createElementNS(NS, name); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.append(n); return n; };
+const node = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const color = kind => kind === "O" ? "#54d66b" : "#ff8a3d";
+
+async function api(path, body, keepalive = false) {
+  const res = await fetch(path, body && {method: "POST", keepalive, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error || "Error del marcador");
+  return out;
+}
+function say(text, bad) { $("message").textContent = text || ""; $("message").className = bad ? "bad" : ""; }
+function hint() {
+  $("hint").textContent = drawing ? `Trazando ${drawing.kind}${drawing.street}: arrastra de una orilla a la otra de la calle. Esc cancela.` : HELP + (info?.roi ? " Recuadro punteado: área que se analiza." : "");
+  $("hint").className = drawing ? "draw" : ""; view.classList.toggle("draw", !!drawing);
+}
+
+function direction(m) {
+  const [[ax, ay], [bx, by]] = m.line, l = Math.hypot(bx - ax, by - ay) || 1;
+  return [-(by - ay) / l * m.side, (bx - ax) / l * m.side];
+}
+function setBox() { view.setAttribute("viewBox", box.join(" ")); }
+function unit() { const r = view.getBoundingClientRect(); return Math.max(box[2] / (r.width || 1), box[3] / (r.height || 1)); }
+function point(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(view.getScreenCTM().inverse()); return [p.x, p.y]; }
+const clamp = p => [Math.max(0, Math.min(info.width - 1, Math.round(p[0]))), Math.max(0, Math.min(info.height - 1, Math.round(p[1])))];
+
+function drawFlow() {
+  view.querySelector("#flow")?.remove();
+  if (!$("flowOn").checked || !arrows) return;
+  const layer = el("g", {id: "flow", stroke: "#7cc4ff", "stroke-width": 1.6, fill: "none"});
+  for (const [x, y, dx, dy] of arrows) {
+    const tip = [x + dx * 6, y + dy * 6];
+    el("path", {d: `M${x - dx * 6} ${y - dy * 6}L${tip}M${tip[0] - dx * 5 - dy * 3} ${tip[1] - dy * 5 + dx * 3}L${tip}L${tip[0] - dx * 5 + dy * 3} ${tip[1] - dy * 5 - dx * 3}`}, layer);
+  }
+  view.querySelector("image").after(layer);
+}
+function drawMarks() {
+  view.querySelector("#layer")?.remove();
+  const layer = el("g", {id: "layer"}, view), u = unit();
+  if (info.roi) {
+    const [x1, y1, x2, y2] = info.roi;
+    el("rect", {x: x1, y: y1, width: x2 - x1, height: y2 - y1, fill: "none", stroke: "#fff", "stroke-opacity": .5, "stroke-width": u, "stroke-dasharray": `${6 * u} ${5 * u}`}, layer);
+  }
+  for (const m of data.marks) {
+    const [a, b] = m.line, [dx, dy] = direction(m), c = color(m.kind), on = m === selected;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const at = (forward, across = 0) => [mid[0] + (dx * forward - dy * across) * u, mid[1] + (dy * forward + dx * across) * u];
+    const tail = at(-8), tip = at(30), badge = at(m.kind === "O" ? -34 : 48), head = `M${at(20, 6)}L${tip}L${at(20, -6)}`;
+    const g = el("g", {}, layer);
+    for (const [stroke, w] of [["#000", 4], [c, 0]]) {
+      el("path", {d: `M${a}L${b}`, stroke, "stroke-width": ((on ? 5 : 3.5) + w) * u}, g);
+      el("path", {d: `M${tail}L${tip}${head}`, stroke, "stroke-width": (2.5 + w * .7) * u, fill: "none"}, g);
+    }
+    const grab = el("path", {d: `M${a}L${b}`, stroke: "transparent", "stroke-width": 18 * u, class: "grab"}, g);
+    grab.addEventListener("pointerdown", e => start(e, m, "move"));
+    const circle = el("circle", {cx: badge[0], cy: badge[1], r: 16 * u, fill: "#111", stroke: c, "stroke-width": 2.5 * u, class: "grab"}, g);
+    circle.addEventListener("pointerdown", e => start(e, m, "move"));
+    const t = el("text", {x: badge[0], y: badge[1]}, g); t.style.fontSize = 13 * u + "px"; t.textContent = code(m);
+    m.line.forEach((p, i) => {
+      const h = el("circle", {cx: p[0], cy: p[1], r: (on ? 7 : 5) * u, fill: on ? "#fff" : c, stroke: "#000", "stroke-width": 1.5 * u, class: "end"}, g);
+      h.addEventListener("pointerdown", e => start(e, m, i));
+    });
+  }
+}
+
+function remember(before) { history.push(before || JSON.stringify(data)); if (history.length > 60) history.shift(); $("undo").disabled = false; }
+function start(e, m, part) {
+  if (drawing) return;
+  e.stopPropagation(); e.preventDefault(); selected = m;
+  drag = {part, m, from: point(e), line: m.line.map(p => [...p]), before: JSON.stringify(data)};
+  view.setPointerCapture(e.pointerId); panel(); drawMarks();
+}
+view.addEventListener("pointerdown", e => {
+  if (!info || e.button) return;
+  if (drawing) {
+    const p = clamp(point(e)), m = {kind: drawing.kind, street: drawing.street, line: [p, [...p]], side: 1};
+    drag = {part: 1, m, before: JSON.stringify(data), fresh: true};
+    data.marks.push(m); selected = m;
+  } else drag = {part: "pan", x: e.clientX, y: e.clientY, box: [...box]};
+  view.setPointerCapture(e.pointerId);
+});
+view.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (drag.part === "pan") {
+    const u = unit(); box[0] = drag.box[0] - (e.clientX - drag.x) * u; box[1] = drag.box[1] - (e.clientY - drag.y) * u; return setBox();
+  }
+  const p = point(e), m = drag.m;
+  if (drag.part === "move") {
+    const xs = drag.line.map(q => q[0]), ys = drag.line.map(q => q[1]);
+    const dx = Math.max(-Math.min(...xs), Math.min(info.width - 1 - Math.max(...xs), p[0] - drag.from[0]));
+    const dy = Math.max(-Math.min(...ys), Math.min(info.height - 1 - Math.max(...ys), p[1] - drag.from[1]));
+    m.line = drag.line.map(q => [Math.round(q[0] + dx), Math.round(q[1] + dy)]);
+  } else m.line[drag.part] = clamp(p);
+  if (drag.fresh) orient(m);
+  drawMarks();
+});
+function orient(m) {
+  m.side = 1;
+  const [dx, dy] = direction(m), x = (m.line[0][0] + m.line[1][0]) / 2, y = (m.line[0][1] + m.line[1][1]) / 2;
+  const inward = dx * (info.width / 2 - x) + dy * (info.height / 2 - y) > 0;
+  if (inward !== (m.kind === "O")) m.side = -1;
+}
+function release() {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.part === "pan") return;
+  const [a, b] = d.m.line;
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 8) {
+    data = JSON.parse(d.before); selected = null; drawMarks(); panel();
+    return say("La línea quedó muy corta. Arrastra de una orilla a la otra.", true);
+  }
+  if (d.fresh) { drawing = null; hint(); }
+  if (JSON.stringify(data) !== d.before) { remember(d.before); changed(); } else drawMarks();
+}
+view.addEventListener("pointerup", release);
+view.addEventListener("pointercancel", release);
+view.addEventListener("wheel", e => {
+  if (!info) return;
+  e.preventDefault();
+  const p = point(e), k = Math.max(.05, Math.min(1.5 * info.width / box[2], Math.exp(e.deltaY * .0015)));
+  if (box[2] * k < 80) return;
+  box = [p[0] - (p[0] - box[0]) * k, p[1] - (p[1] - box[1]) * k, box[2] * k, box[3] * k]; setBox(); drawMarks();
+}, {passive: false});
+
+function status(m) {
+  if (!m) return ["sin marcar", false];
+  const c = checks[code(m)];
+  if (!info.has_flow) return ["marcada", false];
+  if (!c) return ["revisando…", false];
+  const percent = value => Math.round(value * 100) + " %";
+  return {
+    few: ["poco tráfico para comprobar", false],
+    reverse: ["los autos van al revés", true],
+    mixed: [`${percent(1 - c.same_way)} cruza en sentido contrario`, true],
+    narrow: [`${percent(Math.max(c.missed_a, c.missed_b))} pasa fuera de un extremo`, true],
+    ok: ["sentido y ancho correctos", false],
+  }[c.verdict];
+}
+function row(street, kind) {
+  const m = data.marks.find(x => x.street === street && x.kind === kind), [text, bad] = status(m), name = kind + street;
+  const r = node("div", {className: "row" + (m && m === selected ? " sel" : "")});
+  r.append(node("button", {className: "code " + kind, textContent: name, title: `Seleccionar ${name}`, disabled: !m, onclick: () => { selected = m; panel(); drawMarks(); }}));
+  r.append(node("span", {className: "info" + (bad ? " bad" : ""), textContent: text}));
+  if (m) r.append(
+    node("button", {textContent: "Girar", title: "Invertir el sentido", onclick: () => { remember(); m.side *= -1; selected = m; changed(); }}),
+    node("button", {textContent: "Quitar", ariaLabel: `Quitar ${name}`, onclick: () => { remember(); data.marks = data.marks.filter(x => x !== m); selected = null; changed(); }}));
+  else r.append(node("button", {textContent: kind === "O" ? "Trazar entrada" : "Trazar salida", onclick: () => { drawing = {kind, street}; hint(); }}));
+  return r;
+}
+function panel() {
+  const list = $("streets"), top = list.scrollTop; list.replaceChildren();
+  for (const street of Object.keys(data.streets).sort((a, b) => a - b)) {
+    const name = node("input", {type: "text", value: data.streets[street], placeholder: `Nombre de la calle ${street}`, ariaLabel: `Nombre de la calle ${street}`});
+    name.onfocus = () => { name.before = JSON.stringify(data); };
+    name.oninput = () => { data.streets[street] = name.value; draft(); };
+    name.onchange = () => remember(name.before);
+    const head = node("div", {className: "head"}, node("b", {textContent: street}), name);
+    if (!data.marks.some(m => m.street === street)) head.append(node("button", {textContent: "Quitar", ariaLabel: `Quitar la calle ${street}`, onclick: () => { remember(); delete data.streets[street]; if (drawing?.street === street) drawing = null; hint(); changed(); }}));
+    list.append(node("div", {className: "street"}, head, row(street, "O"), row(street, "D")));
+  }
+  list.append(node("button", {id: "add", textContent: "Agregar calle", onclick: () => {
+    remember(); const n = String(Math.max(0, ...Object.keys(data.streets).map(Number)) + 1);
+    data.streets[n] = ""; changed(); list.scrollTop = list.scrollHeight; list.querySelector(".street:last-of-type input").focus();
+  }}));
+  list.scrollTop = top; $("save").disabled = !data.marks.length;
+}
+
+function sendDraft(keepalive) { const job = pending; pending = null; clearTimeout(timer); return job ? api("/api/draft", job, keepalive) : Promise.resolve(); }
+function draft() {
+  clearTimeout(timer); pending = {ref, marks: JSON.parse(JSON.stringify(data))};
+  timer = setTimeout(() => sendDraft().catch(e => say("No se guardó el borrador: " + e.message, true)), 400);
+}
+async function changed() { say(""); panel(); drawMarks(); draft(); await check(); }
+async function check() {
+  if (!info.has_flow) return;
+  const mine = ++turn;
+  try { const out = await api("/api/check", {ref, marks: data}); if (mine !== turn) return; checks = Object.fromEntries(out.checks.map(c => [c.code, c])); if (!document.activeElement?.matches("#streets input")) panel(); }
+  catch (e) { say(e.message, true); }
+}
+function undo() {
+  if (!history.length || drag) return;
+  data = JSON.parse(history.pop()); selected = null; $("undo").disabled = !history.length; showFrame(); changed();
+}
+function showFrame() {
+  $("frame").value = data.frame; $("time").textContent = `Cuadro ${data.frame} de ${info.frames}`;
+  view.querySelector("image")?.setAttribute("href", `/api/frame?ref=${encodeURIComponent(ref)}&n=${data.frame}`);
+}
+function fit() { box = [0, 0, info.width, info.height]; setBox(); drawMarks(); }
+
+async function open(next) {
+  await sendDraft().catch(() => {});
+  ref = next; location.hash = next; info = null; arrows = null; checks = {}; history = []; selected = drawing = drag = null; turn++;
+  $("undo").disabled = $("save").disabled = true; $("streets").replaceChildren(); view.replaceChildren(); $("flowOn").checked = false; say("Abriendo video…");
+  try {
+    const got = await api("/api/flight?ref=" + encodeURIComponent(next));
+    if (ref !== next) return;
+    info = got; data = got.marks;
+    for (const m of data.marks) m.street = String(m.street);
+    if (!Object.keys(data.streets).length) data.streets = {1: ""};
+    el("image", {width: info.width, height: info.height}, view);
+    $("frame").max = info.frames; $("flowOn").disabled = !info.has_flow; showFrame(); fit(); panel(); hint();
+    say(info.draft ? "Hay un borrador sin guardar. Revísalo y guarda cuando esté listo." : info.has_flow ? "" : "Este vuelo aún no tiene detecciones: puedes marcar, pero no comprobar el sentido.");
+    check();
+  } catch (e) { say(e.message, true); }
+}
+$("frame").oninput = e => { $("time").textContent = `Cuadro ${e.target.value} de ${info.frames}`; };
+$("frame").onchange = e => { remember(); data.frame = Number(e.target.value); showFrame(); draft(); };
+$("flowOn").onchange = async () => { try { arrows = arrows || await api("/api/flow?ref=" + encodeURIComponent(ref)); drawFlow(); } catch (e) { say(e.message, true); } };
+$("undo").onclick = undo; $("fit").onclick = () => info && fit();
+$("flight").onchange = e => open(e.target.value);
+$("save").onclick = async () => {
+  $("save").disabled = true; clearTimeout(timer); pending = null;
+  try {
+    const out = await api("/api/save", {ref, marks: data});
+    if (out.errors.length) { draft(); say("No se guardó:\n" + out.errors.join("\n"), true); }
+    else say(`Guardado como ${out.profile}. El análisis de este vuelo ya lo usa.` + (out.warnings.length ? "\n\nPor revisar:\n" + out.warnings.join("\n") : ""));
+  } catch (e) { draft(); say(e.message, true); }
+  $("save").disabled = false;
+};
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && !drag) { drawing = null; hint(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === "z" && e.target.type !== "text") { e.preventDefault(); undo(); }
+});
+addEventListener("resize", () => info && drawMarks());
+addEventListener("pagehide", () => sendDraft(true).catch(() => {}));
+(async () => {
+  try {
+    const flights = await api("/api/flights"), wanted = decodeURIComponent(location.hash.slice(1));
+    $("flight").append(...flights.map(f => node("option", {value: f, textContent: f.replaceAll("/", " / ")})));
+    if (!flights.length) return say("No hay vuelos. Crea uno con scripts/project.py.", true);
+    $("flight").value = flights.includes(wanted) ? wanted : flights[0]; open($("flight").value);
+  } catch (e) { say(e.message, true); }
+})();
+</script>
+</body>
+</html>
