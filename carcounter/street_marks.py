@@ -1,0 +1,156 @@
+"""Marcas de origen (O) y destino (D) por calle y su conversión al perfil de conteo.
+
+Formato y reglas en docs/GUIDES/PROJECTS.md, sección Marcador de calles.
+"""
+import copy
+import json
+import math
+
+from carcounter import projects
+from carcounter.app_config import AppConfig
+from carcounter.config_io import load_config
+from carcounter.flight_workspace import flight_profile, flight_video, save_flight_profile
+from carcounter.paths import paths
+
+DRAFT_FILE = "marcas-borrador.json"
+ROLES = {"O": "entry", "D": "exit"}
+DEPTH_SHARE = 45 / 1920
+MIN_LENGTH = 8
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def marks_errors(data):
+    """Errores de forma; las reglas de conteo las valida AppConfig al guardar."""
+    if not isinstance(data, dict) or not isinstance(data.get("marks"), list) \
+            or not isinstance(data.get("streets"), dict):
+        return ["marcas inválidas: faltan streets o marks"]
+    errors, seen = [], set()
+    frame = data.get("frame")
+    if not isinstance(frame, int) or isinstance(frame, bool) or frame < 1:
+        errors.append("el cuadro de referencia debe ser un entero desde 1")
+    for key, name in data["streets"].items():
+        if not str(key).isdigit() or int(key) < 1 or not isinstance(name, str):
+            errors.append(f"calle inválida: {key!r}")
+    names = [name.strip().casefold() for name in data["streets"].values()
+             if isinstance(name, str) and name.strip()]
+    if len(names) != len(set(names)):
+        errors.append("dos calles tienen el mismo nombre")
+    for mark in data["marks"]:
+        if not isinstance(mark, dict) or mark.get("kind") not in ROLES \
+                or str(mark.get("street")) not in data["streets"]:
+            errors.append("marca sin tipo O/D o sin calle")
+            continue
+        code = mark_code(mark)
+        if code in seen:
+            errors.append(f"{code} está repetida")
+        seen.add(code)
+        line = mark.get("line")
+        if not (isinstance(line, list) and len(line) == 2 and all(
+                isinstance(p, list) and len(p) == 2 and all(map(_number, p)) for p in line)):
+            errors.append(f"{code}: la línea necesita dos puntos")
+        elif math.dist(*line) < MIN_LENGTH:
+            errors.append(f"{code}: la línea es demasiado corta")
+        if mark.get("side") not in (1, -1):
+            errors.append(f"{code}: falta el sentido")
+    return errors
+
+
+def mark_code(mark):
+    return f"{mark['kind']}{mark['street']}"
+
+
+def travel_direction(mark):
+    """Vector unitario de marcha: perpendicular a la línea, del lado marcado."""
+    (ax, ay), (bx, by) = mark["line"]
+    length = math.dist((ax, ay), (bx, by))
+    return -(by - ay) / length * mark["side"], (bx - ax) / length * mark["side"]
+
+
+def mark_zone(mark, depth):
+    """La entrada se admite al salir de su zona y la salida al pisar la suya: ambas en la línea."""
+    dx, dy = travel_direction(mark)
+    reach = -depth if mark["kind"] == "O" else depth
+    a, b = mark["line"]
+    corners = (a, b, [b[0] + dx * reach, b[1] + dy * reach], [a[0] + dx * reach, a[1] + dy * reach])
+    return [[round(x), round(y)] for x, y in corners]
+
+
+def marks_to_config(data, base, frame_width):
+    """Perfil nuevo: conserva detección, seguimiento y exclusiones; reemplaza la geometría de conteo."""
+    config = copy.deepcopy(base)
+    config.pop("geometry_reference", None)
+    config.update(counting_mode="zones", zones={}, lines=[], directions={}, zone_roles={})
+    config.setdefault("exclusion_zones", {})
+    depth = max(12, round(frame_width * DEPTH_SHARE))
+    for mark in sorted(data["marks"], key=lambda item: (int(item["street"]), item["kind"] != "O")):
+        code, number = mark_code(mark), str(mark["street"])
+        config["zones"][code] = mark_zone(mark, depth)
+        role = {"role": ROLES[mark["kind"]],
+                "access": data["streets"][number].strip() or f"Calle {number}"}
+        if mark["kind"] == "D":
+            (ax, ay), (bx, by) = mark["line"]
+            dx, dy = travel_direction(mark)
+            middle = ((ax + bx) / 2, (ay + by) / 2)
+            config["directions"][code] = [[round(middle[0]), round(middle[1])],
+                                          [round(middle[0] + dx * depth), round(middle[1] + dy * depth)]]
+            role["direction"] = code
+        config["zone_roles"][code] = role
+    config["street_marks"] = {"frame": data["frame"], "streets": data["streets"],
+                              "marks": data["marks"]}
+    return config
+
+
+def base_config(ref, root=None):
+    """Perfil del vuelo o, sin él, los parámetros del activo del proyecto sin su encuadre."""
+    current = flight_profile(ref, root=root)
+    if current:
+        return load_config(current)
+    folder, project = projects.project_of(ref, root)
+    active = project.get("active_profile")
+    source = folder / project["profiles"][active] if active else paths.default_config
+    loaded = load_config(source) if source.is_file() else {}
+    base = {key: copy.deepcopy(loaded[key]) for key in ("settings", "sahi", "tracker", "model_path")
+            if key in loaded}
+    for key in ("inference_roi", "min_area", "max_area", "sample_constraints", "vehicle_samples"):
+        base.get("settings", {}).pop(key, None)
+    base["video_path"] = flight_video(ref, root=root)
+    return base
+
+
+def _draft_path(ref, root=None):
+    return projects.load(ref, root)[0] / DRAFT_FILE
+
+
+def load_marks(ref, root=None):
+    """(marcas, es_borrador): el borrador sin guardar gana al perfil del vuelo."""
+    draft = _draft_path(ref, root)
+    if draft.is_file():
+        return json.loads(draft.read_text(encoding="utf-8")), True
+    current = flight_profile(ref, root=root)
+    saved = load_config(current).get("street_marks") if current else None
+    return saved or {"frame": None, "streets": {}, "marks": []}, False
+
+
+def save_draft(ref, data, root=None):
+    target = _draft_path(ref, root)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(target)
+
+
+def save_marks(ref, data, frame_width, root=None):
+    """(ruta, errores, avisos); con errores no escribe nada y el borrador sigue."""
+    errors = marks_errors(data)
+    if errors:
+        return None, errors, []
+    config = marks_to_config(data, base_config(ref, root), frame_width)
+    parsed = AppConfig.from_dict(config)
+    errors, warnings = parsed.validate(), parsed.geometry_findings()[1]
+    if errors:
+        return None, errors, warnings
+    target = save_flight_profile(ref, config, root)
+    _draft_path(ref, root).unlink(missing_ok=True)
+    return target, [], warnings
