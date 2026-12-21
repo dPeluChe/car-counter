@@ -100,7 +100,7 @@ def close(annotation, pending=()):
         return None
     if content_sha(annotation) != record.get("csv_sha256"):
         raise ValueError(f"{annotation} cambió fuera del anotador: no se cierra la pasada")
-    pending = [dict(item) for item in pending]
+    pending = list(pending)
     record.update(estado=DRAFT if pending else CLOSED, cerrada_en=_now(), pendientes=pending,
                   csv_sha256_anterior=None, guardado_pendiente=False)
     write_record(annotation, record)

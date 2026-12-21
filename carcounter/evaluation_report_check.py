@@ -81,15 +81,13 @@ def _verify_identities(associations, base_package, base_rows):
     observed = {_track_key(row.get("track_id")) for row in base_rows or []} - {None}
     for row in associations:
         number = int(row["journey_number"])
+        expected = origin.get(number)
         for field in ("track_id", "ended_track"):
-            if field not in row and origin.get(number) is not None:
-                raise ProvenanceError(
-                    f"la asociación del recorrido {number} no declara {field}; la base "
-                    f"registra el ID {origin.get(number)}")
-            if field in row and _track_key(row[field]) != origin.get(number):
-                raise ProvenanceError(
-                    f"la asociación del recorrido {number} declara {field}={row[field]} "
-                    f"y la base registra el ID {origin.get(number)}")
+            if _track_key(row.get(field)) != expected:
+                declared = (f"declara {field}={row[field]}" if field in row
+                            else f"no declara {field}")
+                raise ProvenanceError(f"la asociación del recorrido {number} {declared} "
+                                      f"y la base registra el ID {expected}")
         tracks = [row.get("candidate_track")] + [
             item.get("track_id") for item in row.get("alternatives") or []
             if isinstance(item, dict)]

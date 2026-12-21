@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter.evaluation_associations import (
     applied_links, verify_applied_segments, verify_embedded_derivation)
-from carcounter.evaluation_clip import clip_acceptance_issues, resolve_clip
+from carcounter.evaluation_clip import clip_acceptance_issues, resolve_clip, segment_bounds
 from carcounter.evaluation_links import evaluate_recovery_links, recovery_post_link_frames
 from carcounter.evaluation_derivation import (
     reconcile_package_events, verify_report_outputs, verify_report_provenance,
@@ -92,17 +92,6 @@ def _evaluate(name, package, rows, package_path, observations_path, reference, a
     return evaluation
 
 
-def _segment_metadata(package):
-    """Metadatos del tramo desde el paquete: ventana de admisión y cuadros."""
-    selection = package.get("selection") or {}
-    run = package.get("run") or {}
-    total = run.get("processed_frames") or run.get("requested_max_frames")
-    return {
-        "admission_end": selection.get("admission_end_frame"),
-        "total_frames": int(total) if total else None,
-    }
-
-
 def _declared_inputs(args, manifests, clip, criteria):
     """Todo lo que la evaluación lee o verifica, también lo que nadie nombró en el comando."""
     declared = [(criteria.get(section) or {}).get("archivo") for section in ("perfil", "modelo")]
@@ -120,7 +109,7 @@ def main(argv=None):
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    metadata = _segment_metadata(base_meta_package)
+    metadata = segment_bounds(base_meta_package)
     try:
         manifests = plan_manifests(args.origin_manifest)
         criteria = _load_json(args.frozen_criteria) if args.frozen_criteria else {}
