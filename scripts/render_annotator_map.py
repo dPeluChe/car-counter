@@ -139,7 +139,10 @@ def _code(item, key):
 
 
 def _draw_legend(canvas, rows):
-    cv2.rectangle(canvas, (0, 0), (470, 62 + 34 * len(rows)), (20, 20, 20), -1)
+    widths = [cv2.getTextSize(f"{code}  {TextStyler.ascii_text(text)}", cv2.FONT_HERSHEY_SIMPLEX, 0.72, 2)[0][0]
+              for code, text, _color in rows]
+    cv2.rectangle(canvas, (0, 0), (max([470] + [width + 76 for width in widths]), 62 + 34 * len(rows)),
+                  (20, 20, 20), -1)
     cv2.putText(canvas, "Bordes de cruce (centro del vehiculo)", (14, 30),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.68, (255, 255, 255), 2)
     for index, (mark, text, color) in enumerate(rows):
