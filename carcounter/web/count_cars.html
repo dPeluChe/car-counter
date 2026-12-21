@@ -95,6 +95,8 @@ async function send(path, body) {
   if (!res.ok) throw new Error(out.error || "No se pudo guardar");
   return out;
 }
+let entries = Promise.resolve();
+const addEntry = p => { const at = {...p, frame}; entries = entries.then(() => act("entry", at)); return entries; };
 async function act(action, extra = {}) {
   if (busy) return false;
   busy = true;
@@ -214,7 +216,7 @@ function fit(all = mode === "follow") {
 const place = e => { const r = $("view").getBoundingClientRect(); return {x: (e.clientX - r.left - ox) / zoom, y: (e.clientY - r.top - oy) / zoom}; };
 async function click(p) {
   if (video.seeking) return;
-  if (mode === "count") return act("entry", p);
+  if (mode === "count") return addEntry(p);
   const v = car(); if (!v) return;
   const hit = s.exits.find(m => { const [a, b] = m.line; return Math.hypot((a[0] + b[0]) / 2 + m.direction[0] * 40 / zoom - p.x, (a[1] + b[1]) / 2 + m.direction[1] * 40 / zoom - p.y) < 18 / zoom; });
   if (hit) return exit(hit.street);

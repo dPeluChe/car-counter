@@ -16,7 +16,8 @@ from carcounter.output_guard import publish_texts
 from carcounter.street_marks import mark_code, marked_exits, travel_direction
 
 LINE_REACH = 60
-DOUBLE_CLICK_FRAMES, DOUBLE_CLICK_PX = 8, 25
+# Los carriles distan unos 16 px: un radio mayor confunde autos vecinos con un doble clic
+DOUBLE_CLICK_FRAMES, DOUBLE_CLICK_PX = 8, 6
 
 
 def _distance_to_segment(point, line):

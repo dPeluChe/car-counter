@@ -62,10 +62,10 @@ def test_entry_click_rules(target):
     counting = _open(target)
     assert _entry(counting) == "H1"
     with pytest.raises(ValueError, match="ya es el 1"):
-        _entry(counting, frame=13, x=105)
+        _entry(counting, frame=13, x=104)
     with pytest.raises(ValueError, match="cruza la línea"):
         _entry(counting, x=400)
-    assert _entry(counting, frame=13, y=140) == "H2"
+    assert _entry(counting, frame=10, y=115) == "H2"
     late = _entry(counting, frame=70)
     assert [v["borderline"] for v in counting.state()["vehicles"]] == [False, False, True]
     counting.act({"action": "move_entry", "key": late, "frame": 60})
