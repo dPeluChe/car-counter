@@ -142,8 +142,8 @@ pasada deja `<pasada>.csv.clip.json` al empezar. Al reconciliar, comprueba ambas
 
 ```bash
 env/bin/python -m scripts.verify_annotation_passes \
-  output/validacion-independiente/referencia-pasada-1.csv \
-  output/validacion-independiente/referencia-pasada-2.csv \
+  clients/<cliente>/projects/<proyecto>/flights/<vuelo>/reviews/pasadas-validacion-independiente/referencia-pasada-1.csv \
+  clients/<cliente>/projects/<proyecto>/flights/<vuelo>/reviews/pasadas-validacion-independiente/referencia-pasada-2.csv \
   --origin-manifest output/validacion-independiente/manifiesto.json
 ```
 
