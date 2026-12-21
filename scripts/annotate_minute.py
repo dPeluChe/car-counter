@@ -222,8 +222,29 @@ def parse_args(argv=None):
         parser.error("--review y --pass requieren --project")
     elif not args.video or not args.output:
         parser.error("se requieren --video y --output, o --project con --review y --pass")
+    elif args.journey_package:
+        try:
+            args.destinations = _package_destinations(args.journey_package)
+        except ValueError as error:
+            parser.error(str(error))
     args.access = args.access or "Oeste"
     return args
+
+
+def _package_destinations(path):
+    """Salidas del paquete, o None (las tres de siempre) si no define roles."""
+    from carcounter.flight_workspace import exit_destinations
+    from carcounter.street_marks import marked_exits
+    try:
+        package = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        return exit_destinations(package)
+    except ValueError:
+        if marked_exits((package.get("run") or {}).get("config_snapshot") or {}):
+            raise
+        return None
 
 
 def _resolve_flight(args):

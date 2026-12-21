@@ -1,3 +1,7 @@
+from carcounter.geometry import point_to_line_side
+from carcounter.geometry_validation import finite_point
+
+
 def zone_role_errors(zones, roles):
     if not roles:
         return []
@@ -22,9 +26,26 @@ def zone_role_errors(zones, roles):
         for optional in ("lane", "direction"):
             if optional in spec and not isinstance(spec.get(optional), str):
                 errors.append(f"{name}: {optional} debe ser texto")
+        line = spec.get("line")
+        if line is not None and not (role == "entry" and spec.get("direction") and isinstance(line, (list, tuple))
+                                     and len(line) == 2 and all(map(finite_point, line))):
+            errors.append(f"{name}: line requiere una entrada con dos puntos y direction")
     if kinds != {"entry", "exit"}:
         errors.append("Se requiere al menos una entrada y una salida")
     return errors
+
+
+def _entry_crossed(counter, track_id, zone):
+    """Con línea marcada, salir de la zona por atrás o por un lado (temblor en la fila) no es entrar."""
+    role = counter.zone_roles.get(zone, {})
+    line, vector = role.get("line"), counter._dir_vectors.get(role.get("direction"))
+    if not line or vector is None:
+        return True
+    (ax, ay), (bx, by) = line
+    x, y = counter.trails[track_id][-1]
+    ahead = point_to_line_side(x, y, ax, ay, bx, by)
+    forward = point_to_line_side(ax + vector[0], ay + vector[1], ax, ay, bx, by)
+    return ahead * forward > 0
 
 
 def _direction_exit_state(counter, track_id, zone):
@@ -81,6 +102,8 @@ def update_access_route(counter, track_id, zone, cls_name):
             info["zone_frames"] += 1
             return
         if info["state"] == "origin" and info["zone_frames"] >= counter.min_origin_frames:
+            if not _entry_crossed(counter, track_id, info["origin"]):
+                return
             info["state"] = "transit"
         elif role == "entry":
             info.update(state="origin", origin=zone, zone_frames=1)

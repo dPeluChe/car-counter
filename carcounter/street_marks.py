@@ -69,7 +69,7 @@ def travel_direction(mark):
 
 
 def mark_zone(mark, depth):
-    """La entrada se admite al salir de su zona y la salida al pisar la suya: ambas en la línea."""
+    """Zona pegada a la línea: antes de ella en la entrada, después en la salida."""
     dx, dy = travel_direction(mark)
     reach = -depth if mark["kind"] == "O" else depth
     a, b = mark["line"]
@@ -85,6 +85,15 @@ def _inside_roi(zone, roi):
     if clipped.geom_type != "Polygon" or clipped.is_empty:
         return zone
     return [[round(x), round(y)] for x, y in clipped.exterior.coords[:-1]]
+
+
+def marked_exits(config):
+    """{número de calle: nombre} de las salidas marcadas."""
+    marks = config.get("street_marks") or {}
+    roles = config.get("zone_roles") or {}
+    return {str(mark["street"]): roles[mark_code(mark)]["access"]
+            for mark in sorted(marks.get("marks", []), key=lambda item: int(item["street"]))
+            if mark["kind"] == "D"}
 
 
 def outside_warnings(marks, roi):
@@ -112,14 +121,14 @@ def marks_to_config(data, base, frame_width):
         code, number = mark_code(mark), str(mark["street"])
         config["zones"][code] = _inside_roi(mark_zone(mark, depth), roi)
         role = {"role": ROLES[mark["kind"]],
-                "access": data["streets"][number].strip() or f"Calle {number}"}
-        if mark["kind"] == "D":
-            (ax, ay), (bx, by) = mark["line"]
-            dx, dy = travel_direction(mark)
-            middle = ((ax + bx) / 2, (ay + by) / 2)
-            config["directions"][code] = [[round(middle[0]), round(middle[1])],
-                                          [round(middle[0] + dx * depth), round(middle[1] + dy * depth)]]
-            role["direction"] = code
+                "access": data["streets"][number].strip() or f"Calle {number}", "direction": code}
+        (ax, ay), (bx, by) = mark["line"]
+        dx, dy = travel_direction(mark)
+        middle = ((ax + bx) / 2, (ay + by) / 2)
+        config["directions"][code] = [[round(middle[0]), round(middle[1])],
+                                      [round(middle[0] + dx * depth), round(middle[1] + dy * depth)]]
+        if mark["kind"] == "O":
+            role["line"] = [list(point) for point in mark["line"]]
         config["zone_roles"][code] = role
     config["street_marks"] = {"frame": data["frame"], "streets": data["streets"],
                               "marks": data["marks"]}

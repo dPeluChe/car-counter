@@ -82,7 +82,8 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 
 **P0 · Extiende TODO-033 y TODO-043.** Preparar un segundo acceso en calibración mientras se valida Oeste. Condicionar la aceptación de nuevas calles a la revisión de TODO-031.
 
-- [ ] Marcador O/D por calle implementado (`scripts/mark_streets.py`). Falta la confirmación humana de las líneas y que el plano y el anotador usen sus códigos.
+- [ ] El configurador Tk conserva `zone_roles` pero pierde `street_marks`: el conteo seguiría con las líneas y el plano no. Guardar línea y calle en cada rol, de entrada y de salida, y leerlas de ahí.
+- [x] Marcador O/D por calle (`scripts/mark_streets.py`); el plano y el anotador usan sus códigos y la entrada se cuenta al cruzar la línea.
 - [ ] Usar un perfil versionado común para zonas, nombres, carriles, sentidos, retornos y movimientos permitidos. Reutilizar el editor y la validación geométrica. Generar el plano neutro y las opciones de salida desde el perfil, sustituyendo los tres destinos fijos. Admitir destino observado fuera del catálogo con nota para revisión.
 - [ ] Comprobar el sentido al entrar y salir, el tránsito esperado y las salidas prematuras. Probar cola detenida, arranque, roce de zona, sentido contrario, retorno y vuelta completa. Señalar recorridos incompatibles para revisar. Acordar cuándo un reingreso constituye un viaje nuevo.
 - [ ] Empezar por Derecha superior y contrastar con Derecha inferior. Confirmar sobre el video los límites y sentidos físicos, incluidos los posibles accesos laterales. Conservar el anillo visible. Reutilizar la caché compatible y comparar la corrida conjunta con el filtro de cada origen. Registrar diferencias por recorrido.
@@ -153,7 +154,8 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 - [ ] Sobre el original sin marcas, asignar una clave humana por auto y anotar acceso, carril, cuadro de entrada, puntos de control dentro del anillo, salida y cuadro final. Incluir omitidos, autos sobre el borde inicial y salidas posteriores al minuto. Separar casos indeterminables y explicar su tratamiento en los denominadores. Evaluar motos y pesados aparte del ensayo de ligeros.
 - [ ] Corregir todas las cajas/clases del alcance en LabelMe u otro editor compatible; añadir también autos omitidos. Registrar revisor, fecha y alcance antes de marcar `flags.reviewed=true`.
 - [ ] Contar eventos humanos independientemente del overlay: frame, ruta/sentido, clase y casos incompletos; no copiar eventos predichos a la referencia.
-- [ ] Antes de las dos pasadas, acordar qué salidas se anotan. El perfil congelado define siete, pero el plano y las instrucciones solo dibujan tres. Con `--project` el anotador ofrece las siete; falta fijar el borde de cruce de las otras cuatro y regenerar el plano.
+- [x] Líneas y salidas: el responsable trazó las doce líneas (seis entradas O, seis salidas D) y las dio por definitivas para esta serie (2026-12-21). "Norte lateral" era una entrada. Las pasadas ciegas cubren la entrada Oeste y sus seis salidas.
+- [ ] Después de validar Oeste, repetir con las demás entradas y reunirlas en un solo análisis e informe (`scripts/build_validation_package.py`, TODO-063 y TODO-069).
 - [ ] Hacer las dos pasadas independientes, cerrar cada sesión con `q`, comprobarlas con `scripts/verify_annotation_passes.py`, copiar el `sha256` del clip a `referencia.clip_sha256` y firmar los criterios.
 - [ ] Acordar márgenes al inicio/final del tramo y el trato de vehículos que ya están dentro del encuadre.
 - [ ] Contar eventos humanos con grupos EPS en dos pasadas o por dos personas y reconciliar diferencias antes de `reviewed=true`.
@@ -178,6 +180,7 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 - [ ] Probar autos próximos y límites de tiles antes de aceptar NMS más agresivo; documentar si elimina autos distintos.
 - [ ] Probar consenso de clase contra etiquetas humanas. La clase se congela tras el primer conteo; documentar errores persistentes y decidir si hace falta otro criterio.
 - [ ] Hacer configurable por perfil el mapeo clase → grupo (`settings.class_groups`, con `CLASS_GROUPS` como valor por defecto).
+- [ ] Posterior a validar Oeste: contar peatones como grupo propio y medir las motos, que ya se cuentan como `dos_ruedas`. El modelo actual distingue `pedestrian` y `people`, pero hoy se descartan. No hay medida de precisión de ninguno.
 - [ ] En la referencia humana anotar también el tipo visible (auto, van, combi, pickup, remolque) y, con la matriz de confusión, decidir con datos a qué grupo van `van` y `truck`.
 - [ ] Evaluar pesos alternativos o entrenamiento solo cuando los errores medidos justifiquen el costo, con tramos reservados de validación.
 

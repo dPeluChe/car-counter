@@ -2,6 +2,22 @@
 
 Procedimiento para medir el sistema contra una referencia humana independiente, sin recalibrar. Preparación de TODO-049; la aceptación sigue en TODO-028, TODO-030 y TODO-031. La medición no empieza hasta que la referencia humana esté reconciliada; ningún resultado de esta página acredita precisión todavía.
 
+## Paquetes por entrada con líneas marcadas
+
+El paquete vigente usa las líneas O/D trazadas en el [marcador de calles](PROJECTS.md#marcador-de-calles). El original `validacion-independiente` (tres salidas y una entrada mal clasificada como salida) queda intacto como evidencia de su corrida; no se anota con él.
+
+```bash
+env/bin/python scripts/build_validation_package.py --project <cliente>/<proyecto>/<vuelo> \
+  --name validacion-oeste-v2 --access Oeste \
+  --cache reservado-10800 --clip-review validacion-independiente
+```
+
+Crea `reviews/<nombre>/` con el perfil congelado, la corrida base, el clip, el plano, los criterios propuestos y `manifiesto.json`, y lo registra en el vuelo. Reutiliza la caché: no repite inferencia. Otra entrada es el mismo comando con otro `--access` y otro nombre. Mover una línea exige otro paquete.
+
+**Cruce y tolerancia.** Con líneas marcadas, el sistema admite un vehículo solo cuando su centro cruza la línea en el sentido de la flecha; salir de la zona por detrás o por un lado, como pasa con el temblor de un auto detenido en la fila, no es entrar. Por eso la tolerancia propuesta de entrada es ±15 cuadros y no −60/+10. Se midió en el tramo de calibración, nunca en el reservado. Al evaluar este paquete agrega `--entry-before 15 --entry-after 15`.
+
+Las secciones siguientes describen el tramo y el procedimiento, comunes a ambos. Sus rutas son las del paquete original: para el vigente, cambia la carpeta por la de `reviews/`.
+
 ## El minuto reservado
 
 | Campo | Valor |
@@ -59,13 +75,11 @@ Las variantes se generan con `scripts/recover_identities.py` en modos `diagnosti
 Sobre el clip limpio, sin overlay del sistema ni acceso a los resultados automáticos. La herramienta de anotación recorre el clip cuadro a cuadro y guarda cada marca al instante; las dos pasadas son archivos separados y ninguna ve la otra ni predicciones del detector:
 
 ```bash
-env/bin/python -m scripts.annotate_minute \
-  --video output/validacion-independiente/minuto-reservado.mp4 \
-  --output output/validacion-independiente/referencia-pasada-1.csv \
-  --journey-package output/validacion-independiente/recorridos.json
+env/bin/python scripts/annotate_minute.py --project <cliente>/<proyecto>/<vuelo> \
+  --review validacion-oeste-v2 --pass 1
 ```
 
-Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1`/`2`/`3` marcan la salida a Norte / Derecha superior / Derecha inferior, `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `k` cicla el carril, `t` edita las notas, `m` limítrofe, `i` indeterminado, `q` sale. La pantalla rotula la fase `[admision]` o `[seguimiento]` con el corte del paquete (1799). Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
+Teclas: `a`/`d` retrocede/avanza un cuadro (`A`/`D` de a diez), clic sobre el vehículo fija la posición, `e` marca la entrada, `c` registra un punto de control en el cuadro y posición actuales, `1` a `6` marcan la salida según el número del plano ([instrucciones](INSTRUCCIONES_ANOTADOR.md)), `0` deja constancia de vehículo sin salida, `b` el fin de visibilidad, `n` crea vehículo, `[`/`]` cambian de vehículo, `u` quita el último control, `x` borra (dos pulsaciones), `g`/`v` cambian grupo y clase, `k` cicla el carril, `t` edita las notas, `m` limítrofe, `i` indeterminado, `q` sale. La pantalla rotula la fase `[admision]` o `[seguimiento]` con el corte del paquete (1799). Las coordenadas se guardan a resolución completa aunque la ventana se vea escalada; reabrir el mismo archivo continúa donde quedó.
 
 1. **Pasada 1** y **pasada 2** independientes (dos sesiones o dos personas). Cada pasada produce su `referencia-pasada-N.csv`. Ninguna pasada copia eventos predichos; quien conoce los resultados del sistema no debe ser el único anotador ciego.
 2. **Reconciliación**: se cruzan las dos pasadas, toda diferencia de entrada, destino o cuadro se resuelve mirando el video, y el resultado queda en `referencia-humana.csv` con revisor, fecha y alcance. Solo entonces puede marcarse `reviewed=true` en el manifiesto.
@@ -144,9 +158,9 @@ pasada deja `<pasada>.csv.clip.json` al empezar. Al reconciliar, comprueba ambas
 
 ```bash
 env/bin/python -m scripts.verify_annotation_passes \
-  output/validacion-independiente/referencia-pasada-1.csv \
-  output/validacion-independiente/referencia-pasada-2.csv \
-  --origin-manifest output/validacion-independiente/manifiesto.json
+  clients/<cliente>/projects/<proyecto>/flights/<vuelo>/reviews/pasadas-validacion-oeste-v2/referencia-pasada-1.csv \
+  clients/<cliente>/projects/<proyecto>/flights/<vuelo>/reviews/pasadas-validacion-oeste-v2/referencia-pasada-2.csv \
+  --origin-manifest clients/<cliente>/projects/<proyecto>/flights/<vuelo>/reviews/validacion-oeste-v2/manifiesto.json
 ```
 
 Registra el valor que imprime como `referencia.clip_sha256` en los criterios

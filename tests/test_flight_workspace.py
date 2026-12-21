@@ -211,3 +211,30 @@ def test_annotator_needs_the_registered_clip(review):
     (review / "manifiesto.json").unlink()
     with pytest.raises(SystemExit):
         annotate_minute.parse_args(["--project", FLIGHT, "--review", "reservado", "--pass", "1"])
+
+
+def test_package_path_also_offers_every_exit(review):
+    base = ["--video", "v", "--output", "o", "--journey-package"]
+    args = annotate_minute.parse_args(base + [str(review / "recorridos.json")])
+    assert list(args.destinations.values()) == ["Norte", "Derecha superior", "Sur", "Diagonal"]
+    assert annotate_minute.parse_args(base + [str(review / "manifiesto.json")]).destinations is None
+
+
+def test_plan_uses_the_annotator_keys_and_stays_out_of_the_package(review, monkeypatch):
+    from scripts import render_annotator_map
+    journeys = review / "recorridos.json"
+    data = json.loads(journeys.read_text(encoding="utf-8"))
+    data["run"]["config_snapshot"]["zones"] = {
+        zone: [[x, y], [x + 20, y], [x + 20, y + 20], [x, y + 20]]
+        for zone, x, y in (("o", 0, 60), ("s", 60, 120), ("n", 60, 0), ("d", 120, 40), ("g", 0, 0))}
+    journeys.write_text(json.dumps(data), encoding="utf-8")
+    before = {path.name: path.read_bytes() for path in review.iterdir()}
+    legend = []
+    monkeypatch.setattr(render_annotator_map, "_draw_legend", lambda _canvas, rows: legend.extend(rows))
+    argv = ["--project", FLIGHT, "--review", "reservado", "--frame", "1"]
+    assert render_annotator_map.main(argv) == 0
+    assert [(mark, text) for mark, text, _color in legend] == [
+        ("E", "ENTRADA Oeste"), ("1", "SALIDA Norte"), ("2", "SALIDA Derecha superior"),
+        ("3", "SALIDA Sur"), ("4", "SALIDA Diagonal")]
+    assert (projects.ref_dir(FLIGHT) / "reviews/pasadas-reservado/plano-lineas.png").stat().st_size
+    assert {path.name: path.read_bytes() for path in review.iterdir()} == before
