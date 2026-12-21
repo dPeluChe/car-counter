@@ -2,7 +2,6 @@ import http.client
 import json
 import sqlite3
 import threading
-from http.server import ThreadingHTTPServer
 
 import cv2
 import numpy as np
@@ -11,7 +10,8 @@ import pytest
 from carcounter import projects, street_flow, street_marks
 from carcounter.app_config import AppConfig
 from carcounter.counting import VehicleCounter
-from scripts.mark_streets import Workspace, make_handler
+from carcounter.detection_cache import cache_start_frame
+from carcounter.street_server import make_server
 
 REF = "cliente/cruce/vuelo"
 
@@ -131,13 +131,13 @@ def test_incomplete_marks_stay_as_draft(root):
 
 
 def test_flow_detects_wrong_way_and_narrow_lines(tmp_path):
-    tracks = [(60, y, 2) for y in range(60, 181, 20)]
+    tracks = [(x, y, 2) for x in (0, 30, 60) for y in range(60, 181, 20)]
     samples = street_flow.flow_samples(cache(tmp_path / "c.sqlite", tracks))
     wide = street_flow.check_mark(mark(line=((100, 50), (100, 190))), samples)
-    assert wide["enough"] and wide["same_way"] == 1 and wide["missed_a"] == wide["missed_b"] == 0
-    assert street_flow.check_mark(mark(line=((100, 50), (100, 190)), side=1), samples)["same_way"] == 0
+    assert wide["enough"] and wide["same_way"] == 1 and wide["missed_a"] == wide["missed_b"] == 0 and wide["verdict"] == "ok"
+    assert street_flow.check_mark(mark(line=((100, 50), (100, 190)), side=1), samples)["verdict"] == "reverse"
     narrow = street_flow.check_mark(mark(line=((100, 50), (100, 150))), samples)
-    assert narrow["missed_a"] == 0 and narrow["missed_b"] > .2
+    assert narrow["missed_a"] == 0 and narrow["missed_b"] > .2 and narrow["verdict"] == "narrow"
     assert all(arrow[2] == 1 for arrow in street_flow.flow_arrows(samples))
 
 
@@ -146,12 +146,12 @@ def test_reserved_segment_never_feeds_the_marker(root, tmp_path):
     assert street_flow.flow_cache(REF, root) is None
     projects.add_item(REF, "cache", cache(tmp_path / "calibracion.sqlite", [(60, 60, 2)], start=4), root=root)
     chosen = street_flow.flow_cache(REF, root)
-    assert chosen.stem == "calibracion" and street_flow.cache_start_frame(chosen) == 4
+    assert chosen.stem == "calibracion" and cache_start_frame(chosen) == 4
 
 
 @pytest.fixture
 def request_(root):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Workspace(root)))
+    server = make_server(root=root)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def send(method, path, body=None, headers=None):

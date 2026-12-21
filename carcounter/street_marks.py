@@ -11,6 +11,8 @@ from shapely.geometry import LineString, Polygon, box
 from carcounter import projects
 from carcounter.app_config import AppConfig
 from carcounter.config_io import load_config
+from carcounter.geometry import inference_roi
+from carcounter.geometry_validation import finite_point
 from carcounter.flight_workspace import flight_profile, flight_video, save_flight_profile
 from carcounter.paths import paths
 
@@ -18,10 +20,6 @@ DRAFT_FILE = "marcas-borrador.json"
 ROLES = {"O": "entry", "D": "exit"}
 DEPTH_SHARE = 45 / 1920
 MIN_LENGTH = 8
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def marks_errors(data):
@@ -50,8 +48,7 @@ def marks_errors(data):
             errors.append(f"{code} está repetida")
         seen.add(code)
         line = mark.get("line")
-        if not (isinstance(line, list) and len(line) == 2 and all(
-                isinstance(p, list) and len(p) == 2 and all(map(_number, p)) for p in line)):
+        if not (isinstance(line, list) and len(line) == 2 and all(map(finite_point, line))):
             errors.append(f"{code}: la línea necesita dos puntos")
         elif math.dist(*line) < MIN_LENGTH:
             errors.append(f"{code}: la línea es demasiado corta")
@@ -82,15 +79,19 @@ def mark_zone(mark, depth):
 
 def _inside_roi(zone, roi):
     """Recorta la zona al área con detecciones: lo de fuera no cuenta y solo generaba avisos falsos."""
-    clipped = Polygon(zone).intersection(box(*roi)) if roi else None
-    if clipped is None or clipped.geom_type != "Polygon" or clipped.is_empty:
+    if not roi:
+        return zone
+    clipped = Polygon(zone).intersection(box(*roi))
+    if clipped.geom_type != "Polygon" or clipped.is_empty:
         return zone
     return [[round(x), round(y)] for x, y in clipped.exterior.coords[:-1]]
 
 
 def outside_warnings(marks, roi):
+    if not roi:
+        return []
     warnings = []
-    for mark in marks if roi else []:
+    for mark in marks:
         line = LineString(mark["line"])
         lost = 1 - line.intersection(box(*roi)).length / line.length
         if lost > 0.01:
@@ -105,7 +106,7 @@ def marks_to_config(data, base, frame_width):
     config.pop("geometry_reference", None)
     config.update(counting_mode="zones", zones={}, lines=[], directions={}, zone_roles={})
     config.setdefault("exclusion_zones", {})
-    roi = config.get("settings", {}).get("inference_roi")
+    roi = inference_roi(config)
     depth = max(12, round(frame_width * DEPTH_SHARE))
     for mark in sorted(data["marks"], key=lambda item: (int(item["street"]), item["kind"] != "O")):
         code, number = mark_code(mark), str(mark["street"])
@@ -157,10 +158,7 @@ def load_marks(ref, root=None):
 
 
 def save_draft(ref, data, root=None):
-    target = _draft_path(ref, root)
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(target)
+    projects.write_json(projects.load(ref, root)[0], DRAFT_FILE, data)
 
 
 def save_marks(ref, data, frame_width, root=None):
@@ -171,7 +169,7 @@ def save_marks(ref, data, frame_width, root=None):
     config = marks_to_config(data, base_config(ref, root), frame_width)
     parsed = AppConfig.from_dict(config)
     errors, warnings = parsed.validate(), parsed.geometry_findings()[1]
-    warnings = outside_warnings(data["marks"], config.get("settings", {}).get("inference_roi")) + warnings
+    warnings = outside_warnings(data["marks"], inference_roi(config)) + warnings
     if errors:
         return None, errors, warnings
     target = save_flight_profile(ref, config, root)

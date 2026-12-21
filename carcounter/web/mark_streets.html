@@ -77,14 +77,13 @@ const el = (name, attrs, parent) => { const n = document.createElementNS(NS, nam
 const node = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const color = kind => kind === "O" ? "#54d66b" : "#ff8a3d";
 
-async function api(path, body) {
-  const res = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+async function api(path, body, keepalive = false) {
+  const res = await fetch(path, body && {method: "POST", keepalive, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const out = await res.json();
   if (!res.ok) throw new Error(out.error || "Error del marcador");
   return out;
 }
 function say(text, bad) { $("message").textContent = text || ""; $("message").className = bad ? "bad" : ""; }
-const plain = text => text.replace("sale de la ROI de inferencia", "sale del área que se analiza").replace(/^Zona /, "").replace(/^Las zonas /, "").replaceAll("la ROI de inferencia", "el área que se analiza").replace(/ Ajusta la ROI.*/, " Acerca la línea a la glorieta o al centro si pierde autos.").replace("Reduce el solape.", "Acorta una de las dos líneas si están muy juntas.");
 function hint() {
   $("hint").textContent = drawing ? `Trazando ${drawing.kind}${drawing.street}: arrastra de una orilla a la otra de la calle. Esc cancela.` : HELP + (info?.roi ? " Recuadro punteado: área que se analiza." : "");
   $("hint").className = drawing ? "draw" : ""; view.classList.toggle("draw", !!drawing);
@@ -99,6 +98,16 @@ function unit() { const r = view.getBoundingClientRect(); return Math.max(box[2]
 function point(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(view.getScreenCTM().inverse()); return [p.x, p.y]; }
 const clamp = p => [Math.max(0, Math.min(info.width - 1, Math.round(p[0]))), Math.max(0, Math.min(info.height - 1, Math.round(p[1])))];
 
+function drawFlow() {
+  view.querySelector("#flow")?.remove();
+  if (!$("flowOn").checked || !arrows) return;
+  const layer = el("g", {id: "flow", stroke: "#7cc4ff", "stroke-width": 1.6, fill: "none"});
+  for (const [x, y, dx, dy] of arrows) {
+    const tip = [x + dx * 6, y + dy * 6];
+    el("path", {d: `M${x - dx * 6} ${y - dy * 6}L${tip}M${tip[0] - dx * 5 - dy * 3} ${tip[1] - dy * 5 + dx * 3}L${tip}L${tip[0] - dx * 5 + dy * 3} ${tip[1] - dy * 5 - dx * 3}`}, layer);
+  }
+  view.querySelector("image").after(layer);
+}
 function drawMarks() {
   view.querySelector("#layer")?.remove();
   const layer = el("g", {id: "layer"}, view), u = unit();
@@ -106,15 +115,12 @@ function drawMarks() {
     const [x1, y1, x2, y2] = info.roi;
     el("rect", {x: x1, y: y1, width: x2 - x1, height: y2 - y1, fill: "none", stroke: "#fff", "stroke-opacity": .5, "stroke-width": u, "stroke-dasharray": `${6 * u} ${5 * u}`}, layer);
   }
-  if ($("flowOn").checked && arrows) for (const [x, y, dx, dy] of arrows) {
-    const tip = [x + dx * 6, y + dy * 6];
-    el("path", {d: `M${x - dx * 6} ${y - dy * 6}L${tip}M${tip[0] - dx * 5 - dy * 3} ${tip[1] - dy * 5 + dx * 3}L${tip}L${tip[0] - dx * 5 + dy * 3} ${tip[1] - dy * 5 - dx * 3}`, stroke: "#7cc4ff", "stroke-width": 1.6, fill: "none"}, layer);
-  }
   for (const m of data.marks) {
     const [a, b] = m.line, [dx, dy] = direction(m), c = color(m.kind), on = m === selected;
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tail = [mid[0] - dx * 8 * u, mid[1] - dy * 8 * u], tip = [mid[0] + dx * 30 * u, mid[1] + dy * 30 * u];
-    const badge = m.kind === "O" ? [mid[0] - dx * 34 * u, mid[1] - dy * 34 * u] : [mid[0] + dx * 48 * u, mid[1] + dy * 48 * u];
-    const g = el("g", {}, layer), head = `M${tip[0] - (dx + dy * .6) * 10 * u} ${tip[1] - (dy - dx * .6) * 10 * u}L${tip}L${tip[0] - (dx - dy * .6) * 10 * u} ${tip[1] - (dy + dx * .6) * 10 * u}`;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const at = (forward, across = 0) => [mid[0] + (dx * forward - dy * across) * u, mid[1] + (dy * forward + dx * across) * u];
+    const tail = at(-8), tip = at(30), badge = at(m.kind === "O" ? -34 : 48), head = `M${at(20, 6)}L${tip}L${at(20, -6)}`;
+    const g = el("g", {}, layer);
     for (const [stroke, w] of [["#000", 4], [c, 0]]) {
       el("path", {d: `M${a}L${b}`, stroke, "stroke-width": ((on ? 5 : 3.5) + w) * u}, g);
       el("path", {d: `M${tail}L${tip}${head}`, stroke, "stroke-width": (2.5 + w * .7) * u, fill: "none"}, g);
@@ -142,7 +148,7 @@ view.addEventListener("pointerdown", e => {
   if (!info || e.button) return;
   if (drawing) {
     const p = clamp(point(e)), m = {kind: drawing.kind, street: drawing.street, line: [p, [...p]], side: 1};
-    drag = {part: 1, m, from: p, line: [p, [...p]], before: JSON.stringify(data), fresh: true};
+    drag = {part: 1, m, before: JSON.stringify(data), fresh: true};
     data.marks.push(m); selected = m;
   } else drag = {part: "pan", x: e.clientX, y: e.clientY, box: [...box]};
   view.setPointerCapture(e.pointerId);
@@ -195,13 +201,14 @@ function status(m) {
   const c = checks[code(m)];
   if (!info.has_flow) return ["marcada", false];
   if (!c) return ["revisando…", false];
-  if (!c.enough) return ["poco tráfico para comprobar", false];
-  const way = Math.round(c.same_way * 100);
-  if (way < 50) return ["los autos van al revés", true];
-  if (way < 90) return [`${100 - way} % cruza en sentido contrario`, true];
-  const out = Math.max(c.missed_a, c.missed_b);
-  if (out > .05) return [`${Math.round(out * 100)} % pasa fuera de un extremo`, true];
-  return ["sentido y ancho correctos", false];
+  const percent = value => Math.round(value * 100) + " %";
+  return {
+    few: ["poco tráfico para comprobar", false],
+    reverse: ["los autos van al revés", true],
+    mixed: [`${percent(1 - c.same_way)} cruza en sentido contrario`, true],
+    narrow: [`${percent(Math.max(c.missed_a, c.missed_b))} pasa fuera de un extremo`, true],
+    ok: ["sentido y ancho correctos", false],
+  }[c.verdict];
 }
 function row(street, kind) {
   const m = data.marks.find(x => x.street === street && x.kind === kind), [text, bad] = status(m), name = kind + street;
@@ -232,7 +239,7 @@ function panel() {
   list.scrollTop = top; $("save").disabled = !data.marks.length;
 }
 
-function sendDraft() { const job = pending; pending = null; clearTimeout(timer); return job ? api("/api/draft", job) : Promise.resolve(); }
+function sendDraft(keepalive) { const job = pending; pending = null; clearTimeout(timer); return job ? api("/api/draft", job, keepalive) : Promise.resolve(); }
 function draft() {
   clearTimeout(timer); pending = {ref, marks: JSON.parse(JSON.stringify(data))};
   timer = setTimeout(() => sendDraft().catch(e => say("No se guardó el borrador: " + e.message, true)), 400);
@@ -241,7 +248,7 @@ async function changed() { say(""); panel(); drawMarks(); draft(); await check()
 async function check() {
   if (!info.has_flow) return;
   const mine = ++turn;
-  try { const out = await api("/api/check", {ref, marks: data}); if (mine !== turn) return; checks = Object.fromEntries(out.checks.map(c => [c.code, c])); if (!$("streets").contains(document.activeElement) || document.activeElement.tagName !== "INPUT") panel(); }
+  try { const out = await api("/api/check", {ref, marks: data}); if (mine !== turn) return; checks = Object.fromEntries(out.checks.map(c => [c.code, c])); if (!document.activeElement?.matches("#streets input")) panel(); }
   catch (e) { say(e.message, true); }
 }
 function undo() {
@@ -272,15 +279,15 @@ async function open(next) {
 }
 $("frame").oninput = e => { $("time").textContent = `Cuadro ${e.target.value} de ${info.frames}`; };
 $("frame").onchange = e => { remember(); data.frame = Number(e.target.value); showFrame(); draft(); };
-$("flowOn").onchange = async () => { try { arrows = arrows || await api("/api/flow?ref=" + encodeURIComponent(ref)); drawMarks(); } catch (e) { say(e.message, true); } };
+$("flowOn").onchange = async () => { try { arrows = arrows || await api("/api/flow?ref=" + encodeURIComponent(ref)); drawFlow(); } catch (e) { say(e.message, true); } };
 $("undo").onclick = undo; $("fit").onclick = () => info && fit();
 $("flight").onchange = e => open(e.target.value);
 $("save").onclick = async () => {
   $("save").disabled = true; clearTimeout(timer); pending = null;
   try {
     const out = await api("/api/save", {ref, marks: data});
-    if (out.errors.length) { draft(); say("No se guardó:\n" + out.errors.map(plain).join("\n"), true); }
-    else say(`Guardado como ${out.profile}. El análisis de este vuelo ya lo usa.` + (out.warnings.length ? "\n\nPor revisar:\n" + out.warnings.map(plain).join("\n") : ""));
+    if (out.errors.length) { draft(); say("No se guardó:\n" + out.errors.join("\n"), true); }
+    else say(`Guardado como ${out.profile}. El análisis de este vuelo ya lo usa.` + (out.warnings.length ? "\n\nPor revisar:\n" + out.warnings.join("\n") : ""));
   } catch (e) { draft(); say(e.message, true); }
   $("save").disabled = false;
 };
@@ -289,7 +296,7 @@ addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key === "z" && e.target.type !== "text") { e.preventDefault(); undo(); }
 });
 addEventListener("resize", () => info && drawMarks());
-addEventListener("pagehide", () => { if (pending) { fetch("/api/draft", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify(pending)}); pending = null; } });
+addEventListener("pagehide", () => sendDraft(true).catch(() => {}));
 (async () => {
   try {
     const flights = await api("/api/flights"), wanted = decodeURIComponent(location.hash.slice(1));

@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -31,6 +32,23 @@ def cache_signature(cfg, detector_backend, use_sahi, variant="base", start_frame
     if start_frame != 1:
         signature["start_frame"] = start_frame
     return signature
+
+
+def _open_readonly(path):
+    return closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True))
+
+
+def cache_start_frame(path):
+    with _open_readonly(path) as db:
+        row = db.execute("SELECT value FROM metadata WHERE key='signature'").fetchone()
+    return json.loads(row[0]).get("start_frame", 1) if row else 1
+
+
+def iter_raw_detections(path):
+    """(cuadro, detecciones) sin filtrar ni exigir firma; para contar usa DetectionCacheReader."""
+    with _open_readonly(path) as db:
+        for number, raw in db.execute("SELECT number, detections FROM frames"):
+            yield number, json.loads(raw)
 
 
 class DetectionCacheWriter:
