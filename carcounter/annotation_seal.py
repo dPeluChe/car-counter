@@ -15,7 +15,7 @@ from pathlib import Path
 from carcounter.output_guard import publish_texts
 
 RECORD_SUFFIX = ".clip.json"
-OPEN, CLOSED = "abierta", "cerrada"
+OPEN, CLOSED, DRAFT = "abierta", "cerrada", "borrador"
 
 
 def record_path(annotation):
@@ -54,13 +54,19 @@ def stage_content(annotation, text):
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     if record.get("csv_sha256") == digest and record.get("estado") == OPEN:
         return
-    record.update(csv_sha256_anterior=record.get("csv_sha256"), csv_sha256=digest, estado=OPEN)
+    record.update(csv_sha256_anterior=record.get("csv_sha256"), csv_sha256=digest, estado=OPEN,
+                  guardado_pendiente=True)
     write_record(annotation, record)
 
 
 def reopen(annotation, record, *, rows, migration=""):
     """Reabre una pasada sellada: el CSV debe ser el que dejó el anotador."""
     current = content_sha(annotation)
+    pending_save = record.get("guardado_pendiente") is True
+    if current is None and record.get("csv_sha256") and not pending_save:
+        raise ValueError(
+            f"falta {annotation} y su registro sella un contenido: restaura el CSV junto a "
+            f"{record_path(annotation).name}; el registro se conserva sin cambios")
     if "csv_sha256" not in record:
         if rows and not migration:
             raise ValueError(
@@ -69,7 +75,8 @@ def reopen(annotation, record, *, rows, migration=""):
         if rows:
             record["migracion_contenido"] = {"motivo": migration, "vehiculos_previos": rows,
                                              "csv_sha256": current, "fecha": _now()}
-    elif current == record.get("csv_sha256_anterior") and current != record["csv_sha256"]:
+    elif (pending_save and current == record.get("csv_sha256_anterior")
+          and current != record["csv_sha256"]):
         record["guardados_interrumpidos"] = record.get("guardados_interrumpidos", 0) + 1
     elif current != record["csv_sha256"]:
         if not migration:
@@ -80,19 +87,22 @@ def reopen(annotation, record, *, rows, migration=""):
             {"motivo": migration, "csv_sha256_sellado": record["csv_sha256"],
              "csv_sha256": current, "fecha": _now()})
         record["procedencia"] = "declarada"
-    record.update(csv_sha256=current, csv_sha256_anterior=None, estado=OPEN)
+    record.update(csv_sha256=current, csv_sha256_anterior=None, estado=OPEN,
+                  guardado_pendiente=False)
     write_record(annotation, record)
     return record
 
 
-def close(annotation):
-    """Cierre normal de la sesión: la pasada queda lista para reconciliar."""
+def close(annotation, pending=()):
+    """Cierre de la sesión: completa solo sin pendientes; si no, queda como borrador."""
     record = read_record(annotation)
     if record is None:
         return None
     if content_sha(annotation) != record.get("csv_sha256"):
         raise ValueError(f"{annotation} cambió fuera del anotador: no se cierra la pasada")
-    record.update(estado=CLOSED, cerrada_en=_now(), csv_sha256_anterior=None)
+    pending = list(pending)
+    record.update(estado=DRAFT if pending else CLOSED, cerrada_en=_now(), pendientes=pending,
+                  csv_sha256_anterior=None, guardado_pendiente=False)
     write_record(annotation, record)
     return record
 
@@ -106,6 +116,11 @@ def check_closed(annotation):
         raise ValueError(f"{annotation} no tiene sello de contenido: reábrela con el anotador")
     if content_sha(annotation) != record["csv_sha256"]:
         raise ValueError(f"{annotation} no es el contenido que selló el anotador")
+    if record.get("estado") == DRAFT:
+        detail = "; ".join(f"{item['key']} ({', '.join(item['reasons'][:2])})"
+                           for item in record.get("pendientes", [])[:3])
+        raise ValueError(f"{annotation} se cerró como borrador con pendientes: {detail}; "
+                         "reábrela y resuélvelos")
     if record.get("estado") != CLOSED:
         raise ValueError(f"{annotation} tiene la sesión abierta o interrumpida: ciérrala "
                          "desde el anotador con q")

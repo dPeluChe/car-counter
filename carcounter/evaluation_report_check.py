@@ -57,7 +57,17 @@ def _require_equal(label, expected, actual):
 
 
 def _track_key(value):
-    return None if value in (None, "") else str(int(float(value)))
+    """ID exacto como texto: 0 y negativos valen, fracciones y booleanos no."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        raise ProvenanceError(f"el reporte usa {value!r} como ID de track")
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = str(value).strip()
+    if not text.lstrip("-").isdigit():
+        raise ProvenanceError(f"el reporte usa {value!r} como ID de track: no es un entero")
+    return str(int(text))
 
 
 def _verify_identities(associations, base_package, base_rows):
@@ -71,11 +81,13 @@ def _verify_identities(associations, base_package, base_rows):
     observed = {_track_key(row.get("track_id")) for row in base_rows or []} - {None}
     for row in associations:
         number = int(row["journey_number"])
+        expected = origin.get(number)
         for field in ("track_id", "ended_track"):
-            if field in row and _track_key(row[field]) != origin.get(number):
-                raise ProvenanceError(
-                    f"la asociación del recorrido {number} declara {field}={row[field]} "
-                    f"y la base registra el ID {origin.get(number)}")
+            if _track_key(row.get(field)) != expected:
+                declared = (f"declara {field}={row[field]}" if field in row
+                            else f"no declara {field}")
+                raise ProvenanceError(f"la asociación del recorrido {number} {declared} "
+                                      f"y la base registra el ID {expected}")
         tracks = [row.get("candidate_track")] + [
             item.get("track_id") for item in row.get("alternatives") or []
             if isinstance(item, dict)]

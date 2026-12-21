@@ -159,7 +159,8 @@ sesión con `q`: una sesión abierta, un CSV copiado o editado fuera del anotado
 pasada vacía o dos pasadas con el mismo contenido no se verifican. Un cambio externo
 legítimo se declara al reabrir con `--migrate-clip-record`, igual que una pasada
 empezada antes del sello. Guarda cada CSV junto con su `.clip.json`; no los copies
-por separado. Estados y casos en `docs/RESEARCH/REVIEW8_FIXES_2026_12_21.md`.
+por separado. Salir con avisos pendientes (`q` dos veces) guarda el trabajo como
+borrador: el verificador no lo acepta hasta reabrir, resolverlos y cerrar. Estados y casos en `docs/RESEARCH/REVIEW8_FIXES_2026_12_21.md`.
 
 **Manifiestos.** El complementario entra solo. Repetir `--origin-manifest` sirve
 para auxiliares del mismo `paquete`; no pueden aportar otro video.

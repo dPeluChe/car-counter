@@ -15,7 +15,7 @@ from tests.test_independent_evaluation import ref_row, write_reference
 from tests.test_review4_regressions import (
     _criteria_status, _minute_like_package, _provenance_report, _valid_criteria)
 
-LINK = {"journey_number": 1, "ended_track": 10, "candidate_track": 951,
+LINK = {"journey_number": 1, "track_id": 10, "ended_track": 10, "candidate_track": 951,
         "applied": True, "decision": "accepted"}
 OBSERVATION_FIELDS = ["run_id", "frame", "source_frame", "track_id", "journey_number", "kind",
                       "x", "y", "x1", "y1", "x2", "y2", "class", "group",
