@@ -12,11 +12,11 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P0 · Rama `docs/validacion-visual-aforo` (PR #43).** Hoy todo cae en `output/` plano (113 entradas, 2.4 GB) mezclando corridas, revisiones de agentes, renders y evidencia congelada.
 
-- [ ] Inventario de `output/`, `assets/`, `config/` y raíz: conservar lo citado por docs o por la validación independiente, borrar lo regenerable con aprobación del responsable y reportar el espacio liberado.
-- [ ] Un proyecto por sitio de estudio: `proyectos/<id>/` con `proyecto.json` (nombre, tipo `glorieta` o `calle`, ubicación, videos), `videos/` (enlaces), `perfiles/` versionados, `cache/` de detecciones, `corridas/<fecha>-<id>/`, `revisiones/` (anotaciones, reconciliación, evaluación) e `informes/`. Ignorado por Git.
-- [ ] `carcounter/paths.py` resuelve rutas por proyecto; `main.py --project` escribe en `corridas/` sin pisar nada. Las rutas actuales siguen funcionando para los paquetes congelados.
-- [ ] Migrar la glorieta actual como primer proyecto sin alterar hashes de los paquetes congelados (mover con manifiesto, no regenerar).
-- [ ] `--no-save` no debe registrar la corrida en `data/carcounter.db` (hoy lo hace).
+- [x] Limpieza de `output/` aprobada por el responsable (2026-12-21): de 113 entradas a 16, 2.4 GB → 1.0 GB, más 87 MB de renders en la raíz. Quedan la evidencia congelada, la caché de calibración, los reportes de review y `aerial_low_conf.sqlite` (`make replay-aerial`). Los informes de RESEARCH anteriores citan salidas que ya no existen: son históricos.
+- [x] `proyectos/<id>/` con `proyecto.json`, `videos/`, `perfiles/`, `cache/`, `corridas/`, `revisiones/` e `informes/`; `scripts/project.py` y `main.py --project`. Guía: [PROJECTS.md](GUIDES/PROJECTS.md).
+- [x] Glorieta actual registrada como `glorieta-piloto` con enlaces: la evidencia congelada no se movió y conserva sus hashes.
+- [ ] Pendiente: `assets/` (`graphics*.png`, `traffic_cam.mp4` y `test_2.mp4` sin uso) y los cinco `config/*.json` sin referencias. El responsable no aprobó tocarlos en esta ronda.
+- [ ] Que el configurador Tk y el anotador lean y guarden en el proyecto.
 
 ## TODO-065 · Revisión de pruebas automatizadas `added: 2026-12-21`
 

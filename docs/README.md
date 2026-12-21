@@ -19,6 +19,7 @@ Estado real de lo comprobado: [GUIDES/VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.m
 
 | Necesidad | Documento |
 |---|---|
+| Organizar un sitio de estudio: videos, perfiles, cachés, corridas y revisiones | [PROJECTS.md](GUIDES/PROJECTS.md) |
 | Qué se cuenta, grupos, tramo y criterio de aceptación | [COUNTING_SCOPE.md](GUIDES/COUNTING_SCOPE.md) |
 | Ejecutar las 8 pruebas manuales | [MANUAL_VALIDATION.md](GUIDES/MANUAL_VALIDATION.md) |
 | Calibrar, ajustar tracker, replay, cámara, rendimiento | [DETECTION_TUNING.md](GUIDES/DETECTION_TUNING.md) |
@@ -40,5 +41,5 @@ Informes fechados en [RESEARCH/](RESEARCH/), nombrados `<TEMA>_<YYYY_MM_DD>.md`.
 2. Distinguir siempre prueba sintética, replay de cajas, inferencia nueva y revisión humana.
 3. Un procedimiento documentado no significa que se haya ejecutado; eso va en `VERIFIED_STATE.md` o en un informe fechado.
 4. No repetir advertencias ni comandos de otra guía: enlazarla.
-5. `output/`, `assets/`, `models/`, `data/` y `config/` están ignorados por Git; la evidencia ahí es local.
+5. `proyectos/`, `output/`, `assets/`, `models/`, `data/` y `config/` están ignorados por Git; la evidencia ahí es local. Lo nuevo se organiza por proyecto.
 6. Nombres de archivo en `UPPERCASE_SNAKE_CASE`. Lo sustituido va a `ARCHIVED/` con nota, salvo que git ya guarde la versión idéntica.

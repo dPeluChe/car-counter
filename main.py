@@ -36,6 +36,7 @@ from carcounter.journey_runtime import (
 from carcounter.logging_config import get_logger, setup_logging
 from carcounter.paths import paths
 from carcounter.profiler import Profiler
+from carcounter.projects import add_project_arguments, apply_project
 from carcounter.run_metadata import build_run_metadata
 from carcounter.runtime import (
     build_counter_and_lines, export_results, load_detector, load_runtime_config,
@@ -51,6 +52,7 @@ def build_parser():
         description="Car Counter — conteo de vehiculos con YOLO + tracking",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    add_project_arguments(parser)
     parser.add_argument("--config", default=str(paths.default_config))
     parser.add_argument("--video", default=None)
     parser.add_argument("--model", default=None)
@@ -94,12 +96,11 @@ def build_parser():
 
 
 def main():
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
     setup_logging(level=args.log_level)
-
     paths.ensure_dirs()
-
-    # ── Inicializacion ─────────────────────────────────────
+    apply_project(args, parser)
     cfg = load_runtime_config(args)
     from carcounter.profile_reference import validate_profile_video
     try:
@@ -144,7 +145,6 @@ def main():
                 cache_reader.close()
                 raise SystemExit("--max-frames excede los frames grabados")
             args.max_frames = args.max_frames or cache_reader.frames
-
 
     log.info("=" * 65)
     log.info("Car Counter  |  %s  |  %s  |  %s  |  %s",

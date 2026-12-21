@@ -69,4 +69,5 @@ env.bak/
 config/
 output/
 data/
+proyectos/
 rf-detr-medium.pth
