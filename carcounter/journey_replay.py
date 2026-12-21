@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 from carcounter.counting import PURGE_INTERVAL_FRAMES, VehicleCounter
+from carcounter.track_lifetimes import purged_between
 
 SPANISH_OBSERVATION_COLUMNS = {
     "cuadro_relativo", "cuadro_original", "auto", "tipo", "id_motor",
@@ -76,7 +77,22 @@ def read_observation_rows(path):
             })
     if not rows:
         raise ValueError(f"{path}: no contiene observaciones")
+    _reject_reused_ids(path, rows)
     return rows
+
+
+def _reject_reused_ids(path, rows):
+    """Un CSV antiguo puede llevar dos vehículos bajo un ID: no hay cómo auditarlo así."""
+    last_seen = {}
+    for row in sorted(rows, key=lambda item: item["frame"]):
+        key = (row["kind"], row["track_id"])
+        previous = last_seen.get(key)
+        if previous is not None and purged_between(previous, row["frame"]):
+            raise ValueError(
+                f"{path}: el ID {row['track_id']} reaparece en el cuadro {row['frame']} después "
+                f"de liberarse (último en {previous}): es otro vehículo. Repite la corrida para "
+                "exportarlo con un ID por periodo")
+        last_seen[key] = row["frame"]
 
 
 def read_correspondences(path):

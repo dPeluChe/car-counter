@@ -16,11 +16,17 @@ def _journey_map(journeys):
     return {int(row["journey_number"]): row for row in journeys}
 
 
+def has_track(value):
+    """El ID 0 es un track válido del adaptador; solo falta si es nulo o vacío."""
+    return value not in (None, "")
+
+
 def build_derived_rows(rows, associations, *, kind="association_accepted", skip_overlap=True):
     """Copia las observaciones asociadas bajo su recorrido sin tocar las originales."""
     links = []
     for association in associations:
-        if association.get("decision") != "accepted" or not association.get("candidate_track"):
+        accepted = association.get("decision") == "accepted"
+        if not accepted or not has_track(association.get("candidate_track")):
             continue
         links.append({
             "number": int(association["journey_number"]),
@@ -64,7 +70,7 @@ def replay_recovered(config, derived_rows, associations, *, frame_size, frame_of
     identity_map = {
         int(row["candidate_track"]): int(row["ended_track"])
         for row in associations
-        if row.get("decision") == "accepted" and row.get("candidate_track")
+        if row.get("decision") == "accepted" and has_track(row.get("candidate_track"))
     }
     mapping = {}
     for row in derived_rows:
@@ -124,7 +130,7 @@ def updated_journeys(journeys, events, associations, derived_rows=None, *, fps=3
         events_by_number[int(event["journey_number"])].append(event)
     links = {
         int(row["journey_number"]): row for row in associations
-        if row.get("decision") == "accepted" and row.get("candidate_track")
+        if row.get("decision") == "accepted" and has_track(row.get("candidate_track"))
     }
     if links and derived_rows is None:
         raise ValueError("Las filas derivadas son obligatorias para resumir recorridos recuperados")

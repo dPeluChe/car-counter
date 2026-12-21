@@ -13,9 +13,8 @@ from carcounter.journey_provenance import ProvenanceError
 from carcounter.journey_replay import infer_frame_offset
 
 ROW_FIELDS = ("frame", "source_frame", "track_id", "journey_number", "kind", "x", "y", "bbox",
-              "class", "group", "source_track_id", "base_track_id")
-# depende de --fps, que el reporte no registra; no interviene en ninguna métrica
-UNCHECKED_JOURNEY_FIELDS = ("exit_time_seconds",)
+              "class", "group", "source_track_id", "base_track_id",
+              "run_id", "time_seconds", "source_time_seconds")
 
 
 def _mask_size(config, rows):
@@ -26,10 +25,19 @@ def _mask_size(config, rows):
 
 
 def _journeys_by_number(journeys):
-    return {
-        int(row["journey_number"]): {
-            key: value for key, value in row.items() if key not in UNCHECKED_JOURNEY_FIELDS}
-        for row in json.loads(json.dumps(journeys))}
+    return {int(row["journey_number"]): row for row in json.loads(json.dumps(journeys))}
+
+
+def derive_events(base_package, base_rows, associations):
+    """Aplica los enlaces aceptados a la base: (filas, eventos), o None sin zonas congeladas."""
+    config = (base_package.get("run") or {}).get("config_snapshot") or {}
+    if not config.get("zones") or config.get("counting_mode", "zones") != "zones":
+        return None
+    derived, _identity_map = build_derived_rows(base_rows, associations)
+    _counter, events = replay_recovered(
+        config, derived, associations, frame_size=_mask_size(config, derived),
+        frame_offset=infer_frame_offset(base_rows))
+    return derived, events
 
 
 def _changed_fields(expected, actual):
@@ -47,6 +55,17 @@ def _check_rows(expected, actual):
                 f"cuadro {got['frame']}, ID {got['track_id']}, recorrido {got.get('journey_number')}")
 
 
+def _check_recovery_section(base_package, recovery_package, report):
+    recovery = recovery_package.get("recovery") or {}
+    expected = {field: report.get(field)
+                for field in ("mode", "settings", "summary", "variants", "associations")}
+    expected["original_totals"] = base_package.get("totals")
+    changed = _changed_fields(expected, recovery)
+    if changed:
+        raise ProvenanceError(
+            "la sección recovery de la variante no es la del reporte: " + ", ".join(changed))
+
+
 def verify_rederivation(base_package, base_rows, recovery_package, recovery_rows, report):
     """Repite la derivación y rechaza cualquier diferencia con la variante entregada.
 
@@ -60,28 +79,32 @@ def verify_rederivation(base_package, base_rows, recovery_package, recovery_rows
                     if key != "derivation"}
     if recovery_run != {key: value for key, value in base_run.items() if key != "derivation"}:
         raise ProvenanceError("la variante altera los metadatos de la corrida base")
-    config = base_run.get("config_snapshot") or {}
-    if not config.get("zones") or config.get("counting_mode", "zones") != "zones":
+    _check_recovery_section(base_package, recovery_package, report)
+    associations = report["associations"]
+    derivation = derive_events(base_package, base_rows, associations)
+    if derivation is None:
         return {"recalculada": False,
                 "razon": "la corrida base no registra un config_snapshot de zonas: "
                          "la variante no se pudo recalcular"}
-    associations = report.get("associations") or []
-    derived, _identity_map = build_derived_rows(base_rows, associations)
+    derived, events = derivation
     _check_rows(derived, recovery_rows)
-    _counter, events = replay_recovered(
-        config, derived, associations, frame_size=_mask_size(config, derived),
-        frame_offset=infer_frame_offset(base_rows))
     if json.loads(json.dumps(events)) != (recovery_package.get("events") or []):
         raise ProvenanceError("los eventos de la variante no son los que produce la derivación")
     expected = _journeys_by_number(updated_journeys(
         base_package["journeys"], events, associations, derived,
-        fps=base_run.get("source_fps") or 30.0))
+        fps=base_run.get("source_fps") or report.get("exit_time_fps") or 30.0))
     actual = _journeys_by_number(recovery_package["journeys"])
     if len(recovery_package["journeys"]) != len(expected) or set(actual) != set(expected):
         raise ProvenanceError("la variante no tiene los recorridos que produce la derivación")
     altered = [f"recorrido {number}: {', '.join(changed[:4])}"
                for number in sorted(expected)
                if (changed := _changed_fields(expected[number], actual[number]))]
+    totals = {
+        "journeys": len(expected), "events": len(events),
+        "exit_counted": sum(row.get("status") == "exit_counted" for row in expected.values()),
+        "incomplete": sum(row.get("status") == "incomplete" for row in expected.values())}
+    if recovery_package.get("totals") != totals:
+        raise ProvenanceError("los totales de la variante no son los que produce la derivación")
     if altered:
         raise ProvenanceError(
             "la variante no es la que produce la derivación: " + "; ".join(altered[:4]))

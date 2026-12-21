@@ -17,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 
 from carcounter.annotation_session import AnnotationSession
+from carcounter.annotation_seal import close as close_pass
+from carcounter.evaluation_clip import expected_clip_sha, record_annotation_clip
 from carcounter.frame_source import FrameSource
 
 DESTINATIONS = {"1": "Norte", "2": "Derecha superior", "3": "Derecha inferior"}
@@ -169,6 +171,12 @@ def parse_args(argv=None):
     parser.add_argument("--journey-package", default=None,
                         help="recorridos.json del tramo: la ventana de admisión se lee de la "
                              "misma fuente que usa la evaluación al importar")
+    parser.add_argument("--origin-manifest", default=None,
+                        help="manifiesto.json del paquete; sin él se usa el que esté junto a "
+                             "--journey-package. El clip debe ser el que registra")
+    parser.add_argument("--migrate-clip-record", metavar="MOTIVO", default=None,
+                        help="solo para una pasada con vehículos y sin huella: quién confirma "
+                             "que se anotó con este clip y por qué; queda como declarada")
     parser.add_argument("--display-scale", type=float, default=0.5,
                         help="escala de la ventana; las coordenadas se guardan a resolución completa")
     return parser.parse_args(argv)
@@ -202,7 +210,10 @@ def main(argv=None):
     try:
         source = FrameSource(args.video)
         admission_end = resolve_admission_end(args)
-    except ValueError as error:
+        record_annotation_clip(
+            args.output, args.video, migration=args.migrate_clip_record,
+            expected_sha=expected_clip_sha(args.journey_package, args.origin_manifest))
+    except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     session = AnnotationSession(args.output, source.total_frames, access=args.access,
@@ -255,6 +266,11 @@ def main(argv=None):
     finally:
         source.close()
         cv2.destroyAllWindows()
+    try:
+        close_pass(args.output)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     print(f"pasada guardada en {args.output}: {len(session.vehicles)} vehículos")
     return 0
 

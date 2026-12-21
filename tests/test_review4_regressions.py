@@ -12,6 +12,7 @@ from pathlib import Path
 
 from scripts.evaluate_independent_minute import main as evaluate_main
 from carcounter.evaluation_variant import evaluate_variant
+from tests.report_fixtures import complete_report, embed_report
 from tests.test_evaluator_review_regressions import (
     _complete_criteria, _evaluation_fixture)
 
@@ -22,15 +23,18 @@ def _provenance_report(tmp_path, package_path, observations, associations,
     import hashlib
     package = json.loads(package_path.read_text(encoding="utf-8"))
     payload = {
-        "associations": associations,
-        "original_event_count": len(package.get("events") or []),
+        "mode": "recovery", "settings": {}, "associations": associations,
         "inputs": {
             "run_id": (package.get("run") or {}).get("run_id") or "",
             "observations_sha256": hashlib.sha256(observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
         },
     }
+    recovered = json.loads(recovery_package.read_text(encoding="utf-8"))["events"] \
+        if recovery_package is not None else None
+    payload = complete_report(payload, package, recovered)
     if recovery_package is not None and recovery_observations is not None:
+        embed_report(recovery_package, payload)
         payload["outputs"] = {
             "observations_sha256": hashlib.sha256(recovery_observations.read_bytes()).hexdigest(),
             "journey_package_sha256": hashlib.sha256(recovery_package.read_bytes()).hexdigest(),
@@ -306,7 +310,7 @@ def test_review4_zero_link_report_without_run_id_is_not_evidence(tmp_path):
     """Sin run_id el reporte no puede acreditar procedencia: se rechaza."""
     reference, package_path, observations = _evaluation_fixture(tmp_path)
     report = tmp_path / "reporte-sin-runid.json"
-    report.write_text(json.dumps({"associations": [], "inputs": {}}), encoding="utf-8")
+    report.write_text(json.dumps({"mode": "recovery", "settings": {}, "associations": [], "inputs": {}}), encoding="utf-8")
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),

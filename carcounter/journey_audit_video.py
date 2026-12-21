@@ -255,7 +255,9 @@ def _write_clips(case, incident, accessor, rows_by_track, case_dir, final_frame,
     start, end = _clip_span(incident, final_frame, clip_window)
     focus = int(incident["frame"])
     tracks = [(case["track_id"], "original")]
-    candidate_track = incident.get("candidate_track") or case.get("candidate_track")
+    candidate_track = incident.get("candidate_track")
+    if candidate_track in (None, ""):
+        candidate_track = case.get("candidate_track")
     if candidate_track not in (None, ""):
         tracks.append((int(candidate_track), "candidato"))
     bounds = None

@@ -517,3 +517,40 @@ No se reabre antes de validar detección y rutas; cambiar de biblioteca no es un
 - [x] Ocho pruebas dependían de archivos locales no versionados; usan fixtures.
 - [ ] Re-review externo del evaluador.
 - [ ] Dos pasadas de anotación humana y su reconciliación (TODO-028).
+
+## TODO-056 · Correcciones del sexto review `added: 2026-12-19`
+
+**P0 · Décima entrega del ciclo.** Hallazgos del sexto review sobre `46e33a5`. Detalle en `docs/RESEARCH/REVIEW6_FIXES_2026_12_19.md`.
+
+- [x] Contrato único de asociaciones y derivación incrustada igual al reporte.
+- [x] Clip identificado por huella en evaluación, anotación y criterios.
+- [x] Vidas separadas de un ID purgado y una caja por ID y cuadro.
+- [x] Dirección sin evidencia anterior a un hueco.
+- [x] Ninguna salida sobre un insumo.
+- [x] Empates sin identidad arbitraria e indicadores por grupo.
+- [x] Re-review externo: séptimo review, sigue en TODO-057.
+- [ ] Dos pasadas humanas y reconciliación; copiar `sha256` del clip desde los `.clip.json` a `referencia.clip_sha256`.
+
+## TODO-057 · Correcciones del séptimo review `added: 2026-12-20`
+
+**P0 · Undécima entrega del ciclo.** Hallazgos del séptimo review sobre `b28c1e1`. Detalle en `docs/RESEARCH/REVIEW7_FIXES_2026_12_20.md`.
+
+- [x] Las salidas se comparan con todo insumo, también los implícitos, y se publican por reemplazo.
+- [x] El complementario siempre se verifica y ningún auxiliar autoriza otro video.
+- [x] El reporte de recuperación se contrasta consigo mismo y con la base.
+- [x] Todo lo publicado es invariante a renumerar recorridos y claves.
+- [x] Huella del clip solo en pasadas nuevas; migración declarada.
+- [x] IDs reutilizados sin colisión posible y tiempo de salida recalculado.
+- [x] Re-review externo: octavo review, sigue en TODO-058.
+- [ ] Dos pasadas humanas; comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.
+
+## TODO-058 · Correcciones del octavo review `added: 2026-12-21`
+
+**P0 · Duodécima entrega del ciclo.** Hallazgos del octavo review sobre `a5eb4d3`. Detalle en `docs/RESEARCH/REVIEW8_FIXES_2026_12_21.md`.
+
+- [x] Cada pasada sella su contenido; el verificador exige sesión cerrada y CSV sellado.
+- [x] Empates independientes sin fundirse: solo cuentan parejas de algún óptimo.
+- [x] El reporte de recuperación usa los IDs de la base en cada decisión.
+- [x] Candidato con ID 0, salidas del pipeline distintas, registro de eventos protegido y publicación todo o nada.
+- [ ] Re-review externo.
+- [ ] Dos pasadas humanas; cerrar cada sesión con `q`, comprobar con `scripts/verify_annotation_passes.py` y firmar criterios.

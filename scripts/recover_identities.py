@@ -109,7 +109,7 @@ def _write_associations(path, associations):
             appearance = evidence.get("appearance") or {}
             writer.writerow({
                 "journey_number": row["journey_number"], "ended_track": row["ended_track"],
-                "candidate_track": row.get("candidate_track") or "",
+                "candidate_track": "" if row.get("candidate_track") is None else row["candidate_track"],
                 "decision": row["decision"], "status": row["status"],
                 "applied": row.get("applied", False), "cause": row["cause"], "reason": row["reason"],
                 "warnings": ";".join(row.get("warnings") or []),
@@ -206,6 +206,8 @@ def main(argv=None):
         journeys = journeys_by_number(package)
         run = package.get("run") or {}
         fps = args.fps or run.get("source_fps") or 30.0
+        # --fps escala las ventanas de búsqueda; los tiempos siguen los del video
+        exit_time_fps = run.get("source_fps") or fps
         overrides = {key: getattr(args, key) for _flag, key, _kind, _help in OVERRIDE_OPTIONS
                      if getattr(args, key) is not None}
         settings = recovery_settings(fps=fps, scale=args.scale, overrides=overrides)
@@ -274,7 +276,7 @@ def main(argv=None):
             "observations_sha256": sha256_file(args.observations),
             "journey_package_sha256": sha256_file(args.journey_package),
         },
-        "video_signals": provider is not None,
+        "video_signals": provider is not None, "exit_time_fps": exit_time_fps,
         "summary": report["summary"], "variants": variants,
         "associations": report["associations"], "gap_incidents": report["gap_incidents"],
         "original_event_count": len(original_events),
@@ -287,7 +289,8 @@ def main(argv=None):
 
     if args.mode == "recovery" and report["accepted_links"]:
         _write_observations(output / "observaciones-recuperadas.csv", derived)
-        updated = updated_journeys(journeys, recovered_events, report["associations"], derived, fps=fps)
+        updated = updated_journeys(
+            journeys, recovered_events, report["associations"], derived, fps=exit_time_fps)
         derived_package = dict(package)
         derived_package["journeys"] = updated
         derived_package["events"] = recovered_events

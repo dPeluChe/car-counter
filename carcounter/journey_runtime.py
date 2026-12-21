@@ -13,6 +13,7 @@ from uuid import uuid4
 from carcounter.constants import CLASS_GROUPS
 from carcounter.journeys import AccessJourneyMonitor
 from carcounter.logging_config import get_logger
+from carcounter.output_guard import ensure_distinct_outputs, ensure_outputs_spare_inputs
 
 log = get_logger("journey_runtime")
 
@@ -46,6 +47,21 @@ def add_journey_arguments(parser):
                             "sin esta bandera se rechazan para proteger corridas congeladas")
 
 
+def _outputs_over_inputs(args, cfg, evidence):
+    """--overwrite-outputs permite pisar resultados anteriores, nunca un insumo ni otra salida."""
+    outputs = [*evidence.values(), getattr(args, "record_detections", None),
+               None if getattr(args, "no_save", False) else getattr(args, "output", None)]
+    inputs = [getattr(args, "config", None), cfg.get("video_path"), cfg.get("model_path"),
+              cfg["raw_config"].get("video_path"), getattr(args, "replay_detections", None)]
+    try:
+        ensure_distinct_outputs(outputs)
+        ensure_outputs_spare_inputs(
+            outputs, [path for path in inputs if isinstance(path, (str, Path))])
+    except ValueError as error:
+        return [str(error)]
+    return []
+
+
 def validate_journey_args(args, cfg):
     errors = []
     for name in ("journey_admission_frames", "journey_followup_frames"):
@@ -55,21 +71,22 @@ def validate_journey_args(args, cfg):
     outputs = (args.output_journeys_csv or args.output_journey_events_json)
     if outputs and not cfg["raw_config"].get("zone_roles"):
         errors.append("Los reportes de recorridos requieren zone_roles en el perfil")
+    evidence = {
+        "--output-journey-observations-csv": args.output_journey_observations_csv,
+        "--output-journeys-csv": args.output_journeys_csv,
+        "--output-journey-events-json": args.output_journey_events_json,
+        "--output-json": getattr(args, "output_json", None)
+        if not getattr(args, "no_output_json", False) else None,
+        "--output-csv": getattr(args, "output_csv", None),
+        "--output-tracks-csv": getattr(args, "output_tracks_csv", None),
+        "--output-od-csv": getattr(args, "output_od_csv", None),
+        "--output-od-group-csv": getattr(args, "output_od_group_csv", None),
+        "--output-track-events-csv": getattr(args, "output_track_events_csv", None),
+    }
+    errors += _outputs_over_inputs(args, cfg, evidence)
     if not getattr(args, "overwrite_outputs", False):
-        from pathlib import Path as _Path
-        evidence = {
-            "--output-journey-observations-csv": args.output_journey_observations_csv,
-            "--output-journeys-csv": args.output_journeys_csv,
-            "--output-journey-events-json": args.output_journey_events_json,
-            "--output-json": getattr(args, "output_json", None)
-            if not getattr(args, "no_output_json", False) else None,
-            "--output-csv": getattr(args, "output_csv", None),
-            "--output-tracks-csv": getattr(args, "output_tracks_csv", None),
-            "--output-od-csv": getattr(args, "output_od_csv", None),
-            "--output-od-group-csv": getattr(args, "output_od_group_csv", None),
-        }
         for flag, target in evidence.items():
-            if target and _Path(target).exists():
+            if target and Path(target).exists():
                 errors.append(
                     f"{flag}: {target} ya existe; usa una carpeta nueva o "
                     "--overwrite-outputs explícito (las salidas de evidencia no se pisan)")

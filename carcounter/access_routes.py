@@ -35,7 +35,8 @@ def _direction_exit_state(counter, track_id, zone):
     5 px; solo entonces se separa compatible de contrario. El segmento usa
     las posiciones contiguas en la zona desde el primer punto disponible,
     de modo que un vehículo que entra bien y luego se detiene conserva la
-    evidencia de su avance.
+    evidencia de su avance. Un hueco rompe esa evidencia: lo anterior no
+    dice hacia dónde se mueve ahora (sexto review).
     """
     reference = counter.zone_roles.get(zone, {}).get("direction")
     vector = counter._dir_vectors.get(reference)
@@ -46,8 +47,9 @@ def _direction_exit_state(counter, track_id, zone):
     trail = counter.trails.get(track_id)
     if expected_norm <= 0 or not trail or len(trail) < 2:
         return "pending"
+    contiguous = counter._track_observations.get(track_id, {}).get("contiguous", len(trail))
     segment = []
-    for position in reversed(list(trail)):
+    for position in reversed(list(trail)[-contiguous:]):
         if counter.get_zone_for_point(position[0], position[1]) == zone:
             segment.insert(0, position)
         else:

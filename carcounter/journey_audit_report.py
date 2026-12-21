@@ -244,6 +244,10 @@ def _global_markdown(payload):
     return "\n".join(lines) + "\n"
 
 
+REPORT_FILES = ("report.json", "report.md", "casos.csv", "reconciliacion.csv",
+                "diferencias-candidato.csv")
+
+
 def write_outputs(output_dir, payload, cases):
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)

@@ -14,6 +14,7 @@ from carcounter.journey_render import (
     load_journey_package, status_counts,
 )
 from carcounter.journey_replay import infer_frame_offset, read_observation_rows
+from carcounter.output_guard import ensure_distinct_outputs, ensure_outputs_spare_inputs
 
 RENDER_STYLES = ("full", "boxes", "zones", "clean")
 
@@ -118,6 +119,10 @@ def render_access_journey_video(*, video_path, observations_path, journey_packag
     if max_frames is not None and max_frames < 1:
         raise ValueError("--max-frames debe ser positivo")
 
+    ensure_distinct_outputs([output_path, output_json])
+    ensure_outputs_spare_inputs(
+        [output_path, output_json],
+        [video_path, observations_path, journey_package_path, config_path])
     rows = read_observation_rows(observations_path)
     package = load_journey_package(journey_package_path)
     validate_render_inputs(package, rows)

@@ -265,9 +265,11 @@ def test_recovery_link_verdicts():
     """Contrato del tercer review: el enlace exige identidad verificada a
     ambos lados y un control posterior al enlace; el destino se publica
     aparte y no refuta la continuidad por sí solo."""
-    report = {"associations": [
-        {"journey_number": 1, "decision": "accepted", "candidate_track": 99},
-        {"journey_number": 2, "decision": "accepted", "candidate_track": 98},
+    report = {"mode": "recovery", "associations": [
+        {"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 99},
+        {"journey_number": 2, "decision": "accepted", "applied": True,
+         "ended_track": 11, "candidate_track": 98},
     ]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente",
@@ -304,8 +306,9 @@ def test_recovery_link_verdicts():
 
 
 def test_recovery_link_not_credit_across_different_human_keys():
-    report = {"associations": [
-        {"journey_number": 1, "decision": "accepted", "candidate_track": 99},
+    report = {"mode": "recovery", "associations": [
+        {"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 99},
     ]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente", "status": "emparejado"},
@@ -319,7 +322,8 @@ def test_recovery_link_not_credit_across_different_human_keys():
 
 
 def test_recovery_link_rejects_overwrite_of_same_journey():
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 99}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 99}]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "status": "emparejado"},
         {"key": "H2", "journey_number": 1, "status": "emparejado"},

@@ -2632,6 +2632,7 @@
   },
   "enlace": {
     "reporte": {
+      "mode": "recovery",
       "associations": [
         {
           "journey_number": 1,

@@ -9,6 +9,7 @@ Separado de evaluation_provenance por el límite de líneas del repo.
 
 from __future__ import annotations
 
+from carcounter.evaluation_associations import applied_links
 from carcounter.journey_provenance import ProvenanceError, sha256_file
 
 
@@ -22,11 +23,7 @@ def verify_variant_diff(base_package, recovery_package, report):
     asociación aceptada del reporte involucra ese recorrido, y los eventos
     de más deben pertenecer a recorridos enlazados (quinto review, bloqueo 1).
     """
-    accepted = {
-        int(row["journey_number"])
-        for row in report.get("associations") or []
-        if row.get("applied") or row.get("decision") == "accepted"
-    }
+    accepted = set(applied_links(report))
     base_journeys = {int(j["journey_number"]): j for j in base_package.get("journeys") or []}
     variant_journeys = {int(j["journey_number"]): j for j in recovery_package.get("journeys") or []}
     if set(base_journeys) != set(variant_journeys):
@@ -128,31 +125,6 @@ def verify_report_provenance(report, base_package, base_package_path, base_obser
         raise ProvenanceError(
             f"el reporte declara {declared_events} eventos originales y el paquete base "
             f"tiene {base_events}: no corresponden")
-
-
-def _verify_report_correspondence(report, recovery_rows):
-    """El reporte debe ser el que produjo exactamente estas observaciones derivadas.
-
-    Los enlaces aceptados del reporte y los tramos aceptados de las
-    observaciones son dos caras del mismo hecho: si difieren, el reporte es
-    ajeno aunque comparta la corrida base (tercer review, punto 6).
-    """
-    accepted_report = {
-        (int(row["journey_number"]), int(row.get("candidate_track") or 0))
-        for row in report.get("associations", [])
-        if row.get("applied") or row.get("decision") == "accepted"
-    }
-    accepted_rows = {
-        (int(row["journey_number"]), int(row["track_id"]))
-        for row in recovery_rows
-        if str(row.get("kind", "")).strip() == "association_accepted"
-        and row.get("journey_number") not in (None, "")
-    }
-    if accepted_report != accepted_rows:
-        raise ProvenanceError(
-            "el reporte de recuperación no corresponde a las observaciones derivadas: "
-            f"enlaces aceptados en el reporte {sorted(accepted_report) or 'ninguno'} vs "
-            f"tramos aceptados en las observaciones {sorted(accepted_rows) or 'ninguno'}")
 
 
 def _verify_recovery_derivation(base_package, recovery_package):

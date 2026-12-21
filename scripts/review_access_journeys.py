@@ -16,11 +16,12 @@ from carcounter.journey_audit import (
 from carcounter.journey_audit_compare import (
     candidate_differences, reconcile_panel, reconcile_reference,
 )
-from carcounter.journey_audit_report import write_outputs
+from carcounter.journey_audit_report import REPORT_FILES, write_outputs
 from carcounter.journey_audit_video import export_all_cases
 from carcounter.journey_provenance import validate_audit_inputs
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import read_observation_rows
+from carcounter.output_guard import ensure_outputs_spare_inputs, existing_files
 from carcounter.journey_review_store import (
     ALLOWED_DECISIONS, apply_decisions, current_decisions, load_store, record_decision,
     undo_decision,
@@ -135,6 +136,21 @@ def _embedded_identity(package):
     return associations
 
 
+def _guard_evidence(args, output):
+    """Antes de escribir: ni el reporte ni las decisiones pisan un insumo."""
+    decisions = Path(args.decisions) if args.decisions else output / "decisiones.json"
+    stores = [decisions, decisions.with_name(decisions.name + ".tmp")]
+    products = [output / name for name in REPORT_FILES]
+    products += existing_files(output / "casos")
+    inputs = [args.journey_package, args.observations, args.config, args.identity_report,
+              args.candidate_package, args.reference_dir, args.results_json, args.video]
+    config = Path(args.config)
+    if not args.video and config.is_file():
+        inputs.append(json.loads(config.read_text(encoding="utf-8")).get("video_path"))
+    ensure_outputs_spare_inputs(products + stores, inputs)
+    ensure_outputs_spare_inputs(products, stores)
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.record_journey is not None and args.undo_decision:
@@ -144,8 +160,9 @@ def main(argv=None):
         print("error: ventanas y recorte deben ser positivos", file=sys.stderr)
         return 2
     output = Path(args.output_dir)
-    output.mkdir(parents=True, exist_ok=True)
     try:
+        _guard_evidence(args, output)
+        output.mkdir(parents=True, exist_ok=True)
         package = load_journey_package(args.journey_package)
         rows = read_observation_rows(args.observations)
         config = json.loads(Path(args.config).read_text(encoding="utf-8"))

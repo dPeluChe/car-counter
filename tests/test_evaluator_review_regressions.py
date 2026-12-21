@@ -205,7 +205,8 @@ def test_r3_link_not_consistent_when_reference_key_changes_between_variants():
     """Caso del reviewer: la base vincula el recorrido con H1 y la
     recuperación con H2. No puede acreditarse como consistente."""
     from carcounter.evaluation_links import evaluate_recovery_links
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 99}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 99}]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "destination_check": "salida_ausente", "status": "emparejado"},
     ]}
@@ -222,7 +223,8 @@ def test_r3_no_overwrite_of_records_with_same_journey_number():
     que salte un error en vez de sobrescribirse uno al otro."""
     from carcounter.evaluation_links import evaluate_recovery_links
     import pytest
-    report = {"associations": [{"journey_number": 1, "decision": "accepted", "candidate_track": 1}]}
+    report = {"mode": "recovery", "associations": [{"journey_number": 1, "decision": "accepted", "applied": True,
+         "ended_track": 10, "candidate_track": 1}]}
     base = {"vehicles": [
         {"key": "H1", "journey_number": 1, "status": "emparejado"},
         {"key": "H2", "journey_number": 1, "status": "emparejado"},
@@ -506,6 +508,8 @@ def test_r4_signed_criteria_with_registered_reference_give_acceptance_level(tmp_
     signed["referencia"] = {"sha256": digest, "reconciliada_por": "revisor-eps"}
     criteria.write_text(json.dumps(signed), encoding="utf-8")
     manifest = _origin_manifest(tmp_path, package_path, observations)
+    from tests.test_review7_regressions import register_clip
+    register_clip(tmp_path, package_path, manifest, criteria)
     code = evaluate_main([
         "--reference", str(reference),
         "--base-package", str(package_path),
@@ -603,7 +607,7 @@ def test_r4_derived_package_with_base_csv_is_rejected(tmp_path):
         "journeys": [],
         "run": {"run_id": "run-a", "derivation": {
             "parent_run_id": "run-a", "mode": "recovery",
-            "associations": [{"journey_number": 1, "candidate_track": 99, "applied": True}]}},
+            "associations": [{"journey_number": 1, "ended_track": 10, "candidate_track": 99, "applied": True}]}},
     }
     base_rows = [{"run_id": "run-a", "frame": 1, "source_frame": 1, "track_id": 1, "kind": "original"}]
     with pytest.raises(ProvenanceError, match="corrida base"):
