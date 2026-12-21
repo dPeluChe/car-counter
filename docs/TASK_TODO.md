@@ -2,9 +2,68 @@
 
 Única lista de pendientes. Lo ya comprobado está en [VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.md); lo completado, por mes, en [TASK_COMPLETED/](TASK_COMPLETED/). Pruebas manuales: [MANUAL_VALIDATION.md](GUIDES/MANUAL_VALIDATION.md).
 
-**Foco del ciclo del 2026-12-18.** Integrar el seguimiento desde un acceso hasta las salidas de la glorieta. Empezar con ligeros del oeste y hacer visible cada pérdida. La primera entrega debe reproducir los recorridos desde el proyecto, sin scripts temporales ni correcciones manuales. Las tareas sin `added:` son heredadas, de fecha desconocida.
+Las tareas sin `added:` son heredadas, de fecha desconocida.
+
+## Ciclo de validación visual del aforo · 2026-12-21
+
+**Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
+
+| Orden | Entrega | Demostración que debe poder hacer el operador |
+|---|---|---|
+| 1 · TODO-060 | Contar y revisar una calle | Abrir un total, ver cada paso y registrar también un vehículo omitido |
+| 2 · TODO-061 | Reconciliar y medir | Resolver las dos pasadas a ciegas y comparar con el sistema por vehículo |
+| En paralelo sobre calibración · TODO-062 | Configurar más calles | Elegir otro acceso y todos sus destinos con el mismo video |
+| 3 · TODO-063 | Analizar la glorieta | Consultar ambos sentidos de la matriz y conocer qué quedó sin verificar |
+
+Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar sus archivos. La revisión asistida muestra predicciones y sirve para corregir un aforo operativo. La validación independiente mide el error de la versión original contra una referencia humana cerrada. Identificar el modo y la procedencia en pantalla y en cada exportación.
+
+## TODO-060 · Contar y verificar una calle desde el video `added: 2026-12-21`
+
+**P0 · Primera demostración funcional.** Reutilizar `scripts/annotate_minute.py`, `scripts/review_access_journeys.py` y los recorridos exportados de TODO-041 y TODO-045. Diseñar el flujo para operar sin terminal ni edición de CSV.
+
+- [ ] Abrir un paquete y comprobar clip, perfil, corrida y límites. Mostrar acceso, grupo, intervalo de admisión, seguimiento posterior y cuadro original. Alternar reproducción lenta, pausa, avance y retroceso por cuadro, zoom y salto a una marca. Conservar las coordenadas originales.
+- [ ] En **conteo ciego**, mostrar solo video y geometría neutra. Un botón o tecla registra cada entrada con clave propia y cuadro. Permitir deshacer, cambiar grupo, marcar controles, destino o último avistamiento y continuar una sesión. Ocultar predicciones, recuentos automáticos y la otra pasada. Distinguir conteo simple de entradas y referencia de trayectorias con controles suficientes.
+- [ ] En **revisión asistida**, mostrar total original, revisados, pendientes y total corregido por separado. Abrir un total para recorrer sus casos. Un clic salta al video antes del cruce, con accesos directos a entrada, controles, huecos y cierre. Permitir ocultar trazos y ver el clip continuo, incluidos intervalos sin detecciones.
+- [ ] Confirmar, descartar un falso positivo, señalar duplicado o cambio de identidad, corregir clase o destino y **agregar un omitido desde un cuadro cualquiera**. Guardar motivo, autor, fecha, cuadro y valor anterior y nuevo. Permitir deshacer y reanudar sin duplicar cambios. Conservar intactos las predicciones, la evidencia y las pasadas ciegas.
+- [ ] Distinguir salida observada, visible al corte, pérdida de seguimiento y destino indeterminado. Mostrar último punto, cuadro y motivo aun cuando el destino sea desconocido. No inferir una salida por proximidad o dirección. Separar presentes al inicio y entradas tardías. Alargar el seguimiento en una versión nueva sin extender la admisión ni alterar la original.
+
+**Prueba de aceptación.** En un ejemplo sintético, tres entradas automáticas incluyen un duplicado y falta un vehículo real. Al quitar el duplicado y agregar el omitido, el total sigue en tres. Deben quedar visibles ambas diferencias. Uno de los tres sigue en la fila al corte. La matriz acredita dos destinos y muestra un pendiente. Al prolongar el video, resolver ese caso sin contar otra entrada. Cerrar, reabrir y deshacer conserva los originales.
+
+## TODO-061 · Reconciliar las pasadas y explicar las diferencias de aforo `added: 2026-12-21`
+
+**P0 · Completa el flujo de TODO-028 y TODO-030.** Reutilizar `scripts/verify_annotation_passes.py`, `carcounter/independent_evaluation.py` y `scripts/evaluate_independent_minute.py`.
+
+- [ ] Aplicar al verificar las mismas dimensiones, cuadros y corte de admisión que al evaluar. Rechazar en modo oficial el paquete incompleto, las coordenadas fuera de imagen y las sesiones pendientes. Incluir la regresión de un control con X igual o mayor al ancho.
+- [ ] Comparar A y B sin predicciones. Mostrar ambas marcas sobre el video sincronizado, diferencias en cuadros, controles, clase y destino, entradas sin pareja y empates. Sugerir correspondencias uno a uno sin usar destino ni exigir claves iguales. Permitir corregir el emparejamiento, conservar dos vehículos próximos o dejar el caso indeterminado con motivo.
+- [ ] Generar una tercera referencia con historial reversible y vínculo a ambas fuentes. El revisor resuelve o justifica cada discrepancia y firma alcance, fecha y huellas. Solo una acción humana puede establecer `reviewed=true`. Conservar A y B. Una referencia modificada requiere nueva versión y firma.
+- [ ] Después del cierre, abrir la comparación humano, base y recuperación con las mismas tolerancias y filtros. Mostrar aciertos, omisiones, sobrantes, errores de destino o identidad y casos sin evidencia. Abrir el video desde cualquier diferencia. Separar entradas, continuidad de identidad y aforo por ruta. Publicar numeradores, denominadores, exclusiones y criterios acordados de TODO-031.
+
+**Prueba de aceptación.** Dos autos cercanos con destinos intercambiados conservan los totales por salida, pero se ven los dos errores individuales. Un vehículo presente solo en B puede recuperarse en la referencia. Una revisión asistida no puede firmarse como pasada ciega. Sin controles verificables, la identidad queda sin evaluar.
+
+## TODO-062 · Compartir la configuración de accesos entre mapa, anotador y conteo `added: 2026-12-21`
+
+**P0 · Extiende TODO-033 y TODO-043.** Preparar un segundo acceso en calibración mientras se valida Oeste. Condicionar la aceptación de nuevas calles a la revisión de TODO-031.
+
+- [ ] Usar un perfil versionado común para zonas, nombres, carriles, sentidos, retornos y movimientos permitidos. Reutilizar el editor y la validación geométrica. Generar el plano neutro y las opciones de salida desde el perfil, sustituyendo los tres destinos fijos. Admitir destino observado fuera del catálogo con nota para revisión.
+- [ ] Comprobar el sentido al entrar y salir, el tránsito esperado y las salidas prematuras. Probar cola detenida, arranque, roce de zona, sentido contrario, retorno y vuelta completa. Señalar recorridos incompatibles para revisar. Acordar cuándo un reingreso constituye un viaje nuevo.
+- [ ] Empezar por Derecha superior y contrastar con Derecha inferior. Confirmar sobre el video los límites y sentidos físicos, incluidos los posibles accesos laterales. Conservar el anillo visible. Reutilizar la caché compatible y comparar la corrida conjunta con el filtro de cada origen. Registrar diferencias por recorrido.
+
+**Prueba de aceptación.** Configurar otra entrada y un cuarto destino sin modificar código. El mismo cruce se puede anotar, reproducir y consultar en la matriz. El perfil anterior sigue abriendo los paquetes congelados. Cualquier cambio de geometría queda identificado y se valida en otro tramo.
+
+## TODO-063 · Explorar y verificar el aforo de la glorieta por intervalo `added: 2026-12-21`
+
+**P1 · Integra TODO-029, TODO-031 y TODO-032.** Usar el mismo criterio de selección en mapa, tabla, lista de vehículos y exportación.
+
+- [ ] Filtrar por horario de entrada, acceso, destino, carril, grupo, estado y versión. Seleccionar una fila para ver hacia dónde salieron o una columna para saber de dónde llegaron. Cada celda abre los recorridos de TODO-060. Mantener accesibles las entradas con destino desconocido.
+- [ ] Separar eventos globales del tramo y recorridos admitidos en la ventana. Para cada selección conciliar admitidos con salidas y cierres sin destino, cada recorrido una sola vez. Mostrar aparte exclusiones y discrepancias. Tratar de forma explícita los límites entre intervalos consecutivos y las salidas posteriores a la admisión.
+- [ ] Registrar por acceso los intervalos de circulación observados y si el ciclo semafórico se vio completo, parcial o es desconocido. Distinguir cero observado, tramo sin visibilidad y muestra insuficiente. Evitar extrapolar una fase parcial a una hora. Probar varios ciclos cuando haya material y revisar deriva de cámara y cortes entre tramos.
+- [ ] Exportar matriz y detalle en CSV y JSON más un informe legible con filtros, huellas, decisiones, cobertura y resultados por grupo. Separar conteo original, corregido y referencia humana. Probar en material independiente con parámetros congelados y señalar rutas sin evidencia suficiente.
+
+**Prueba de aceptación.** En dos ventanas consecutivas una calle permanece detenida en la primera y circula en la segunda. Un auto entra al final de la primera y sale en la segunda. Se acredita una vez en su ventana de entrada al consultar recorridos. El evento de salida conserva su hora real. Los totales por fila y columna coinciden con los casos visibles y exportados. Una fase parcial queda identificada en el informe.
 
 ## Orden del ciclo
+
+**Ciclo de recorridos del 2026-12-18.** Integrar el seguimiento desde un acceso hasta las salidas de la glorieta. Empezar con ligeros del oeste y hacer visible cada pérdida. La primera entrega debe reproducir los recorridos desde el proyecto, sin scripts temporales ni correcciones manuales.
 
 | Orden | Tarea | Resultado necesario |
 |---|---|---|
