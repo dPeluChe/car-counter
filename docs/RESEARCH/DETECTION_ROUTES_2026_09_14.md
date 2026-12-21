@@ -1,5 +1,7 @@
 # Detección de autos y rutas, 14 de septiembre de 2026
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 El trabajo queda enfocado en detección de autos y rutas verificables para la presentación. Se añadieron registros de eventos, validación temporal y consenso de clase por track. No se cambiaron los pesos del detector ni se añadieron dependencias.
 
 ## Cambios comprobados

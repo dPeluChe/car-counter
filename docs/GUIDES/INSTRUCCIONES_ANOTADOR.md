@@ -69,6 +69,11 @@ env/bin/python scripts/annotate_minute.py \
   --journey-package output/validacion-independiente/recorridos.json
 ```
 
+Si el paquete está en un vuelo, `--project <vuelo> --review <paquete> --pass N`
+sustituye esas tres rutas ([guía](PROJECTS.md)). Ese modo ofrece todas las salidas
+del perfil, no solo las tres del plano: no lo uses en las pasadas oficiales hasta
+que se acuerde el borde de cruce de las demás (TODO-028).
+
 El paquete fija el corte de admisión (cuadro 1799): la pantalla muestra
 `[admision]` hasta ese cuadro y `[seguimiento]` después, con exactamente la
 misma frontera que la evaluación usa al importar. No uses `--admission-end`

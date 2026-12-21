@@ -8,6 +8,7 @@ Estado probado: `docs/GUIDES/VERIFIED_STATE.md`. Pendientes: `docs/TASK_TODO.md`
 
 - Tests: `env/bin/python -m pytest -q`.
 - Demo sin inferencia: `make replay-aerial` (caché local `output/aerial_low_conf.sqlite`). `make run-aerial` corre inferencia completa.
+- Estudios en `clients/<cliente>/projects/<proyecto>/flights/<vuelo>` (`scripts/project.py`, `main.py --project`): ver `docs/GUIDES/PROJECTS.md`. Herramientas: `scripts/README.md`.
 - Entradas: `main.py` (pipeline), `setup.py` (configurador Tk), `python -m carcounter` (wizard).
 
 ## Reglas

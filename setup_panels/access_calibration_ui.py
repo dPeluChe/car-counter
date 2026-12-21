@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 from carcounter.access_calibration import compare_access_profiles, coverage_incidents
 from carcounter.calibrated_copy import CalibrationSaveError, same_file, save_calibrated_copy
 from carcounter.app_config import AppConfig
+from carcounter.flight_workspace import register_if_project_profile
 from carcounter.journey_render import journeys_by_number, load_journey_package
 from carcounter.journey_replay import read_observation_rows
 
@@ -242,6 +243,11 @@ def _save_calibrated_copy(app, after, rows, frame_size, parent, report):
             "El destino elegido es el perfil original. La copia calibrada debe guardarse "
             "en otro archivo; el original nunca se sobrescribe.", parent=parent)
         return
+    flight = getattr(app, "_flight_ref", None)
+    if flight and Path(path).exists():
+        messagebox.showerror("Guardar copia", "Ese perfil ya existe y los perfiles del proyecto "
+                             "no se reemplazan. Elige otro nombre.", parent=parent)
+        return
     if certified:
         question = ("Se guardará una copia calibrada del perfil con comparación válida. "
                     "El perfil original no se sobrescribirá.\n¿Aplicar los cambios en esa copia?")
@@ -255,7 +261,9 @@ def _save_calibrated_copy(app, after, rows, frame_size, parent, report):
         result = save_calibrated_copy(
             after, path, original_path=initial, rows=rows, frame_size=frame_size,
             comparison_valid=certified)
-    except CalibrationSaveError as error:
+        if flight:
+            register_if_project_profile(flight, path)
+    except (CalibrationSaveError, OSError) as error:
         messagebox.showerror("Guardar copia", str(error), parent=parent)
         return
     if result["certified"]:

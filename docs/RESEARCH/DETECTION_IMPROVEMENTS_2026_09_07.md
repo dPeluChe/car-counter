@@ -1,5 +1,7 @@
 # Mejoras de detección y calibración, 7 de septiembre de 2026
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 La calibración y ejecución comparten el detector y filtros. ByteTrack y BoT-SORT reciben cajas globales de YOLO, SAHI o RF-DETR. La caché permite repetir el tracking y conteo sin cargar los pesos ni ejecutar inferencia.
 
 ## Evidencia de ejecución

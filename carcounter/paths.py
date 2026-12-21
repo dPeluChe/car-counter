@@ -5,6 +5,7 @@ Centralized path resolution for the car counter project.
 All paths resolve relative to PROJECT_ROOT (the repo root).
 To switch to system paths later (e.g. ~/.carcounter/), only this module changes.
 """
+import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,11 @@ class Paths:
     @property
     def benchmarks_dir(self) -> Path:
         return self.root / "output" / "benchmarks"
+
+    @property
+    def clients_dir(self) -> Path:
+        override = os.environ.get("CARCOUNTER_CLIENTS_DIR")
+        return Path(override) if override else self.root / "clients"
 
     @property
     def data_dir(self) -> Path:

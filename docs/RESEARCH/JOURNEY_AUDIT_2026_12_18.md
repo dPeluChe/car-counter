@@ -1,5 +1,7 @@
 # Auditoría de recorridos y entrega para revisión — 2026-12-18
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 ## Alcance
 
 Corrida de auditoría sobre la misma caché del acceso oeste, sin inferencia nueva y sin revisión humana. El resultado sirve para ubicar incidentes y reconciliar panel, eventos y matriz OD; no acredita exactitud física ni sustituye la referencia ciega de TODO-028.

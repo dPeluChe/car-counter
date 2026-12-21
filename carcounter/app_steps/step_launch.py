@@ -5,6 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog
 
+from carcounter import projects
 from carcounter.app_theme import ACCENT, BG, BG_CARD, BG_DARK, FG, FG_BRIGHT, FG_DIM, GREEN, RED, YELLOW, btn
 from carcounter.paths import paths
 from carcounter.wizard_actions import profile_rows
@@ -43,6 +44,7 @@ class LaunchStepMixin:
         video = self._selected_video.get()
         rows = [
             ("Modelo", model.label or model.error or "sin elegir", GREEN if not model.error else RED),
+            ("Vuelo", self._selected_flight or "ninguno (salidas en output/)", FG_DIM),
             ("Video", os.path.basename(video) if video else "sin elegir", FG if video else YELLOW),
         ]
         rows += [(label, value, FG_DIM) for label, value in profile_rows(self._profile())]
@@ -89,7 +91,8 @@ class LaunchStepMixin:
 
     def _render_action_buttons(self, parent):
         tk.Label(parent, text="Cada ejecución guarda video, results.json, tracks.csv, track_events.csv, od_matrix.csv y run.log "
-                              "en una carpeta nueva dentro de output/.",
+                              "en una carpeta nueva dentro de " + (
+                                  "runs/ del vuelo." if self._selected_flight else "output/."),
                  bg=BG, fg=FG_DIM, font=("Arial", 9), anchor="w", wraplength=740, justify="left"
                  ).pack(fill="x", pady=(14, 0))
         actions = tk.Frame(parent, bg=BG)
@@ -107,10 +110,15 @@ class LaunchStepMixin:
         btn(actions, "Configurar zonas", bg=ACCENT, fg=BG_DARK, font=("Arial", 12, "bold"),
             command=self._open_setup).pack(side="right")
 
+    def _profile_folder(self):
+        if not self._selected_flight:
+            return paths.config_dir
+        return projects.project_of(self._selected_flight)[0] / "profiles"
+
     def _pick_config_file(self):
         path = filedialog.askopenfilename(
             title="Cargar perfil",
-            initialdir=str(paths.config_dir),
+            initialdir=str(self._profile_folder()),
             filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
         if path:
             self._selected_config.set(path)

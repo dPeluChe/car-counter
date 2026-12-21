@@ -1,0 +1,85 @@
+# Clientes, proyectos y vuelos
+
+Todo lo que se mide vive en `clients/`, ignorado por Git: contiene videos y datos del cliente. Para guardarlo en otro disco, define `CARCOUNTER_CLIENTS_DIR`.
+
+- **Cliente**: quien encarga los estudios; `demos` agrupa videos de prueba ajenos a clientes.
+- **Proyecto**: un sitio medido, de tipo `roundabout` (glorieta) o `street` (calle o intersección). Guarda sus perfiles de zonas e informes.
+- **Vuelo**: una captura de video del sitio (fecha, altura, encuadre). Guarda videos, cachés de detección, corridas y revisiones.
+
+```
+clients/<cliente>/
+  client.json
+  projects/<proyecto>/
+    project.json            nombre, tipo, ubicación, perfiles y perfil activo
+    profiles/               zonas y accesos; copias versionadas, nunca se reemplazan
+    reports/                entregables del estudio
+    flights/<vuelo>/
+      flight.json           fecha, notas, videos, video principal y perfil del vuelo
+      videos/               enlaces a los originales o el archivo local trasladado
+      cache/                cachés de detecciones (.sqlite) para replay
+      runs/<AAAAMMDD-HHMMSS>[-etiqueta]/   una carpeta por ejecución, con run.json
+      reviews/              anotaciones, evaluaciones y reportes de review
+```
+
+## Datos locales
+
+El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el repositorio es público: `env/bin/python scripts/project.py list` lo muestra.
+
+`assets/` conserva solo `mask.png` y enlaces de compatibilidad para el Makefile, los valores por defecto y los paquetes congelados (`glorieta_normal.mp4`, `glorieta_test1min.mp4`, `glorieta_fast.MP4`). Un video nuevo entra a su vuelo, no a `assets/`.
+
+`output/` guarda solo la evidencia congelada anterior a esta estructura; sus manifiestos citan esas rutas, por eso se enlaza desde `reviews/` y no se mueve.
+
+## Comandos
+
+```bash
+env/bin/python scripts/project.py client cliente-a --name "Cliente A"
+env/bin/python scripts/project.py project cliente-a/cruce-norte --name "Cruce norte" --site-type street
+env/bin/python scripts/project.py flight cliente-a/cruce-norte/vuelo-02 --date 2027-01-15
+env/bin/python scripts/project.py add cliente-a/cruce-norte/vuelo-02 video /Volumes/<disco>/video.mp4
+env/bin/python scripts/project.py add cliente-a/cruce-norte profile config/config.json --name v1
+env/bin/python scripts/project.py use cliente-a/cruce-norte/vuelo-02 profile v1
+env/bin/python scripts/project.py list
+env/bin/python scripts/project.py info cliente-a/cruce-norte/vuelo-02
+```
+
+`add ... video` enlaza el archivo; con `--move` lo traslada al vuelo (para archivos locales, así no se duplican).
+
+Con `main.py --project <cliente>/<proyecto>/<vuelo>`:
+
+- sin `--config` usa el perfil del vuelo o, si no tiene, el activo del proyecto; `--config <nombre>` elige otro perfil del proyecto;
+- sin `--video` usa el video principal; `--video <nombre>` elige otro del vuelo;
+- `--replay-detections <archivo>` busca en `cache/` del vuelo y `--record-detections <archivo>` graba ahí;
+- toda salida con ruta relativa va a la corrida nueva; las absolutas se respetan;
+- `--run-label` nombra la corrida; dos corridas en el mismo segundo reciben sufijo `-2`.
+
+Ejemplo: el piloto de seis accesos sobre el tramo de calibración.
+
+```bash
+env/bin/python main.py --project cliente-a/glorieta-x/vuelo-01 --run-label piloto-6-accesos \
+  --config exploratorio-6-accesos --replay-detections calibracion-5396.sqlite \
+  --start-frame 5396 --max-frames 4500 --headless --no-save \
+  --journey-admission-frames 1799 --journey-followup-frames 2701 \
+  --output-journeys-csv recorridos.csv --output-journey-events-json recorridos.json \
+  --output-od-group-csv od.csv
+```
+
+## Configurador, asistente y anotador
+
+```bash
+env/bin/python setup.py --project cliente-a/glorieta-x/vuelo-01
+env/bin/python -m carcounter
+env/bin/python scripts/annotate_minute.py --project cliente-a/glorieta-x/vuelo-01 \
+  --review <paquete> --pass 1
+```
+
+**Configurador.** Abre el video principal y el perfil del vuelo; `--video` y `--config` eligen otros por nombre. Cada guardado crea `profiles/<vuelo>-vN.json` y lo deja como perfil del vuelo; guardar sin cambios no crea otra versión. Si el vuelo no tiene perfil propio empieza vacío: no hereda el activo del proyecto porque puede ser de otro encuadre.
+
+**Asistente.** El paso 2 lista los videos de cada vuelo junto a los de `assets/`. Al elegir uno del vuelo carga su perfil, y la ejecución va a `runs/` con su `run.json`. Un video en un disco desconectado aparece como no disponible.
+
+**Anotador.** `--review` es un paquete enlazado en `reviews/` con `manifiesto.json` y `recorridos.json`. De ahí salen el clip, la ventana, el acceso y las salidas del perfil: 1, 2 y 3 conservan su significado y las demás siguen desde 4. La pasada se guarda en `reviews/pasadas-<paquete>/`, nunca dentro del paquete.
+
+## Reglas
+
+1. Un perfil agregado no se edita: una geometría nueva es otro perfil con otro nombre.
+2. Las revisiones congeladas se enlazan, no se mueven.
+3. Sin `--project`, `main.py`, el configurador y el anotador conservan su comportamiento anterior.

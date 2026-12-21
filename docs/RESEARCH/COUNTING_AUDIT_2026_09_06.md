@@ -1,5 +1,7 @@
 # Analisis del conteo vehicular, 6 de septiembre de 2026
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 El conteo por linea ya funciona en una muestra del video normal con VisDrone y
 recorte de inferencia. La precision de las rutas completas de la glorieta sigue
 sin validarse. No existe un conteo humano en `data/validation/route_truth.json`.

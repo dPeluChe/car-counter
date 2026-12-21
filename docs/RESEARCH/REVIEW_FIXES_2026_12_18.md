@@ -1,5 +1,7 @@
 # Correcciones del review de `00065b6`: evidencia y reproducción
 
+> **Nota 2026-12-21.** Las salidas en `output/` que cita este documento se borraron en la limpieza de esa fecha; el texto queda como registro histórico y sus cifras no se pueden reabrir.
+
 2026-12-18. Índice de verificación de las cuatro entregas del ciclo de correcciones (TODO-046 a TODO-049). Cada hallazgo del informe del reviewer (`output/review-00065b6/INFORME.md`, local no versionado) tiene aquí su corrección, su regresión versionada y su verificación en datos reales. Los conteos de pruebas corresponden a `env/bin/python -m pytest -q --ignore=tests/test_wizard.py` en la rama de cada entrega.
 
 ## Estado por hallazgo
