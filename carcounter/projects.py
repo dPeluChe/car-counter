@@ -63,7 +63,7 @@ def _read(folder, filename):
         raise ValueError(f"no existe {folder / filename}") from None
 
 
-def _write(folder, filename, data):
+def write_json(folder, filename, data):
     target = folder / filename
     temporary = target.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -76,7 +76,7 @@ def _create(folder, filename, data, subdirs=()):
     folder.mkdir(parents=True, exist_ok=True)
     for sub in subdirs:
         (folder / sub).mkdir(exist_ok=True)
-    _write(folder, filename, {**data, "created": _now().isoformat(timespec="seconds")})
+    write_json(folder, filename, {**data, "created": _now().isoformat(timespec="seconds")})
     return data
 
 
@@ -150,7 +150,7 @@ def add_item(ref, kind, source, *, name=None, move=False, root=None):
         data["active_profile"] = name
     if kind == "video" and not data.get("main_video"):
         data["main_video"] = name
-    _write(folder, filename, data)
+    write_json(folder, filename, data)
     return target
 
 
@@ -164,7 +164,7 @@ def register_profile(ref, path, *, root=None):
         raise FileExistsError(f"profile {path.stem} ya existe en {ref}")
     data["profiles"][path.stem] = f"profiles/{path.name}"
     data["active_profile"] = data.get("active_profile") or path.stem
-    _write(folder, PROJECT_FILE, data)
+    write_json(folder, PROJECT_FILE, data)
 
 
 def set_default(ref, kind, name, *, root=None):
@@ -178,7 +178,7 @@ def set_default(ref, kind, name, *, root=None):
     if name not in catalog:
         raise ValueError(f"{kind} {name} no está registrado en {ref}")
     data[key] = name
-    _write(folder, filename, data)
+    write_json(folder, filename, data)
 
 
 def list_tree(root=None):
@@ -213,7 +213,7 @@ def new_run_dir(ref, label=None, *, root=None, now=None):
 
 
 def write_run_record(run, ref, command, *, profile, video, cache=None):
-    _write(run, RUN_FILE, {"flight": ref, "started": _now().isoformat(timespec="seconds"),
+    write_json(run, RUN_FILE, {"flight": ref, "started": _now().isoformat(timespec="seconds"),
                            "command": list(command), "profile": profile, "video": video,
                            "cache": cache})
 

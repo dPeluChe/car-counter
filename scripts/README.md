@@ -7,6 +7,7 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 | Script | Uso |
 |---|---|
 | `project.py` | Crear clientes, proyectos y vuelos en `clients/`; registrar videos, perfiles, cachés y revisiones ([PROJECTS.md](../docs/GUIDES/PROJECTS.md)) |
+| `mark_streets.py` | Página local (servidor en `carcounter/street_server.py`) para trazar entradas (O) y salidas (D) de cada calle y generar el perfil del vuelo ([guía](../docs/GUIDES/PROJECTS.md#marcador-de-calles)) |
 
 ## Recorridos por acceso
 

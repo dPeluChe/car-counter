@@ -18,14 +18,14 @@ OVERLAP_WARNING = 0.05
 EPSILON = 1e-6
 
 
-def _finite_point(point):
+def finite_point(point):
     return (isinstance(point, (list, tuple)) and len(point) == 2
             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
                     for v in point))
 
 
 def _bad_points(pts):
-    return not isinstance(pts, (list, tuple)) or not all(_finite_point(p) for p in pts)
+    return not isinstance(pts, (list, tuple)) or not all(finite_point(p) for p in pts)
 
 
 def coordinate_errors(config):
