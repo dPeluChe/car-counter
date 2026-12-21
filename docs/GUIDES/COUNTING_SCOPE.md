@@ -94,8 +94,8 @@ Revisado con `exiftool -ee` y `ffprobe` el 2026-09-14:
 |---|---|---|
 | `glorieta_normal.mp4` | Exportado con Adobe Media Encoder 2022; una sola toma, sin cortes de escena (ffmpeg, umbral 0.25) | No: la exportación la eliminó |
 | `glorieta_normal_2.MP4` | Re-codificado con ffmpeg (`Lavf56`) | No |
-| `patria_acueducto.mp4` | Edición en Premiere Pro con 7 clips DJI (`DJI_0496` a `DJI_0498`, `DJI_20241126…`), 854×480 | No |
-| `glorieta_caballos.MOV` | Original DJI, cámara FC220 | Solo un registro fijo: GPS, 249.7 m sobre el nivel del mar, cámara a −89.3° (vertical) |
+| Video de otra intersección | Edición en Premiere Pro con 7 clips de dron, 854×480 | No |
+| Video de otra glorieta | Original del dron | Solo un registro fijo de posición y altura; cámara vertical |
 
 Ningún video disponible trae altura, posición o gimbal por frame, así que el movimiento del dron no se puede leer de los metadatos. Hoy solo se detecta por imagen (monitor ORB/RANSAC). Los archivos originales `DJI_*.MP4`, con su `.SRT` si el registro de subtítulos estaba activo, sí traen telemetría por frame; conviene pedirlos para los próximos vuelos (TODO-029). Aun con telemetría, el ajuste de zonas se valida por imagen: la altura y el gimbal explican la escala y el giro, pero no el desplazamiento exacto sobre el suelo.
 
