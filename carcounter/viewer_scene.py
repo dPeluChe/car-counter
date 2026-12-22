@@ -73,7 +73,7 @@ def vehicle(track, rows, motion, group):
     length, width = _size(rows[:, 3], rows[:, 4], frames, frames[0], degrees, group)
     flat = np.c_[np.round(path * 10), degrees if degrees is not None else np.zeros(len(path))].astype(int)
     return {"id": track, "group": group, "start": int(frames[0]), "length": length, "width": width,
-            "still": degrees is None, "path": flat.ravel().tolist(), "trips": []}
+            "path": flat.ravel().tolist(), "trips": []}
 
 
 def sampled_boxes(observations):

@@ -5,13 +5,22 @@ const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#ff4df0"};
 const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
+  paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, traced: new Set(), step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas");
 let ctx = canvas.getContext("2d"), dirty = false, last = 0;
 
 const color = number => PALETTE[(number - 1) % PALETTE.length];
 const streetName = number => V.place?.streets[number] || V.scene.streets[number] || "Calle " + number;
-const streetOf = name => Object.keys(V.scene.streets).find(n => (V.scene.streets[n].trim() || "Calle " + n) === name);
+const streetNumbers = () => Object.keys(V.scene.streets).sort((a, b) => a - b);
+// Se resuelve una vez al abrir: de qué calle viene cada vehículo (from) y a cuál sale, o "lost" u "open" (fate)
+function readTrips({streets, vehicles}) {
+  const number = name => Object.keys(streets).find(n => (streets[n].trim() || "Calle " + n) === name);
+  for (const v of vehicles) { const t = v.trip = v.trips[0]; if (t) { t.from = number(t.origin); t.fate = t.destination ? number(t.destination) : t.reason === "track_lost" ? "lost" : "open"; } }
+}
+function marksCenter() {
+  const pts = V.scene.marks.flatMap(m => m.line);
+  return [0, 1].map(i => pts.length ? pts.reduce((n, p) => n + p[i], 0) / pts.length : V.scene.size[i] / 2);
+}
 
 function request() { if (!dirty) { dirty = true; requestAnimationFrame(paintAll); } }
 function resize() {
@@ -127,21 +136,19 @@ function spot(v, frame) {
   const turn = ((p[j + 2] - p[i + 2] + 540) % 360) - 180;
   return [(p[i] + (p[j] - p[i]) * t) / 10, (p[i + 1] + (p[j + 1] - p[i + 1]) * t) / 10, (p[i + 2] + turn * t) * RAD];
 }
-const trip = v => v.trips[0];
-const outcome = t => t.destination ? streetOf(t.destination) : t.reason === "track_lost" ? "lost" : "open";
-function picked(v) {
-  const t = trip(v);
-  if (V.chosen) return v.id === V.chosen;
-  return !V.cell || (t && (!V.cell.from || streetOf(t.origin) === V.cell.from) && (!V.cell.to || outcome(t) === V.cell.to));
-}
+// En "Hasta este momento" un vehículo todavía no tiene el final que tendrá
+const liveNow = () => V.live && V.step === 4;
+const stateNow = t => liveNow() && (t.out || t.end) > V.frame ? "open" : t.fate;
+const entered = t => !liveNow() || t.in <= V.frame;
+const inCell = ({trip: t}, cell) => t && entered(t) && (!cell.from || t.from === cell.from) && (!cell.to || stateNow(t) === cell.to);
+const picked = v => !V.cell || inCell(v, V.cell);
 function tint(v, frame) {
-  const t = trip(v);
+  const t = v.trip;
   if (V.paint === "color") return v.group === "dos_ruedas" ? GROUPS.dos_ruedas : v.color;
   if (V.paint === "group") return GROUPS[v.group] || GRAY;
   if (!t || frame < t.in) return GRAY;
-  const to = outcome(t);
-  if (V.paint === "destination") return to === "lost" || to === "open" ? GRAY : color(to);
-  return color(streetOf(t.origin));
+  if (V.paint === "destination") return t.destination ? color(t.fate) : GRAY;
+  return color(t.from);
 }
 function shape(v, fill) {
   const l = v.length, w = v.width, r = Math.min(w / 3, 2.5);
@@ -152,26 +159,41 @@ function shape(v, fill) {
   ctx.fillRect(l * (v.group === "pesados" ? .36 : .12), -w * .38, l * .1, w * .76);
   if (v.group !== "pesados") ctx.fillRect(-l * .34, -w * .34, l * .08, w * .68);
 }
-// Calle de entrada si ya entró y se pidió el marcador; si no, nada
-const cameFrom = v => { const t = trip(v); return V.arrows && t && V.frame >= t.in ? streetOf(t.origin) : null; };
-function arrow(street) {
-  ctx.beginPath(); ctx.moveTo(4.5, 0); ctx.lineTo(-3, -3.6); ctx.lineTo(-3, 3.6); ctx.closePath();
+// Calle de entrada si ya entró y se pidió la ficha; si no, nada
+const cameFrom = v => V.arrows && v.trip && V.frame >= v.trip.in ? v.trip.from : null;
+function chip(street) {
+  ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(3.4 * Math.cos(i * Math.PI / 3), 3.4 * Math.sin(i * Math.PI / 3)); ctx.closePath();
   ctx.fillStyle = color(street); ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = .9; ctx.stroke();
 }
-function drawPath(v) {
-  const t = trip(v), stop = t ? t.out || t.end : Infinity, from = t ? t.in : 0;
-  ctx.beginPath(); let pen = false;
-  for (let i = 0, f = v.start; i < v.path.length; i += 3, f += V.scene.step) if (f >= from && f <= stop) { ctx[pen ? "lineTo" : "moveTo"](v.path[i] / 10, v.path[i + 1] / 10); pen = true; }
-  ctx.strokeStyle = t ? color(streetOf(t.origin)) : GRAY; ctx.stroke();
+// Recorrido de la entrada a la salida; sin entrada registrada, todo lo que se vio. Detenido no suma puntos: se amontonarían
+function trailOf(v) {
+  if (v.trail) return v.trail;
+  const t = v.trip, stop = t ? t.out || t.end : Infinity, points = [], at = [];
+  for (let i = 0, f = v.start; i < v.path.length; i += 3, f += V.scene.step) if (f >= (t?.in || 0) && f <= stop) {
+    const p = [v.path[i] / 10, v.path[i + 1] / 10], last = points.at(-1);
+    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 6) { points.push(p); at.push(f); }
+  }
+  return v.trail = {points, at};
+}
+const trailColor = v => v.trip ? color(v.trip.from) : "#ffffff";
+const travelled = ({at}) => Math.max(0, at.findLastIndex(f => f <= V.frame));
+function stroke(points, tone, wide, alpha) {
+  ctx.beginPath(); for (const p of points) ctx.lineTo(...p);
+  ctx.strokeStyle = tone; ctx.lineWidth = wide / V.z; ctx.globalAlpha = alpha; ctx.stroke();
 }
 function drawVehicles() {
-  const chosen = V.cell || V.chosen;
-  if (chosen) { ctx.lineWidth = (V.chosen ? 3 : 1.6) / V.z; ctx.globalAlpha = V.chosen ? 1 : .55; for (const v of V.shown) if (picked(v)) drawPath(v); }
+  ctx.lineCap = ctx.lineJoin = "round";
   for (const v of V.shown) {
-    const t = trip(v), p = spot(v, V.frame), on = picked(v);
+    if (V.traced.has(v.id)) {
+      const trail = trailOf(v); stroke(trail.points, "#111", 6, .45); stroke(trail.points, trailColor(v), 4, .45);
+      stroke(trail.points.slice(0, travelled(trail) + 1), trailColor(v), 4, 1);
+    } else if (V.cell && picked(v)) stroke(trailOf(v).points, trailColor(v), 1.6, .55);
+  }
+  for (const v of V.shown) {
+    const t = v.trip, p = spot(v, V.frame), on = picked(v) || V.traced.has(v.id);
     if (p) {
       ctx.save(); ctx.globalAlpha = on ? (t && (V.frame > (t.out || Infinity)) ? .6 : 1) : .18;
-      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) arrow(cameFrom(v)); ctx.restore();
+      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) chip(cameFrom(v)); ctx.restore();
     }
     if (t?.reason === "track_lost" && !t.destination && on && V.frame > t.end && V.frame < t.end + 90) {
       const q = v.path.slice(-3), s = 6 / V.z; ctx.globalAlpha = 1; ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 3 / V.z;
@@ -209,6 +231,7 @@ function paintAll(now) {
   dirty = false;
   if (!V.scene || V.step === 1) return;
   if (V.playing) {
+    if (last && now - last < 12) return request();
     V.frame += Math.min(now - (last || now), 100) / 1000 * V.scene.fps * V.speed;
     if (V.frame >= V.scene.frames) { V.frame = V.scene.frames; V.playing = false; }
     window.onTick(); request();
@@ -216,12 +239,23 @@ function paintAll(now) {
   last = V.playing ? now : 0;
   if (V.solid && V.step >= 3) V.solid.paint3d(); else render(canvas.width, canvas.height, devicePixelRatio || 1);
 }
+// El mapa no cambia mientras corre el tiempo: se dibuja una vez por encuadre
+let layer = null, layerKey = [];
+function drawLayer(w, h) {
+  const at = ctx.getTransform(), key = [V.paths, w, h, at.a, at.b, at.e, at.f];
+  if (!layer || key.some((x, i) => x !== layerKey[i])) {
+    const screen = ctx; layerKey = key; layer ||= document.createElement("canvas"); layer.width = w; layer.height = h;
+    ctx = layer.getContext("2d"); ctx.setTransform(at);
+    try { drawMap(1); } finally { ctx = screen; }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layer, 0, 0); ctx.setTransform(at);
+}
 function render(w, h, d) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, w, h);
   const c = Math.cos(V.tilt) * V.z * d, s = Math.sin(V.tilt) * V.z * d;
   ctx.setTransform(c, s, -s, c, V.ox * d, V.oy * d);
   const map = V.step >= 3 && V.back === "map" && V.paths;
-  if (map) drawMap(1); else ctx.drawImage(V.photo, 0, 0);
+  if (map) drawLayer(w, h); else ctx.drawImage(V.photo, 0, 0);
   if (V.step === 2 && V.over && V.mode !== "zones") drawGuide(V.over);
   if (V.step === 2) drawZones();
   drawLines(false);

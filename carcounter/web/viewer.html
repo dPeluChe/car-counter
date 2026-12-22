@@ -36,7 +36,7 @@ button.main{background:var(--act);color:#0b1a26;border:0;font-weight:600;width:1
 #message{padding:10px 16px;border-top:1px solid var(--line);font-size:13px;min-height:42px}#message.bad{color:var(--bad)}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
 #stage{flex:1;min-height:0;display:flex;position:relative}
-#prep{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;background:#0b0d0ed9;animation:late .2s .4s backwards}#prep[hidden]{display:none}@keyframes late{from{opacity:0}}
+#prep{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;background:#0b0d0ed9;animation:late .2s .4s backwards}@keyframes late{from{opacity:0}}
 #prep>div{width:min(420px,88%);padding:24px 28px;background:var(--raise);border-radius:10px}#prep h2{margin:0 0 12px;font-size:20px;color:inherit}
 #prepSteps{list-style:none;margin:0 0 14px;padding:0;font-size:16px}#prepSteps li{padding:7px 0;color:var(--dim)}#prepSteps li::before{content:"○";display:inline-block;width:26px}
 #prepSteps .now{color:inherit;font-weight:600}#prepSteps .now::before{content:"●";color:var(--act)}#prepSteps .done::before{content:"✓";color:var(--ok)}#prepSteps progress{display:block;width:100%;margin-top:8px;accent-color:var(--act)}
@@ -100,10 +100,11 @@ td.none{color:#59636c}
     <div class="pair"><label>Color según<select id="paint"><option value="origin">Origen</option><option value="destination">Destino</option><option value="group">Tipo</option><option value="color">Color del vehículo</option></select></label>
     <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label></div>
     <div class="kinds"><label class="check"><input type="checkbox" data-kind="ligeros" checked>Ligeros</label><label class="check"><input type="checkbox" data-kind="pesados" checked>Pesados</label><label class="check two"><input type="checkbox" data-kind="dos_ruedas" checked>Dos ruedas</label></div>
-    <label class="check"><input type="checkbox" id="arrows" checked>Triángulo con el color de su entrada</label>
+    <label class="check"><input type="checkbox" id="arrows" checked>Ficha con el color de su entrada</label>
     <label class="check" id="buildBox" hidden><input type="checkbox" id="buildings" checked>Edificios</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
     <label class="check"><input type="checkbox" id="parked">Estacionados</label>
+    <p class="dim">Haz clic en uno o varios vehículos para dibujar su recorrido.</p>
     <h2>Exportar video</h2><p class="dim">Sale con los colores, el fondo y el acercamiento que tienes ahora.</p>
     <label>Velocidad<select id="exportSpeed"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
     <button id="export">Exportar video</button><div id="exported"></div>
@@ -129,7 +130,7 @@ td.none{color:#59636c}
     <div id="prep" role="status" hidden><div><h2>Preparando el análisis</h2><ol id="prepSteps"></ol><p class="dim">Solo la primera vez. Después abre de inmediato.</p></div></div>
   </div>
   <div id="bar" hidden><div class="switch"><button data-view="2" class="on">2D</button><button data-view="3">3D</button></div><button id="play">Correr</button><input id="seek" type="range" min="1" value="1" aria-label="Momento del análisis"><span id="time"></span>
-    <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="fitView">Ver todo</button><span id="cameras" hidden><button data-look="drone">Dron</button> <button data-look="top">Desde arriba</button> <button id="follow">Seguir</button></span></div>
+    <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="untrace" hidden>Quitar recorridos</button><button id="fitView">Ver todo</button><span id="cameras" hidden><button data-look="drone">Dron</button> <button data-look="top">Desde arriba</button> <button id="follow">Seguir</button></span></div>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>

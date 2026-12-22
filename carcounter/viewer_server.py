@@ -1,11 +1,18 @@
 """Servidor local del visor de estudios."""
 import json
 import threading
+from functools import lru_cache
 from http.server import ThreadingHTTPServer
 
 from carcounter import projects, viewer_data, viewer_fit, viewer_scene
 from carcounter.viewer_export import Exporter
 from carcounter.local_server import LocalHandler
+
+
+@lru_cache(maxsize=2)
+def _read_scene(path, _changed):
+    """Pesa varios MB y se consulta en cada ajuste del mapa; quien la usa no la modifica."""
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class Studies:
@@ -27,12 +34,16 @@ class Studies:
     def file(self, ref, run, name):
         return (viewer_scene.run_folder(ref, run, self.root) / "visor" / name).read_bytes()
 
+    def scene(self, ref, run):
+        path = viewer_scene.run_folder(ref, run, self.root) / "visor" / viewer_scene.SCENE
+        return _read_scene(path, path.stat().st_mtime_ns)
+
     def place(self, ref, run):
         """Puntos, nombres, relación con el mapa y calles descargadas del vuelo."""
         place = viewer_data.load_place(ref, self.root)
-        location = projects.project_of(ref, self.root)[1].get("location") or {}
+        folder, project = projects.project_of(ref, self.root)
+        location = project.get("location") or {}
         origin = (location.get("lat"), location.get("lon"))
-        folder, _ = projects.project_of(ref, self.root)
         found = {**place, "location": location, "georef": None, "on_map": {}, "problem": "", "ways": []}
         if (folder / viewer_data.MAP_FILE).is_file():
             saved = viewer_data.site_map(ref, self.root)
@@ -44,7 +55,7 @@ class Studies:
         if not found["georef"] and place["align"] and origin[0] is not None:
             found["georef"] = viewer_data.aligned(place["align"])
         if found["georef"] and found["ways"]:
-            marks = json.loads(self.file(ref, run, viewer_scene.SCENE))["marks"]
+            marks = self.scene(ref, run)["marks"]
             found["on_map"] = viewer_fit.streets_on_map(marks, found["georef"], found["ways"], origin)
         return found
 
@@ -54,7 +65,7 @@ class Studies:
         if not place["ways"]:
             raise ValueError("este proyecto no tiene su mapa descargado: guárdalo otra vez en el paso 1")
         origin = (place["location"]["lat"], place["location"]["lon"])
-        vehicles = json.loads(self.file(ref, run, viewer_scene.SCENE))["vehicles"]
+        vehicles = self.scene(ref, run)["vehicles"]
         found, inside = viewer_fit.auto_align(vehicles, place["ways"], origin, viewer_data.checked_align(start))
         return {"align": found, "inside": inside}
 
@@ -66,11 +77,11 @@ def make_server(port=0, root=None):
         return viewer_scene.run_folder(where.get("ref", ""), where.get("run", ""), root) / "videos"
 
     class Handler(LocalHandler):
+        accepts = {**LocalHandler.accepts, "image/jpeg": 12_000_000}
+
         def get(self, path, query):
             if path == "/":
                 return self.send_web("viewer.html")
-            if path in ("/player.js", "/viewer.js", "/viewer_scene.js", "/viewer_export.js", "/viewer_3d.js", "/viewer_models.js"):
-                return self.send_web(path[1:])
             if path == "/api/catalog":
                 return self.send(viewer_data.catalog(root))
             if path == "/api/progress":
@@ -86,12 +97,12 @@ def make_server(port=0, root=None):
                 if not projects.valid_name(name) or not name.startswith("simulacion-"):
                     raise ValueError("nombre de video inválido")
                 return self.send_video(folder_of(query) / name)
-            self.not_found()
+            self.send_script(path)
 
         def upload(self, path, query, image):
             if path != "/api/export-frame":
                 return self.not_found()
-            exporter.add(int(query["n"][0]), image)
+            exporter.add(int(query["n"]), image)
             self.send({"ok": True})
 
         def post(self, path, body):

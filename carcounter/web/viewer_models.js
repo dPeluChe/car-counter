@@ -34,6 +34,10 @@ export const MODELS = {
   bike: {length: 2.1, width: .8, parts: () => [wheel(.32, .14, .75, 0), wheel(.32, .14, -.75, 0), box(PAINT, 1.05, .32, .32, .05, .72), box(GLASS, .75, .12, .3, -.4, .92), box(STEEL, .08, .08, .8, .55, 1.08),
     box(PAINT, .34, .62, .48, -.25, 1.25), part(new THREE.IcosahedronGeometry(.17, 0), PAINT, -.15, 1.72, 0), box(LAMP, .06, .14, .16, .72, .88)]},
 };
+// Ficha hexagonal que se apoya en el techo: borde y centro del color de la entrada, aro oscuro
+export const chip = () => build([[PAINT, .74, .14], [GLASS, .6, .16], [PAINT, .46, .18]].map(([tone, r, h]) => part(new THREE.CylinderGeometry(r, r * 1.05, h, 6), tone, 0, h / 2, 0)));
+// Dónde va la ficha en cada modelo: hacia el frente, altura del techo y tamaño
+export const ROOF = {car: [-.32, 1.49, 1], pickup: [.15, 1.9, 1], truck: [-1.05, 3.26, 1.5], bus: [1.6, 3.15, 1.6], bike: [-.2, 2, .6]};
 export const geometryOf = kind => build(MODELS[kind].parts());
 
 // Tipo aproximado: el sistema solo distingue ligero, pesado y dos ruedas; el resto sale del largo medido

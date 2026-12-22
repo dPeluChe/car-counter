@@ -2,9 +2,9 @@
 const OUT = {w: 1920, h: 1080, fps: 30};
 
 function drawBanner(c, w, h) {
-  const now = V.scene.vehicles.filter(v => trip(v) && inGroup(v)), f = V.frame, byExit = V.paint === "destination";
-  const passed = t => byExit ? t.destination && t.out <= f : t.in <= f, side = t => streetOf(byExit ? t.destination : t.origin);
-  const done = now.filter(v => passed(trip(v))), streets = Object.keys(V.scene.streets).sort((a, b) => a - b);
+  const now = V.scene.vehicles.filter(v => v.trip && inGroup(v)), f = V.frame, byExit = V.paint === "destination";
+  const passed = t => byExit ? t.destination && t.out <= f : t.in <= f, side = t => byExit ? t.fate : t.from;
+  const done = now.filter(v => passed(v.trip)), streets = streetNumbers();
   c.textBaseline = "middle"; c.textAlign = "left";
   c.fillStyle = "#12161ae6"; c.fillRect(0, 0, w, 84);
   c.fillStyle = "#eef1f3"; c.font = "700 36px system-ui"; c.fillText(projectOf(ref).name, 32, 43);
@@ -17,7 +17,7 @@ function drawBanner(c, w, h) {
     const y = top + 80 + i * 38;
     c.fillStyle = color(n); c.beginPath(); c.arc(66, y, 11, 0, 7); c.fill();
     c.fillStyle = "#eef1f3"; c.font = "22px system-ui"; c.textAlign = "left"; c.fillText(`${byExit ? "D" : "O"}${n}  ${streetName(n)}`, 90, y, 370);
-    c.textAlign = "right"; c.fillText(done.filter(v => side(trip(v)) === n).length, 530, y);
+    c.textAlign = "right"; c.fillText(done.filter(v => side(v.trip) === n).length, 530, y);
   });
   const note = "Conteo automático, sin corregir por una persona" + ((V.back === "map" || V.solid) && V.paths ? "  ·  © OpenStreetMap" : "");
   c.font = "18px system-ui"; const wide = c.measureText(note).width + 28;
@@ -54,6 +54,6 @@ async function exportVideo() {
     say("Terminando el video...");
     const {path, name} = await sendJson("/api/export", {...where, action: "finish"});
     say(""); $("exported").replaceChildren(node("a", {href: "/api/exported" + query() + "&name=" + name, download: name, textContent: "Descargar " + name}), node("small", {className: "dim path", textContent: "Guardado en " + path}));
-  } finally { V.solid?.forgetSize(); request(); V.exporting = false; $("export").textContent = "Exportar video"; }
+  } finally { request(); V.exporting = false; $("export").textContent = "Exportar video"; }
 }
 $("export").onclick = guard(async () => { if (V.exporting) { V.exporting = false; return; } await exportVideo(); });

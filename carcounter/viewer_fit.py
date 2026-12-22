@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 
-from carcounter.viewer_data import _project, to_meters
+from carcounter.street_marks import mark_code, travel_direction
+from carcounter.viewer_data import project, to_meters, turn_matrix
 
 SAMPLES, EVERY, CHORD, FAR = 500, 10, 25, 8
 LANE, SAME_WAY, REACH = 3.2, .8, 30
@@ -42,8 +43,7 @@ def _distances(points, ways_of, roads):
 
 def _place(align, points, ways_of):
     x, y, turn, scale = align
-    cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-    spin = np.array([[cos, sin], [sin, -cos]])
+    spin = turn_matrix(turn)
     return scale * (points - [x, y]) @ spin.T, ways_of @ spin.T
 
 
@@ -97,13 +97,11 @@ def streets_on_map(marks, georef, ways, origin):
     """{"O1": nombre OSM} de la vía con nombre más cercana que se circula en el sentido de cada línea."""
     roads, matrix, found = _roads(ways, origin, named=True), np.array(georef["matrix"]), {}
     for mark in marks:
-        a, b = np.array(mark["line"], float)
-        ahead = np.array([a[1] - b[1], b[0] - a[0]]) * mark["side"]
-        middle = (a + b) / 2
-        here, there = _project(matrix, np.array([middle, middle + ahead / np.linalg.norm(ahead) * 10]))
+        middle = np.mean(mark["line"], axis=0)
+        here, there = project(matrix, np.array([middle, middle + 10 * np.array(travel_direction(mark))]))
         if not len(roads[0]):
             break
         gaps = _distances(here[None], ((there - here) / np.linalg.norm(there - here))[None], roads)[0]
         if gaps.min() <= REACH:
-            found[mark["kind"] + str(mark["street"])] = roads[3][int(gaps.argmin())]
+            found[mark_code(mark)] = roads[3][int(gaps.argmin())]
     return found

@@ -61,7 +61,7 @@ def test_georeference_recovers_scale_and_places(count):
     assert found["meters_per_pixel"] == pytest.approx(0.25, abs=1e-3)
     assert found["errors"] == ([None] * 3 if count == 3 else pytest.approx([0] * count, abs=0.1))
     target = _place(1000, 520)
-    got = viewer_data._project(np.array(found["matrix"]), np.array([[1000, 520]]))[0]
+    got = viewer_data.project(np.array(found["matrix"]), np.array([[1000, 520]]))[0]
     assert got == pytest.approx(viewer_data.to_meters(target["lat"], target["lon"], ORIGIN), abs=0.05)
 
 
@@ -77,7 +77,7 @@ def test_hand_alignment_matches_the_same_camera_and_is_saved(root):
     viewer_data.save_place(FLIGHT, {"points": [], "streets": {}, "align": align}, root)
     found = viewer_data.aligned(viewer_data.load_place(FLIGHT, root)["align"])
     home, other = _place(1000, 520), _place(1500, 200)
-    got = viewer_data._project(np.array(found["matrix"]), np.array([[1000, 520], [1500, 200]]))
+    got = viewer_data.project(np.array(found["matrix"]), np.array([[1000, 520], [1500, 200]]))
     here = np.array(viewer_data.to_meters(other["lat"], other["lon"], (home["lat"], home["lon"])))
     assert got[0] == pytest.approx([0, 0], abs=1e-6) and got[1] == pytest.approx(here, abs=0.1)
     with pytest.raises(ValueError):
@@ -109,7 +109,7 @@ def test_auto_align_recovers_the_map_from_the_trips():
         ends = [[ORIGIN[0] + math.degrees(n / viewer_data.EARTH),
                  ORIGIN[1] + math.degrees(e / viewer_data.EARTH / math.cos(math.radians(ORIGIN[0])))] for e, n in (a, b)]
         ways.append({"tags": {"highway": "primary", "oneway": "yes", "lanes": "1"}, "line": ends})
-        path = viewer_data._project(back, np.linspace(a, b, 260))
+        path = viewer_data.project(back, np.linspace(a, b, 260))
         vehicles += [{"path": np.c_[path * 10, np.zeros(260)].ravel().tolist()}] * 3
     found, inside = viewer_fit.auto_align(vehicles, ways, ORIGIN, {"x": 915, "y": 480, "turn": 8, "scale": 0.26})
     assert inside > .95 and abs(found["turn"] - 12) < 1 and abs(found["scale"] - .25) < .005

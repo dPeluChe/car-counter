@@ -63,9 +63,8 @@ def catalog(root=None):
         else:
             _, data = projects.load(ref, root)
             clients[parts[0]]["projects"][-1]["flights"].append({
-                "ref": ref, "id": parts[2], "date": data.get("date"), "cache": bool(data["cache"]),
-                "marked": bool(data.get("profile")), "analyses": analyses(ref, root),
-                "points": len(load_place(ref, root)["points"])})
+                "ref": ref, "id": parts[2], "cache": bool(data["cache"]),
+                "marked": bool(data.get("profile")), "analyses": analyses(ref, root)})
     return list(clients.values())
 
 
@@ -157,7 +156,7 @@ def _fit(pixels, meters):
     return np.vstack([solved.T, [0, 0, 1]]) if rank == 3 else None
 
 
-def _project(matrix, points):
+def project(matrix, points):
     moved = np.c_[points, np.ones(len(points))] @ matrix.T
     return moved[:, :2] / moved[:, 2:]
 
@@ -176,15 +175,21 @@ def georeference(points, origin):
         rest = np.arange(len(points)) != index
         other = _fit(pixels[rest], meters[rest]) if len(points) > MIN_POINTS else None
         errors.append(None if other is None else
-                      round(float(np.linalg.norm(_project(other, pixels[index:index + 1])[0] - meters[index])), 1))
+                      round(float(np.linalg.norm(project(other, pixels[index:index + 1])[0] - meters[index])), 1))
     return {"matrix": matrix.tolist(), "errors": errors,
             "meters_per_pixel": round(float(math.sqrt(abs(np.linalg.det(matrix[:2, :2])))), 4)}
 
 
+def turn_matrix(degrees):
+    """Ejes de la imagen (y hacia abajo) a este y norte, girados."""
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return np.array([[cos, sin], [sin, -cos]])
+
+
 def aligned(align):
     """La misma relación que georeference, desde el empate a mano; sin error medido."""
-    cos, sin, scale = math.cos(math.radians(align["turn"])), math.sin(math.radians(align["turn"])), align["scale"]
-    linear = scale * np.array([[cos, sin], [sin, -cos]])
+    scale = align["scale"]
+    linear = scale * turn_matrix(align["turn"])
     moved = -linear @ [align["x"], align["y"]]
     return {"matrix": np.vstack([np.c_[linear, moved], [0, 0, 1]]).tolist(), "errors": [], "meters_per_pixel": scale}
 

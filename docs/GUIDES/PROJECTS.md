@@ -123,7 +123,7 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 
 - **3D** usa los mismos vehículos, reloj y filtros que la 2D. El tipo es aproximado: el sistema solo distingue ligeros, pesados y dos ruedas; camioneta y autobús salen del largo medido. El color se mide en el techo. Los edificios vienen de OpenStreetMap; sin altura registrada se dibujan de 7 m. Requiere internet para cargar three.js.
 - **4. Resultados** muestra la matriz y las entradas por calle hasta el momento de la línea de tiempo, o de todo el análisis.
-- El triángulo sobre cada vehículo lleva el color de su entrada; aparece al cruzarla. Las motos y bicis van siempre en magenta.
+- La ficha sobre cada vehículo lleva el color de su entrada; aparece al cruzarla. Un clic en un vehículo dibuja su recorrido y otro clic lo quita; se pueden dejar varios. Las motos y bicis van siempre en magenta.
 - Los estacionados se ocultan solos (casilla **Estacionados**): vehículos sin entrada que nunca avanzaron y están donde casi nadie circula. Para el resto se dibujan zonas en el paso 2 (`zones`). Ambas cosas afectan solo la vista; las exclusiones que cambian la detección siguen en el perfil.
 - **Exportar video** guarda la vista actual en `runs/<corrida>/videos/` (1920×1080, 30 cuadros por segundo). Requiere ffmpeg.
 - Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.
