@@ -15,7 +15,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter import projects
+from carcounter.clip_cut import cut_clip
 from carcounter.detection_cache import cache_metadata
+from carcounter.annotation_store import GROUPS
 from carcounter.evaluation_clip import package_clip
 from carcounter.evaluation_manifests import plan_manifests
 from carcounter.flight_workspace import exit_destinations, flight_profile, flight_video, require_flight
@@ -26,7 +28,6 @@ from carcounter.street_marks import marked_exits
 TOLERANCES = {"admision_antes_del_cruce_cuadros": 15, "admision_despues_del_cruce_cuadros": 15,
               "posicion_control_mediana_px": 6.0, "cuadro_salida": 15}
 RULES = {
-    "grupo_principal": "ligeros",
     "limitrofes": "se anotan y reportan aparte; fuera del denominador principal",
     "indeterminados": "no suman acierto ni error; se listan con motivo",
     "duplicados": "error del sistema; dos recorridos para un vehiculo humano",
@@ -42,7 +43,8 @@ def parse_args(argv=None):
     parser.add_argument("--name", required=True, help="nombre del paquete nuevo en reviews/")
     parser.add_argument("--access", required=True, help="calle de entrada, como se llama en el perfil")
     parser.add_argument("--cache", required=True, help="caché del tramo registrada en el vuelo")
-    parser.add_argument("--clip-review", required=True, help="paquete registrado que aporta el clip del tramo")
+    parser.add_argument("--clip-review", help="paquete que ya tiene el clip de ese tramo; sin él se recorta del video")
+    parser.add_argument("--group", choices=("all", *GROUPS), default="all", help="tipo de vehículo; por defecto todos")
     parser.add_argument("--admission-frames", type=int, default=1799)
     return parser.parse_args(argv)
 
@@ -54,6 +56,16 @@ def _relative(path):
         return str(path)
 
 
+def _review_clip(source, start, frames):
+    clip = package_clip(plan_manifests([source / "manifiesto.json"]))
+    if clip is None or sha256_file(clip[0]) != clip[1]:
+        raise ValueError(f"{source.name} no aporta un clip íntegro")
+    old = json.loads((source / "recorridos.json").read_text(encoding="utf-8"))["run"]
+    if (old["start_frame"], old["processed_frames"]) != (start, frames):
+        raise ValueError("el clip y la caché no son del mismo tramo")
+    return clip[0]
+
+
 def resolve(args, root=None):
     """Insumos verificados antes de gastar la corrida."""
     folder, flight = projects.load(require_flight(args.project), root)
@@ -62,7 +74,7 @@ def resolve(args, root=None):
     if args.name in flight["reviews"] or (folder / "reviews" / args.name).exists():
         raise ValueError(f"el paquete {args.name} ya existe")
     for kind, name in (("cache", args.cache), ("reviews", args.clip_review)):
-        if name not in flight[kind]:
+        if name and name not in flight[kind]:
             raise ValueError(f"{args.project} no tiene {name} en {kind}")
     profile = flight_profile(args.project, root=root)
     config = json.loads(Path(profile).read_text(encoding="utf-8")) if profile else {}
@@ -80,23 +92,18 @@ def resolve(args, root=None):
         raise ValueError(f"procedencia incompleta: {', '.join(missing) or 'model_path del perfil'}")
     if not 0 < args.admission_frames < frames:
         raise ValueError(f"la admisión debe quedar dentro de los {frames} cuadros de la caché")
-    source = folder / flight["reviews"][args.clip_review]
-    clip = package_clip(plan_manifests([source / "manifiesto.json"]))
-    if clip is None or sha256_file(clip[0]) != clip[1]:
-        raise ValueError(f"{args.clip_review} no aporta un clip íntegro")
-    old = json.loads((source / "recorridos.json").read_text(encoding="utf-8"))["run"]
-    if (old["start_frame"], old["processed_frames"]) != (start, frames):
-        raise ValueError("el clip y la caché no son del mismo tramo")
+    clip = _review_clip(folder / flight["reviews"][args.clip_review], start, frames) if args.clip_review else None
     return {"target": folder / "reviews" / args.name, "profile": Path(profile), "frames": frames,
             "video": flight_video(args.project, root=root), "start": start,
-            "model": config["model_path"], "cache": cache, "clip": clip[0], "signature": signature}
+            "model": config["model_path"], "cache": cache, "clip": clip, "signature": signature}
 
 
 def base_command(args, inputs, target):
     return [sys.executable, "main.py", "--config", str(target / "perfil.json"),
             "--video", inputs["video"], "--replay-detections", str(inputs["cache"]),
             "--start-frame", str(inputs["start"]), "--max-frames", str(inputs["frames"]),
-            "--headless", "--no-save", "--journey-access", args.access, "--journey-group", "ligeros",
+            "--headless", "--no-save", "--journey-access", args.access,
+            *([] if args.group == "all" else ["--journey-group", args.group]),
             "--journey-admission-frames", str(args.admission_frames),
             "--journey-followup-frames", str(inputs["frames"] - args.admission_frames),
             "--output-journey-observations-csv", str(target / "observaciones.csv"),
@@ -106,6 +113,9 @@ def base_command(args, inputs, target):
 
 
 def criteria(args, inputs, final):
+    rules = {**RULES, "grupo_principal": args.group}
+    if args.group == "all":
+        rules["motos_y_pesados"] = "se cuentan junto con los ligeros; el tipo se reporta aparte"
     return {
         "schema_version": 1, "estado": "propuesto_pendiente_de_acuerdo_humano",
         "tramo": {"video": _relative(inputs["video"]),
@@ -116,7 +126,7 @@ def criteria(args, inputs, final):
         "perfil": {"archivo": _relative(final / "perfil.json"), "sha256": sha256_file(inputs["profile"]),
                    "regla": "congelado; mover las líneas exige otro paquete"},
         "modelo": {"archivo": inputs["model"], "sha256": inputs["signature"]["model_sha256"]},
-        "tolerancias_propuestas": TOLERANCES, "reglas": RULES,
+        "tolerancias_propuestas": TOLERANCES, "reglas": rules,
         "acuerdo_humano": {"revisor": "", "fecha": "", "alcance": "",
                            "nota": "firmar aqui convierte las tolerancias propuestas en congeladas"}}
 
@@ -137,7 +147,10 @@ def build(args, root=None, run=subprocess.run):
     try:
         shutil.copy2(inputs["profile"], work / "perfil.json")
         run(base_command(args, inputs, work), cwd=PROJECT_ROOT, check=True)
-        _link_or_copy(inputs["clip"], work / "clip.mp4")
+        if inputs["clip"]:
+            _link_or_copy(inputs["clip"], work / "clip.mp4")
+        else:
+            cut_clip(inputs["video"], inputs["start"], inputs["frames"], work / "clip.mp4", run)
         from scripts.render_annotator_map import main as render
         if render(["--package", str(work / "recorridos.json"), "--clip", str(work / "clip.mp4"),
                    "--frame", str(min(900, inputs["frames"])), "--output", str(work / "plano-lineas.png")]):

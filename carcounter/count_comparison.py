@@ -36,8 +36,15 @@ def _system(journey, path):
             "end": journey["analysis_end_frame"], "path": path}
 
 
-def _result(row, record, journey, system_group):
-    if row["group"] != system_group or row["borderline"]:
+def _apart(row, group):
+    """Por qué un auto de la pasada queda fuera, o None si entra a la comparación."""
+    if group and row["group"] != group:
+        return "otro_tipo"
+    return "limitrofe" if row["borderline"] else None
+
+
+def _result(row, record, journey, group):
+    if _apart(row, group):
         return APART
     if row["indeterminate"] or record.get("pairing_ambiguous") or record["status"] == "vehiculo_distinto":
         return UNSURE
@@ -49,8 +56,8 @@ def _result(row, record, journey, system_group):
 
 
 def compare(rows, package, observations):
-    """(casos, totales) del grupo que cuenta el paquete; los demás grupos quedan aparte."""
-    group = package["selection"]["group"]
+    """(casos, totales) del tipo que cuenta el paquete, o de todos si su grupo es "all"."""
+    group = None if package["selection"]["group"] == "all" else package["selection"]["group"]
     journeys = counted_at_line(package["journeys"])
     outcome = evaluate_variant(rows, journeys, observations, entry_before=ENTRY_TOLERANCE,
                                entry_after=ENTRY_TOLERANCE, group=group)
@@ -67,14 +74,17 @@ def compare(rows, package, observations):
 
     cases, paired = [], set()
     for row in rows:
-        number = records[row["key"]].get("journey_number") if row["group"] == group else None
+        number = records[row["key"]].get("journey_number") if group in (None, row["group"]) else None
         journey = by_number.get(number)
         paired.add(number)
         cases.append({"id": row["key"], "group": row["group"], "human": _human(row), "system": system(journey),
+                      "system_group": journey and journey["group"], "reason": _apart(row, group),
                       "result": _result(row, records[row["key"]], journey, group)})
     for number, journey in by_number.items():
         if number not in paired:
-            cases.append({"id": f"S{number}", "group": group, "human": None, "system": system(journey),
+            cases.append({"id": f"S{number}", "group": journey["group"], "human": None, "system": system(journey),
+                          "system_group": journey["group"],
+                          "reason": "al_inicio" if journey.get("present_at_start") else None,
                           "result": APART if journey.get("present_at_start") else EXTRA})
     cases.sort(key=lambda case: (ORDER[case["result"]], (case["human"] or case["system"])["entry"]))
     main = [case for case in cases if case["result"] != APART]

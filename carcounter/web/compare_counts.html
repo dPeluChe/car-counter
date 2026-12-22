@@ -69,7 +69,9 @@ const SECTIONS = [["otra_salida", "Salieron por otro lado"], ["no_contado", "El 
   ["dudoso", "Sin certeza"], ["coincide", "Coinciden"], ["aparte", "Fuera de esta comparación"]];
 const WHY = {otra_salida: "Los dos lo contaron, pero con salidas distintas.", no_contado: "Tú lo contaste y el sistema no tiene un recorrido para él.", de_mas: "El sistema tiene un recorrido que tú no contaste.",
   rastro_perdido: "El sistema contó su entrada, pero lo perdió antes de su salida.", dudoso: "No hay evidencia suficiente para emparejarlo.", coincide: "Misma entrada y misma salida.",
-  aparte: "Esta corrida del sistema solo contó ligeros."};
+  aparte: ""};
+const KIND = {ligeros: "ligero", pesados: "pesado", dos_ruedas: "moto o bici"}, PLURAL = {ligeros: "Vehículos ligeros", pesados: "Pesados", dos_ruedas: "Motos y bicis"};
+const APART = {otro_tipo: () => `Esta corrida del sistema solo contó: ${PLURAL[s.totals.group].toLowerCase()}.`, limitrofe: () => "Cruzó después del tiempo de conteo.", al_inicio: () => "Ya había pasado la línea cuando empezó el video."};
 const VERDICT = {humano: "tú", sistema: "sistema", duda: "no sé"};
 let s, id, frame = 1, zoom = 1, ox = 0, oy = 0, drag = null, follow = true;
 
@@ -89,7 +91,7 @@ async function note(body) {
 function list() {
   const t = s.totals; $("human").textContent = t.human; $("system").textContent = t.system;
   const bad = [[t.otra_salida, "con otra salida"], [t.no_contado, "sin contar"], [t.de_mas, "de más"], [t.rastro_perdido, "con rastro perdido"], [t.dudoso, "sin certeza"]].filter(x => x[0]).map(x => x.join(" "));
-  $("summary").textContent = `Vehículos ligeros. ${t.coincide} coinciden en entrada y salida` + (bad.length ? `; ${bad.join(", ")}.` : ".") + (t.aparte ? ` Aparte: ${t.aparte} que esta corrida no cuenta (motos y pesados).` : "");
+  $("summary").textContent = `${PLURAL[t.group] || "Todos los vehículos"}. ${t.coincide} coinciden en entrada y salida` + (bad.length ? `; ${bad.join(", ")}.` : ".") + (t.aparte ? ` Aparte: ${t.aparte}.` : "");
   $("list").replaceChildren(...SECTIONS.flatMap(([code, title]) => {
     const cases = s.cases.filter(c => c.result === code); if (!cases.length) return [];
     return [node("h3", `${title} (${cases.length})`), ...cases.map(c => {
@@ -103,7 +105,7 @@ function list() {
 function show() {
   const c = cur(), h = c.human, y = c.system, gap = h?.exit && y?.exit ? Math.abs(h.exit - y.exit) / s.fps : 0;
   $("title").textContent = label(c);
-  $("why").textContent = WHY[c.result] + (c.result === "coincide" && gap > .5 ? ` El momento del cruce difiere ${gap.toFixed(1)} s: suele pasar si el auto se detiene sobre la línea.` : "");
+  $("why").textContent = (c.reason ? APART[c.reason]() : WHY[c.result]) + (h && !c.reason && c.system_group && c.system_group !== c.group ? ` Para ti es ${KIND[c.group]}; el sistema lo clasificó como ${KIND[c.system_group]}.` : "") + (c.result === "coincide" && gap > .5 ? ` El momento del cruce difiere ${gap.toFixed(1)} s: suele pasar si el auto se detiene sobre la línea.` : "");
   $("mine").textContent = h ? route(h, "no se vio salir") : "no lo contaste";
   $("theirs").textContent = y ? route(y, lost(c) ? `lo perdió en ${at(y.end)}` : "seguía dentro al terminar") : "sin recorrido";
   document.querySelector('[data-go="lost"]').hidden = !lost(c);

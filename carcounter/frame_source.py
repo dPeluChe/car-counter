@@ -39,7 +39,10 @@ class FrameSource:
             self._position = number - 1
         frame = None
         while self._position < number:
-            ok, frame = self.capture.read()
+            if self._position < number - 1:
+                ok = self.capture.grab()
+            else:
+                ok, frame = self.capture.read()
             if not ok:
                 break
             self._position += 1

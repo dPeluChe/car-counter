@@ -78,7 +78,7 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 - [ ] Comparar A y B sin predicciones. Mostrar ambas marcas sobre el video sincronizado, diferencias en cuadros, controles, clase y destino, entradas sin pareja y empates. Sugerir correspondencias uno a uno sin usar destino ni exigir claves iguales. Permitir corregir el emparejamiento, conservar dos vehículos próximos o dejar el caso indeterminado con motivo.
 - [x] Comparar una pasada humana con la corrida base en el navegador: `scripts/compare_counts.py` (`carcounter/count_comparison.py`). Cuenta los autos visibles en el cuadro 1 que cruzaron la línea después, igual que la página de conteo.
 - [ ] Llevar esa regla al evaluador oficial, que todavía aparta los recorridos `present_at_start` y los reporta como omitidos.
-- [ ] Incluir motos y pesados: los paquetes actuales solo admiten `ligeros`.
+- [x] Incluir motos y pesados: los paquetes nuevos cuentan todos los tipos y la comparación indica cuando el sistema clasificó otro.
 - [ ] Generar una tercera referencia con historial reversible y vínculo a ambas fuentes. El revisor resuelve o justifica cada discrepancia y firma alcance, fecha y huellas. Solo una acción humana puede establecer `reviewed=true`. Conservar A y B. Una referencia modificada requiere nueva versión y firma.
 - [ ] Después del cierre, abrir la comparación humano, base y recuperación con las mismas tolerancias y filtros. Mostrar aciertos, omisiones, sobrantes, errores de destino o identidad y casos sin evidencia. Abrir el video desde cualquier diferencia. Separar entradas, continuidad de identidad y aforo por ruta. Publicar numeradores, denominadores, exclusiones y criterios acordados de TODO-031.
 

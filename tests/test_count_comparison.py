@@ -65,3 +65,19 @@ def test_corrections_live_outside_the_pass(comparison, tmp_path):
     for wrong in ({"id": "H9", "verdict": "humano"}, {"id": "H1", "verdict": "x"}, {"id": "S4", "group": "pesados"}):
         with pytest.raises(ValueError):
             comparison.note(wrong)
+
+
+def test_all_types_are_compared_together_with_their_own_reason(comparison):
+    comparison.package["selection"]["group"] = "all"
+    comparison.package["journeys"].append({**_journey(5, 121), "group": "ligeros"})
+    comparison.observations += _seen(5, 120, 100)
+    cases = {case["id"]: case for case in comparison.state()["cases"]}
+    assert cases["H5"]["result"] == "coincide" and cases["H5"]["reason"] is None
+    assert (cases["H5"]["group"], cases["H5"]["system_group"]) == ("pesados", "ligeros")
+
+
+def test_apart_cases_say_why(comparison):
+    comparison.rows[0]["borderline"] = True
+    comparison.package["journeys"][3].update(admission_frame=1, present_at_start=True)
+    reasons = {case["id"]: case["reason"] for case in comparison.state()["cases"] if case["result"] == "aparte"}
+    assert reasons["H5"] == "otro_tipo" and reasons["H1"] == "limitrofe" and reasons["S4"] == "al_inicio"
