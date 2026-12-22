@@ -93,7 +93,7 @@ def test_paused_click_corrects_a_late_entry_and_same_car_is_reported(target):
     counting = _open(target)
     first, second = _entry(counting, frame=40), _entry(counting, frame=42, y=130)
     counting.act({"action": "point", "key": first, "frame": 34, "x": 95, "y": 100})
-    assert load_annotations(target)[0]["entry_frame"] == 34 and not counting.state()["vehicles"][0]["issues"][1:]
+    assert load_annotations(target)[0]["entry_frame"] == 34 and not counting.state()["vehicles"][0]["borderline"]
     with pytest.raises(ValueError, match="parece ser el auto 1"):
         counting.act({"action": "point", "key": second, "frame": 35, "x": 98, "y": 101})
     with pytest.raises(ValueError, match="anterior a la entrada"):
@@ -106,7 +106,9 @@ def test_unsure_then_exit_and_delete(target):
     counting.act({"action": "unsure", "key": key, "frame": 40, "note": "lo tapó\nun camión"})
     assert load_annotations(target)[0]["notes"] == "lo tapó un camión" and counting.finish() == []
     state = counting.act({"action": "exit", "key": key, "frame": 50, "street": "2"})["vehicles"][0]
-    assert not state["indeterminate"] and state["missing_points"] == 2 and not state["issues"]
+    assert not state["indeterminate"] and state["missing_points"] == 2
+    assert state["issues"] == ["faltan 2 clics en el auto"]
+    assert counting.finish() == [{"key": key, "reasons": state["issues"]}]
     assert counting.act({"action": "delete", "key": key})["vehicles"] == []
 
 

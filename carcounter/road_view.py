@@ -21,8 +21,12 @@ def empty_road(views):
     for index in range(1, len(tone)):
         run = np.where(cv2.absdiff(tone[index], tone[index - 1]) > STEADY, 0, run + 1)
         credit[index] = run < RUN_CREDIT
-    width = 256 // BINS
-    votes = np.stack([((tone // width == level) & credit).sum(axis=0) for level in range(BINS)]).astype(np.float32)
+    width, pixels = 256 // BINS, np.arange(tone[0].size)
+    votes = np.zeros((BINS, tone[0].size), np.float32)
+    for shade, counts in zip(tone, credit):
+        keep = counts.ravel()
+        votes[(shade.ravel() // width)[keep], pixels[keep]] += 1
+    votes = votes.reshape(BINS, *tone.shape[1:])
     padded = np.pad(votes, ((1, 1), (0, 0), (0, 0)))
     best = (padded[:-2] + 2 * padded[1:-1] + padded[2:]).argmax(axis=0) * width + width // 2
     total, count = np.zeros(views[0].shape, np.float32), np.zeros(best.shape, np.float32)
@@ -69,7 +73,9 @@ class RoadView:
                                         borderMode=cv2.BORDER_REPLICATE))
         road = empty_road(views)
         if cache:
-            cv2.imwrite(str(cache), road)
+            partial = Path(cache).with_name(f".{Path(cache).name}")
+            cv2.imwrite(str(partial), road)
+            partial.replace(cache)
         return road.astype(np.float32)
 
     def _motion(self, image):

@@ -101,13 +101,20 @@ class CountPass:
     def _state(self):
         vehicles = []
         for vehicle in self.session.vehicles:
-            issues = self.session.closure_issues(vehicle)
-            missing = 0 if vehicle["indeterminate"] else MIN_CONTROL_POINTS - len(vehicle["control_points"])
             vehicles.append({**vehicle, "spot": self._spots.get(vehicle["key"]),
-                             "issues": issues, "missing_points": max(0, missing)})
+                             "issues": self._issues(vehicle), "missing_points": self._missing_points(vehicle)})
         return {"vehicles": vehicles, "entry": self.entry, "exits": self.exits, "groups": GROUPS,
                 "frames": self.session.total_frames, "admission_end": self.session.admission_end,
                 "size": self.size}
+
+    @staticmethod
+    def _missing_points(vehicle):
+        return 0 if vehicle["indeterminate"] else max(0, MIN_CONTROL_POINTS - len(vehicle["control_points"]))
+
+    def _issues(self, vehicle):
+        """Lo que falta para cerrar; sin clics suficientes no se puede comparar."""
+        missing = self._missing_points(vehicle)
+        return self.session.closure_issues(vehicle) + ([f"faltan {missing} clics en el auto"] if missing else [])
 
     def act(self, body):
         action = getattr(self, f"_do_{body.get('action')}", None)
@@ -133,11 +140,8 @@ class CountPass:
             if (place and abs(other["entry_frame"] - session.frame) <= DOUBLE_CLICK_FRAMES
                     and math.dist(place, spot) <= DOUBLE_CLICK_PX):
                 raise ValueError(f"ese auto ya es el {other['key'][1:]}")
-        late = session.admission_end is not None and session.frame > session.admission_end
         vehicle = session.new_vehicle()
-        session.mark_entry()
-        if late:
-            session.toggle_borderline()
+        self._mark_entry(vehicle)
         self._spots[vehicle["key"]] = spot
         self._save_spots()
 
@@ -147,14 +151,12 @@ class CountPass:
         after += [frame for frame in (vehicle["exit_frame"], vehicle["end_frame"]) if frame is not None]
         if after and session.frame > min(after):
             raise ValueError("la entrada no puede quedar después de los puntos o la salida")
-        session.mark_entry()
-        late = session.admission_end is not None and session.frame > session.admission_end
-        if late != vehicle["borderline"]:
-            session.toggle_borderline()
+        self._mark_entry(vehicle)
 
-    def _after_entry(self, vehicle):
-        if vehicle["entry_frame"] is not None and self.session.frame <= vehicle["entry_frame"]:
-            raise ValueError("ese momento es anterior a la entrada del auto")
+    def _mark_entry(self, vehicle):
+        self.session.mark_entry()
+        if (self.session.phase() == "seguimiento") != vehicle["borderline"]:
+            self.session.toggle_borderline()
 
     def _do_point(self, body, vehicle):
         session, spot = self.session, self._position(body)
@@ -179,7 +181,8 @@ class CountPass:
         self.session.remove_last_control_point()
 
     def _closable(self, vehicle):
-        self._after_entry(vehicle)
+        if vehicle["entry_frame"] is not None and self.session.frame <= vehicle["entry_frame"]:
+            raise ValueError("ese momento es anterior a la entrada del auto")
         if any(point["frame"] > self.session.frame for point in vehicle["control_points"]):
             raise ValueError("le hiciste clic al auto después de este momento: quita ese clic o avanza el video")
 
@@ -222,6 +225,7 @@ class CountPass:
 
     def finish(self):
         with self._lock:
-            pending = self.session.pending_closure()
+            pending = [{"key": vehicle["key"], "reasons": issues} for vehicle in self.session.vehicles
+                       if (issues := self._issues(vehicle))]
             close_pass(self.path, pending)
             return pending

@@ -7,12 +7,12 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from carcounter.annotation_store import load_annotations
+from carcounter.annotation_store import GROUPS, load_annotations
 from carcounter.count_pass import pass_lines
 from carcounter.evaluation_variant import evaluate_variant
+from carcounter.output_guard import publish_texts
 
-ENTRY_TOLERANCE, EXIT_TOLERANCE = 15, 15
-GROUPS = ("ligeros", "pesados", "dos_ruedas")
+ENTRY_TOLERANCE = 15
 VERDICTS = ("humano", "sistema", "duda")
 AGREE, OTHER_EXIT, LOST, MISSED, EXTRA, UNSURE, APART = (
     "coincide", "otra_salida", "rastro_perdido", "no_contado", "de_mas", "dudoso", "aparte")
@@ -27,19 +27,19 @@ def counted_at_line(journeys):
 
 def _human(row):
     return {"entry": row["entry_frame"], "exit": row["exit_frame"], "destination": row["destination"],
-            "end": row["end_frame"], "points": [[p["frame"], p["x"], p["y"]] for p in row["control_points"]]}
+            "points": [[p["frame"], p["x"], p["y"]] for p in row["control_points"]]}
 
 
 def _system(journey, path):
-    return {"number": int(journey["journey_number"]), "entry": journey["admission_frame"],
+    return {"entry": journey["admission_frame"],
             "exit": journey["exit_frame"], "destination": journey["exit_destination"] or "",
-            "end": journey["analysis_end_frame"], "reason": journey["end_reason"], "path": path}
+            "end": journey["analysis_end_frame"], "path": path}
 
 
 def _result(row, record, journey, system_group):
     if row["group"] != system_group or row["borderline"]:
         return APART
-    if row["indeterminate"] or record.get("pairing_ambiguous"):
+    if row["indeterminate"] or record.get("pairing_ambiguous") or record["status"] == "vehiculo_distinto":
         return UNSURE
     if journey is None:
         return MISSED
@@ -53,7 +53,7 @@ def compare(rows, package, observations):
     group = package["selection"]["group"]
     journeys = counted_at_line(package["journeys"])
     outcome = evaluate_variant(rows, journeys, observations, entry_before=ENTRY_TOLERANCE,
-                               entry_after=ENTRY_TOLERANCE, exit_tolerance=EXIT_TOLERANCE, group=group)
+                               entry_after=ENTRY_TOLERANCE, group=group)
     records = {record["key"]: record for record in outcome["vehicles"]}
     by_number = {int(journey["journey_number"]): journey for journey in journeys}
     paths = {int(journey["track_id"]): [] for journey in journeys}
@@ -92,13 +92,15 @@ class Comparison:
         self.entry, self.exits = pass_lines(package, package["selection"]["access"])
         self.path = Path(notes_path or Path(pass_path).with_suffix(".comparacion.json"))
         self.notes = json.loads(self.path.read_text(encoding="utf-8")) if self.path.is_file() else {}
-        self._lock = threading.Lock()
+        self._lock, self._last = threading.Lock(), (None, None)
 
     def state(self):
         rows = [{**row, "group": self.notes.get(row["key"], {}).get("group", row["group"])} for row in self.rows]
-        cases, totals = compare(rows, self.package, self.observations)
-        for case in cases:
-            case["note"] = self.notes.get(case["id"], {})
+        groups = [row["group"] for row in rows]
+        if self._last[0] != groups:
+            self._last = groups, compare(rows, self.package, self.observations)
+        cases, totals = self._last[1]
+        cases = [{**case, "note": self.notes.get(case["id"], {})} for case in cases]
         return {"entry": self.entry, "exits": self.exits, "cases": cases, "totals": totals,
                 "frames": (self.package.get("run") or {}).get("processed_frames")}
 
@@ -120,7 +122,5 @@ class Comparison:
                 entry["group"], entry["original_group"] = body["group"], original[key]
             entry["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             self.notes = {**self.notes, key: entry}
-            partial = self.path.with_name(f".{self.path.name}")
-            partial.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")
-            partial.replace(self.path)
+            publish_texts({self.path: json.dumps(self.notes, ensure_ascii=False, indent=2)})
         return self.state()

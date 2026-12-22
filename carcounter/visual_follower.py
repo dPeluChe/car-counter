@@ -19,6 +19,9 @@ MIN_SCORE, LOST_AFTER = 0.45, 20
 HOLD_PX, HOLD_AFTER = 1.5, 10
 LEARNING, DISTANCE_COST, TURN_COST = 0.02, 0.006, 0.004
 LINE_MARGIN = 6
+MARGIN = SCALE * REACH
+_YS, _XS = np.mgrid[-MARGIN:MARGIN + 1, -MARGIN:MARGIN + 1]
+DISTANCE = DISTANCE_COST * (_XS ** 2 + _YS ** 2) / SCALE ** 2
 
 
 def _warp(image, center, angle, width, height):
@@ -90,18 +93,14 @@ class Follower:
         self._anchor, self._quiet = self._center, 0
         difference, corner = now.around(self._center)
         self.template = _warp(difference, self._center - corner, self.angle, *self.box)
-        margin = SCALE * REACH
-        ys, xs = np.mgrid[-margin:margin + 1, -margin:margin + 1]
-        self._distance = DISTANCE_COST * (xs ** 2 + ys ** 2) / SCALE ** 2
-        self._margin = margin
 
     def _locate(self, difference, guess):
-        margin, best = self._margin, None
+        best = None
         for turn in TURNS:
             angle = self.angle + math.radians(turn)
-            window = _warp(difference, guess, angle, self.box[0] + 2 * margin, self.box[1] + 2 * margin)
+            window = _warp(difference, guess, angle, self.box[0] + 2 * MARGIN, self.box[1] + 2 * MARGIN)
             scores = cv2.matchTemplate(window, self.template, cv2.TM_CCOEFF_NORMED)
-            scores = scores - self._distance - TURN_COST * abs(turn)
+            scores = scores - DISTANCE - TURN_COST * abs(turn)
             _, score, _, (left, top) = cv2.minMaxLoc(scores)
             if best is None or score > best[0]:
                 best = (score, left, top, angle, window)
@@ -118,7 +117,7 @@ class Follower:
         difference, corner = now.around(guess)
         score, left, top, angle, window = self._locate(difference, guess - corner)
         if score > MIN_SCORE:
-            dx, dy = (left - self._margin) / SCALE, (top - self._margin) / SCALE
+            dx, dy = (left - MARGIN) / SCALE, (top - MARGIN) / SCALE
             c, s = math.cos(angle), math.sin(angle)
             found = guess + (c * dx - s * dy, s * dx + c * dy)
             self.misses = 0
@@ -127,7 +126,7 @@ class Follower:
             else:
                 self._quiet += 1
             if self.stopped:
-                found, left, top = self._anchor, self._margin, self._margin
+                found, left, top = self._anchor, MARGIN, MARGIN
             if not self.stopped or angle == self.angle:
                 seen = window[top:top + self.box[1], left:left + self.box[0]]
                 self.template = (1 - LEARNING) * self.template + LEARNING * seen

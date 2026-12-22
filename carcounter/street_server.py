@@ -1,7 +1,6 @@
 """Servidor local del marcador de calles."""
 import threading
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 
 import cv2
 
@@ -10,8 +9,6 @@ from carcounter.detection_cache import cache_start_frame
 from carcounter.flight_workspace import flight_refs, flight_video, require_flight
 from carcounter.geometry import inference_roi
 from carcounter.local_server import LocalHandler
-
-PAGE = Path(__file__).resolve().parent / "web" / "mark_streets.html"
 
 
 class Workspace:
@@ -85,7 +82,7 @@ def make_handler(workspace):
     class Handler(LocalHandler):
         def get(self, path, query):
             if path == "/":
-                return self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
+                return self.send_web("mark_streets.html")
             if path == "/api/flights":
                 return self.send(flight_refs(workspace.root))
             ref = require_flight(query.get("ref", ""))

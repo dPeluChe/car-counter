@@ -1,12 +1,15 @@
 """Base de las páginas locales: solo 127.0.0.1 y solo peticiones de su propia página."""
 import json
 import re
+import webbrowser
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 1_000_000
 CHUNK = 1 << 20
+WEB = Path(__file__).resolve().parent / "web"
+KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 
 
 class LocalHandler(BaseHTTPRequestHandler):
@@ -26,6 +29,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def send_web(self, name):
+        page = WEB / name
+        self.send(page.read_bytes(), KINDS[page.suffix])
 
     def _run(self, action):
         port = self.server.server_address[1]
@@ -84,3 +91,22 @@ class LocalHandler(BaseHTTPRequestHandler):
             while left > 0 and (chunk := stream.read(min(CHUNK, left))):
                 self.wfile.write(chunk)
                 left -= len(chunk)
+
+
+def add_server_args(parser):
+    parser.add_argument("--port", type=int, default=0, help="Puerto local; por defecto uno libre")
+    parser.add_argument("--no-browser", action="store_true", help="No abrir el navegador")
+
+
+def serve(server, title, note="", *, browser=True, fragment=""):
+    """Anuncia la dirección, abre la página y atiende hasta Ctrl+C."""
+    url = f"http://127.0.0.1:{server.server_address[1]}/{fragment}"
+    print(f"{title} en {url}\n{note}Ctrl+C para cerrar", flush=True)
+    if browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

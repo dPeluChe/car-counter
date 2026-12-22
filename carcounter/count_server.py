@@ -2,6 +2,7 @@
 import shutil
 import subprocess
 import threading
+from concurrent.futures import Future
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -12,7 +13,6 @@ from carcounter.local_server import LocalHandler
 from carcounter.road_view import RoadView, find_vehicle
 from carcounter.visual_follower import Follower, starting_angle
 
-PAGE = Path(__file__).resolve().parent / "web" / "count_cars.html"
 FPS = 30
 FOLLOW_FRAMES = 60
 
@@ -51,7 +51,19 @@ class FollowDesk:
         self.entry, self.exits = entry, exits
         self._lock, self._active, self._id = threading.Lock(), None, 0
         self.source = FrameSource(video, cache_size=1)
-        self.view = RoadView(self.source, [entry, *exits], Path(video).with_suffix(".calle.png"))
+        # Contar no la necesita: se prepara mientras tanto y el primer clic en Salidas la espera
+        self._view = Future()
+        threading.Thread(target=self._prepare, args=(Path(video).with_suffix(".calle.png"),), daemon=True).start()
+
+    def _prepare(self, cache):
+        try:
+            self._view.set_result(RoadView(self.source, [self.entry, *self.exits], cache))
+        except Exception as error:
+            self._view.set_exception(error)
+
+    @property
+    def view(self):
+        return self._view.result()
 
     def _spot(self, body):
         frame, point = int(body["frame"]), (float(body["x"]), float(body["y"]))
@@ -88,7 +100,9 @@ def make_server(counting, video, port=0, desk=None):
     class Handler(LocalHandler):
         def get(self, path, _query):
             if path == "/":
-                return self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
+                return self.send_web("count_cars.html")
+            if path == "/player.js":
+                return self.send_web("player.js")
             if path == "/api/state":
                 return self.send({**counting.state(), "fps": FPS})
             if path == "/video":
