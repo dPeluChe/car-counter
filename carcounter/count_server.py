@@ -113,13 +113,11 @@ def make_server(counting, video, port=0, desk=None):
         def get(self, path, _query):
             if path == "/":
                 return self.send_web("count_cars.html")
-            if path == "/player.js":
-                return self.send_web("player.js")
             if path == "/api/state":
                 return self.send({**counting.state(), "fps": FPS})
             if path == "/video":
                 return self.send_video(video)
-            self.not_found()
+            self.send_script(path)
 
         def post(self, path, body):
             if path == "/api/act":

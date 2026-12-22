@@ -48,6 +48,27 @@ def empty_road(views):
     return road.astype(np.uint8)
 
 
+class CameraSteady:
+    """Movimiento de cada cuadro respecto a uno de referencia."""
+
+    def __init__(self, reference):
+        self._reference = reference
+        self._features = cv2.goodFeaturesToTrack(reference, 500, 0.01, 12)
+        self._still = np.float64([[1, 0, 0], [0, 1, 0]])
+
+    def motion(self, image):
+        if self._features is None:
+            return self._still
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        moved, found, _ = cv2.calcOpticalFlowPyrLK(self._reference, gray, self._features, None,
+                                                   winSize=(15, 15), maxLevel=2)
+        keep = found[:, 0] == 1
+        if keep.sum() < 10:
+            return self._still
+        motion, _ = cv2.estimateAffinePartial2D(moved[keep], self._features[keep], ransacReprojThreshold=1.0)
+        return self._still if motion is None else motion
+
+
 class RoadView:
     """Coordenadas ``fijas``: las del cuadro de referencia, recortadas a la zona de estudio."""
 
@@ -59,8 +80,7 @@ class RoadView:
         self.offset, self._area = low.astype(float), (slice(low[1], high[1]), slice(low[0], high[0]))
         middle = max(1, source.total_frames // 2)
         self._reference = cv2.cvtColor(self._cut(middle), cv2.COLOR_BGR2GRAY)
-        self._features = cv2.goodFeaturesToTrack(self._reference, 500, 0.01, 12)
-        self._still = np.float64([[1, 0, 0], [0, 1, 0]])
+        self._motion = CameraSteady(self._reference).motion
         self.road = self._load(cache)
         self.pavement = np.median(self.road.reshape(-1, 3), axis=0)
 
@@ -85,18 +105,6 @@ class RoadView:
             cv2.imwrite(str(partial), road)
             partial.replace(cache)
         return road.astype(np.float32)
-
-    def _motion(self, image):
-        if self._features is None:
-            return self._still
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        moved, found, _ = cv2.calcOpticalFlowPyrLK(self._reference, gray, self._features, None,
-                                                   winSize=(15, 15), maxLevel=2)
-        keep = found[:, 0] == 1
-        if keep.sum() < 10:
-            return self._still
-        motion, _ = cv2.estimateAffinePartial2D(moved[keep], self._features[keep], ransacReprojThreshold=1.0)
-        return self._still if motion is None else motion
 
     def at(self, frame):
         image = self._cut(frame)

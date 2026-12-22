@@ -6,14 +6,15 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-MAX_BODY = 1_000_000
+JSON, MAX_BODY = "application/json", 1_000_000
 CHUNK = 1 << 20
 WEB = Path(__file__).resolve().parent / "web"
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 
 
 class LocalHandler(BaseHTTPRequestHandler):
-    """Las subclases definen ``get(path, query)`` y ``post(path, body)``."""
+    """Las subclases definen ``get(path, query)`` y ``post(path, body)``; ``upload`` si aceptan otro tipo."""
+    accepts = {JSON: MAX_BODY}
 
     def log_message(self, *_):
         pass
@@ -34,6 +35,12 @@ class LocalHandler(BaseHTTPRequestHandler):
         page = WEB / name
         self.send(page.read_bytes(), KINDS[page.suffix])
 
+    def send_script(self, path):
+        """JavaScript de carcounter/web por su nombre; cualquier otra ruta no existe."""
+        if path[1:] not in {script.name for script in WEB.glob("*.js")}:
+            return self.not_found()
+        self.send_web(path[1:])
+
     def _run(self, action):
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
@@ -51,18 +58,25 @@ class LocalHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._run(self._post)
 
-    def _get(self):
+    def _target(self):
         url = urlparse(self.path)
-        self.get(url.path, {key: values[0] for key, values in parse_qs(url.query).items()})
+        return url.path, {key: values[0] for key, values in parse_qs(url.query).items()}
+
+    def _get(self):
+        self.get(*self._target())
 
     def _post(self):
-        # Exigir JSON obliga a otras páginas a pedir permiso CORS, que aquí nunca se da
-        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-            return self.send({"error": "se espera JSON"}, status=415)
+        # Exigir un tipo declarado obliga a otras páginas a pedir permiso CORS, que aquí nunca se da
+        kind = self.headers.get("Content-Type", "").split(";")[0]
+        if kind not in self.accepts:
+            return self.send({"error": "tipo de contenido no admitido"}, status=415)
         size = int(self.headers.get("Content-Length") or 0)
-        if not 0 < size <= MAX_BODY:
+        if not 0 < size <= self.accepts[kind]:
             return self.send({"error": "tamaño inválido"}, status=413)
-        body = json.loads(self.rfile.read(size))
+        body = self.rfile.read(size)
+        if kind != JSON:
+            return self.upload(*self._target(), body)
+        body = json.loads(body)
         if not isinstance(body, dict):
             raise ValueError("se espera un objeto JSON")
         self.post(self.path, body)

@@ -113,6 +113,24 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 
 `setup.py` queda para lo avanzado: calibrar el detector, SAHI y zonas de exclusión.
 
+## Visor de estudios
+
+`make viewer` muestra resultados ya procesados; nunca cambia un análisis ni un conteo. Tres pasos:
+
+1. **Proyecto.** Alta o edición (nombre, tipo) y ubicación: se busca la dirección o se pega la coordenada. Al guardar se descargan una vez las calles y edificios de la zona (`mapa-osm.json` en el proyecto). A OpenStreetMap solo se envía el texto buscado o la coordenada.
+2. **Calles.** El mapa aparece encima de la foto: se gira, se mueve y se cambia de tamaño hasta empatar (`align`). Si hace falta más precisión, se marcan puntos que se vean en ambos, con la foto ya girada al norte; con 3 o más, los puntos reemplazan al empate a mano. **Empatar con los recorridos** lo afina solo con la posición y el sentido de los autos (`viewer_fit.py`). Al final se confirma el nombre de cada calle; la página compara entrada y salida por separado con OpenStreetMap, que a veces les da nombres distintos. Queda en `ubicacion.json` del vuelo, porque cada captura tiene otro encuadre. Con 3 puntos se relaciona; con 4 o más se mide el error de cada uno sin usarlo en el ajuste; con 6 o más se corrige también la perspectiva.
+3. **Ver.** Vehículos en movimiento sobre la foto sin autos o sobre el mapa, con filtros y matriz origen-destino en la que cada número abre sus vehículos.
+
+- **3D** usa los mismos vehículos, reloj y filtros que la 2D. El tipo es aproximado: el sistema solo distingue ligeros, pesados y dos ruedas; camioneta y autobús salen del largo medido. El color se mide en el techo. Los edificios vienen de OpenStreetMap; sin altura registrada se dibujan de 7 m. Requiere internet para cargar three.js.
+- **4. Resultados** muestra la matriz y las entradas por calle hasta el momento de la línea de tiempo, o de todo el análisis.
+- La ficha sobre cada vehículo lleva el color de su entrada; aparece al cruzarla. Un clic en un vehículo dibuja su recorrido y otro clic lo quita; se pueden dejar varios. Las motos y bicis van siempre en magenta.
+- Los estacionados se ocultan solos (casilla **Estacionados**): vehículos sin entrada que nunca avanzaron y están donde casi nadie circula. Para el resto se dibujan zonas en el paso 2 (`zones`). Ambas cosas afectan solo la vista; las exclusiones que cambian la detección siguen en el perfil.
+- **Exportar video** guarda la vista actual en `runs/<corrida>/videos/` (1920×1080, 30 cuadros por segundo). Requiere ffmpeg.
+- Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.
+- La primera vez se lee el video para preparar `runs/<corrida>/visor/` (escena, foto y color de cada vehículo). Después no hace falta el video.
+- Las posiciones se compensan por el movimiento de la cámara y se suavizan solo para dibujar. Origen, destino y cierre salen de `recorridos.json`. Un rastro perdido se muestra como perdido.
+- Las librerías y el mapa de fondo del paso 1 y 2 necesitan internet; el paso 3 no.
+
 ## Reglas
 
 1. Un perfil agregado no se edita: una geometría nueva es otro perfil con otro nombre.
