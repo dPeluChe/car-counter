@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from carcounter.frame_source import FrameSource
+from carcounter.frame_source import FrameSource, PlaybackSource
 
 
 def _write_clip(path, count=60, size=(64, 48)):
@@ -55,3 +55,19 @@ def test_navigation_clamped_and_invalid_video_rejected(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="no se pudo abrir"):
         FrameSource(tmp_path / "no-existe.mp4")
+
+
+def test_playback_source_lands_on_the_exact_frame(tmp_path):
+    clip = tmp_path / "clip.mp4"
+    _write_clip(clip)
+    with PlaybackSource(clip, 10) as source:
+        for number in (1, 14, 15, 16, 40, 39, 7, 60, 2, 59, 31):
+            assert _decode(source.frame(number)) == number
+
+
+def test_playback_source_falls_back_without_the_hardware_decoder(tmp_path, monkeypatch):
+    monkeypatch.setattr("carcounter.frame_source.sys.platform", "linux")
+    clip = tmp_path / "clip.mp4"
+    _write_clip(clip)
+    with PlaybackSource(clip, 10) as source:
+        assert not source.hardware and _decode(source.frame(33)) == 33

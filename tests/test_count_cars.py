@@ -1,5 +1,6 @@
 import http.client
 import json
+import shutil
 import threading
 
 import cv2
@@ -240,6 +241,11 @@ def test_follow_desk_continues_and_a_new_click_replaces_it(tmp_path):
         desk.follow({"id": first["id"]})
     with pytest.raises(ValueError, match="fuera"):
         desk.find({"frame": 1, "x": 900, "y": 100})
+    # A mano: la recta entre dos clics propone la salida en el cuadro del cruce
+    by_hand = {"from": {"frame": 60, "x": 379, "y": 100}, "to": {"frame": 80, "x": 419, "y": 100}}
+    assert desk.hand(by_hand)["outcome"] == {"kind": "exit", "street": "2", "frame": 71}
+    by_hand["to"]["x"] = 290
+    assert desk.hand(by_hand) == {"outcome": None}
 
 
 def test_restart_replaces_the_earlier_clicks(target):
@@ -273,7 +279,31 @@ def test_dim_motorcycle_wins_over_the_bright_car_beside_it():
     assert np.allclose(now.original(find_vehicle(now, (322, 109))[0]), (322, 114), atol=2)
 
 
-def test_marker_stays_put_while_the_vehicle_is_stopped():
+def _with_clean_road(monkeypatch, road):
+    monkeypatch.setattr(RoadView, "_load", lambda self, _cache: road.floor[self._area].astype(np.float32))
+    return road
+
+
+def test_marker_does_not_stick_to_the_crosswalk(monkeypatch):
+    class Crosswalk(_Road):
+        def __init__(self):
+            super().__init__()
+            for x in range(84, 132, 8):
+                self.floor[84:118, x:x + 4] = 235
+
+        def frame(self, number):
+            image = self.floor.copy()
+            x = 100 + 2 * number
+            image[95:106, x - 12:x + 13] = 50
+            image[96:105, x + 2:x + 7] = 80
+            return image
+
+    follower = _follow(_with_clean_road(monkeypatch, Crosswalk()), (102, 100), [])
+    path = follower.advance(50)
+    assert follower.outcome is None and np.allclose(path[-1], (100 + 2 * 51, 100), atol=2)
+
+
+def test_marker_stays_put_while_the_vehicle_is_stopped(monkeypatch):
     class Queue(_Road):
         total_frames = 260
 
@@ -282,8 +312,16 @@ def test_marker_stays_put_while_the_vehicle_is_stopped():
             noise = np.random.default_rng(number).integers(0, 7, image.shape, np.uint8)
             return cv2.add(image, noise)
 
-    follower = _follow(Queue(), (103, 100), [])
+    follower = _follow(_with_clean_road(monkeypatch, Queue()), (103, 100), [])
     path = follower.advance(85)
     assert follower.stopped and np.ptp(np.array(path[-40:]), axis=0).max() < 1
     assert np.allclose(path[-1], (190, 100), atol=4)
     assert np.allclose(follower.advance(40)[-1], (100 + 3 * 66, 100), atol=5) and not follower.stopped
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_playback_copy_has_an_exact_frame_rate(tmp_path, clip):
+    copy = cv2.VideoCapture(str(count_server.playback_copy(clip, tmp_path, "a" * 64)))
+    copy.read()
+    for number in range(2, 101):
+        assert copy.read()[0] and copy.get(cv2.CAP_PROP_POS_MSEC) == pytest.approx((number - 1) * 1000 / 30, abs=0.1)

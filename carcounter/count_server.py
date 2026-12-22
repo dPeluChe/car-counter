@@ -7,11 +7,12 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
+import numpy as np
 
-from carcounter.frame_source import FrameSource
+from carcounter.frame_source import PlaybackSource
 from carcounter.local_server import LocalHandler
-from carcounter.road_view import RoadView, find_vehicle
-from carcounter.visual_follower import Follower, starting_angle
+from carcounter.road_view import RoadView, find_vehicle, road_cache
+from carcounter.visual_follower import Follower, crossed_exit, starting_angle
 
 FPS = 30
 FOLLOW_FRAMES = 60
@@ -34,7 +35,7 @@ def playback_copy(clip, folder, clip_sha):
         raise ValueError("falta ffmpeg para preparar el video (brew install ffmpeg)")
     partial = target.with_name(f".{target.name}")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-an",
-                    "-vf", f"setpts=N/({FPS}*TB)", "-fps_mode", "passthrough", "-c:v", "libx264",
+                    "-vf", f"settb=1/{FPS},setpts=N", "-fps_mode", "passthrough", "-enc_time_base", f"1:{FPS}", "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "20", "-g", "15", "-bf", "0", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", str(partial)], check=True)
     if frame_count(partial) != frame_count(clip):
@@ -50,10 +51,10 @@ class FollowDesk:
     def __init__(self, video, entry, exits):
         self.entry, self.exits = entry, exits
         self._lock, self._active, self._id = threading.Lock(), None, 0
-        self.source = FrameSource(video, cache_size=1)
+        self.source = PlaybackSource(video, FPS)
         # Contar no la necesita: se prepara mientras tanto y el primer clic en Salidas la espera
         self._view = Future()
-        threading.Thread(target=self._prepare, args=(Path(video).with_suffix(".calle.png"),), daemon=True).start()
+        threading.Thread(target=self._prepare, args=(road_cache(video),), daemon=True).start()
 
     def _prepare(self, cache):
         try:
@@ -94,6 +95,17 @@ class FollowDesk:
                     "path": path, "length": round(float(self._active.length), 1), "outcome": self._active.outcome}
 
 
+    def hand(self, body):
+        """Salida que cruza la recta entre dos clics de la persona, o None."""
+        (first, a), (last, b) = self._spot(body["from"]), self._spot(body["to"])
+        path = np.linspace(a, b, max(last - first, 0) + 1)
+        for step in range(1, len(path)):
+            street = crossed_exit(path[step - 1], path[step], self.exits)
+            if street is not None:
+                return {"outcome": {"kind": "exit", "street": street, "frame": first + step}}
+        return {"outcome": None}
+
+
 def make_server(counting, video, port=0, desk=None):
     desk = desk or FollowDesk(video, counting.entry, counting.exits)
 
@@ -114,6 +126,8 @@ def make_server(counting, video, port=0, desk=None):
                 return self.send({**counting.act(body), "fps": FPS})
             if path == "/api/follow":
                 return self.send(desk.follow(body))
+            if path == "/api/hand":
+                return self.send(desk.hand(body))
             if path == "/api/find":
                 return self.send(desk.find(body))
             if path == "/api/finish":

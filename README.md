@@ -41,6 +41,11 @@ env/bin/python main.py --project <cliente>/<proyecto>/<vuelo> \
 Atajos (`make help` los lista todos):
 
 ```bash
+make flights         # vuelos registrados
+make sweep FLIGHT=<cliente>/<proyecto>/<vuelo>     # detectar todo el video una vez
+make mark FLIGHT=...      # marcar entradas y salidas
+make analyze FLIGHT=...   # recorridos y matriz origen-destino
+make check           # pruebas en paralelo y páginas en Chrome
 make setup           # configurador Tk: exclusiones, calibración, zonas y líneas -> config/config.json
 make run             # pipeline en un clip corto
 make replay-aerial   # demo de 300 cuadros desde caché, sin inferencia

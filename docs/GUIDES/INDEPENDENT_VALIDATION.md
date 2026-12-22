@@ -12,7 +12,7 @@ env/bin/python scripts/build_validation_package.py --project <cliente>/<proyecto
   --cache reservado-10800 --clip-review validacion-independiente
 ```
 
-Crea `reviews/<nombre>/` con el perfil congelado, la corrida base, el clip, el plano, los criterios propuestos y `manifiesto.json`, y lo registra en el vuelo. Reutiliza la caché: no repite inferencia. Otra entrada es el mismo comando con otro `--access` y otro nombre. Mover una línea exige otro paquete.
+Crea `reviews/<nombre>/` con el perfil congelado, la corrida base, el clip, el plano, los criterios propuestos y `manifiesto.json`, y lo registra en el vuelo. Reutiliza la caché: no repite inferencia. Cuenta todos los tipos de vehículo; `--group ligeros` lo limita, como en `validacion-oeste-v2`. Sin `--clip-review`, recorta el tramo de la caché del video original y comprueba que ningún cuadro se desplace. Para seguir a cada auto hasta el final del video, graba la caché desde el inicio del tramo hasta el último cuadro. Otra entrada es el mismo comando con otro `--access` y otro nombre. Mover una línea exige otro paquete.
 
 **Cruce y tolerancia.** Con líneas marcadas, el sistema admite un vehículo solo cuando su centro cruza la línea en el sentido de la flecha; salir de la zona por detrás o por un lado, como pasa con el temblor de un auto detenido en la fila, no es entrar. Por eso la tolerancia propuesta de entrada es ±15 cuadros y no −60/+10. Se midió en el tramo de calibración, nunca en el reservado. Al evaluar este paquete agrega `--entry-before 15 --entry-after 15`.
 

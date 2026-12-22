@@ -41,10 +41,10 @@ def ready(root, tmp_path):  # noqa: F811
     return root
 
 
-def _args(**changes):
+def _args(*extra, **changes):
     values = {"project": REF, "name": "nuevo", "access": "Poniente", "cache": "tramo",
               "clip-review": "anterior", "admission-frames": "3", **changes}
-    return builder.parse_args([part for key, value in values.items() for part in (f"--{key}", value)])
+    return builder.parse_args([part for key, value in values.items() for part in (f"--{key}", value)] + list(extra))
 
 
 def _fake_run(command, cwd, check):
@@ -130,3 +130,17 @@ def test_unsupported_street_number_is_reported_not_replaced(tmp_path):
     package.write_text(json.dumps({"run": {"config_snapshot": config}}))
     with pytest.raises(SystemExit):
         annotate_minute.parse_args(["--video", "x.mp4", "--output", "p.csv", "--journey-package", str(package)])
+
+
+def test_package_counts_every_type_unless_one_is_asked(ready):
+    for extra, group, flagged in (((), "all", False), (("--group", "pesados"), "pesados", True)):
+        args = _args(*extra)
+        inputs = builder.resolve(args, ready)
+        assert ("--journey-group" in builder.base_command(args, inputs, ready)) is flagged
+        assert builder.criteria(args, inputs, ready)["reglas"]["grupo_principal"] == group
+
+
+def test_without_a_previous_clip_the_segment_is_cut_from_the_video(ready):
+    args = builder.parse_args(["--project", REF, "--name", "nuevo", "--access", "Poniente",
+                               "--cache", "tramo", "--admission-frames", "3"])
+    assert builder.resolve(args, ready)["clip"] is None

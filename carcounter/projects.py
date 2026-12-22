@@ -24,7 +24,7 @@ FLIGHT_DIRS = ("videos", "cache", "runs", "reviews")
 # Los perfiles se copian y versionan en el proyecto; lo pesado o congelado se enlaza
 FLIGHT_ITEMS = {"video": "videos", "cache": "cache", "review": "reviews"}
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
-_NAME = re.compile(r"^[A-Za-z0-9._-]{1,60}$")
+_NAME = re.compile(r"^(?!\.+$)[A-Za-z0-9._-]{1,60}$")
 DEFAULT_OUTPUTS = {"output": "render.mp4", "output_json": "results.json"}
 
 

@@ -17,7 +17,9 @@ TURNS = (-6, -3, 0, 3, 6)
 MIN_SCORE, LOST_AFTER = 0.45, 20
 # Detenido: sin salir de HOLD_PX en HOLD_AFTER cuadros. Ahí aprende sin moverse, para no derivar
 HOLD_PX, HOLD_AFTER = 1.5, 10
-LEARNING, DISTANCE_COST, TURN_COST = 0.02, 0.006, 0.004
+# Aprende despacio y sin olvidar el inicio: en una fila lenta se resbalaba del auto
+LEARNING, RECALL = 0.01, 0.005
+DISTANCE_COST, TURN_COST = 0.006, 0.004
 LINE_MARGIN = 6
 MARGIN = SCALE * REACH
 _YS, _XS = np.mgrid[-MARGIN:MARGIN + 1, -MARGIN:MARGIN + 1]
@@ -81,7 +83,7 @@ class Follower:
         now = view.at(frame)
         found = find_vehicle(now, point)
         if found is None:
-            raise ValueError("ahí no veo un vehículo: haz clic justo encima de él")
+            raise ValueError("ahí no veo un vehículo: haz clic justo encima de él o usa «Marcar a mano»")
         self.view, self.frame, self.exits = view, frame, exits
         self._center, length, width, seen_angle = found
         self.box, self.angle, self.length = _box(length, width), angle, length
@@ -91,14 +93,14 @@ class Follower:
         self.point = self.start = now.original(self._center)
         self.velocity, self.misses, self.outcome = np.zeros(2), 0, None
         self._anchor, self._quiet = self._center, 0
-        difference, corner = now.around(self._center)
-        self.template = _warp(difference, self._center - corner, self.angle, *self.box)
+        image, _, corner = now.vehicles(self._center)
+        self.template = self._first = _warp(image, self._center - corner, self.angle, *self.box)
 
-    def _locate(self, difference, guess):
+    def _locate(self, image, guess):
         best = None
         for turn in TURNS:
             angle = self.angle + math.radians(turn)
-            window = _warp(difference, guess, angle, self.box[0] + 2 * MARGIN, self.box[1] + 2 * MARGIN)
+            window = _warp(image, guess, angle, self.box[0] + 2 * MARGIN, self.box[1] + 2 * MARGIN)
             scores = cv2.matchTemplate(window, self.template, cv2.TM_CCOEFF_NORMED)
             scores = scores - DISTANCE - TURN_COST * abs(turn)
             _, score, _, (left, top) = cv2.minMaxLoc(scores)
@@ -114,8 +116,10 @@ class Follower:
         now = self.view.at(self.frame + 1)
         self.frame += 1
         found = guess = self._center + self.velocity
-        difference, corner = now.around(guess)
-        score, left, top, angle, window = self._locate(difference, guess - corner)
+        *images, corner = now.vehicles(guess)
+        # La primera ignora lo pintado en el piso; la diferencia aún distingue al auto bajo un árbol
+        score, left, top, angle, window = max((self._locate(image, guess - corner) for image in images),
+                                              key=lambda found: found[0])
         if score > MIN_SCORE:
             dx, dy = (left - MARGIN) / SCALE, (top - MARGIN) / SCALE
             c, s = math.cos(angle), math.sin(angle)
@@ -129,7 +133,8 @@ class Follower:
                 found, left, top = self._anchor, MARGIN, MARGIN
             if not self.stopped or angle == self.angle:
                 seen = window[top:top + self.box[1], left:left + self.box[0]]
-                self.template = (1 - LEARNING) * self.template + LEARNING * seen
+                learned = (1 - LEARNING) * self.template + LEARNING * seen
+                self.template = learned + RECALL * (self._first - learned)
                 self.angle = angle
         else:
             self.misses += 1

@@ -44,6 +44,20 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P1.** Informe compartible por proyecto y análisis: calles, entradas, salidas, matriz origen-destino, ventana efectiva, cobertura, pendientes y nivel de verificación (automático, corregido, referencia humana). HTML/PDF más CSV/JSON. Base: exportaciones de TODO-063.
 
+## TODO-070 · Detección en un equipo remoto con GPU `added: 2026-12-22`
+
+**P1 · Retomar al cerrar el segundo acceso.** El equipo remoto detecta y devuelve la caché; el conteo, la revisión y la comparación siguen en la máquina local. Medido el 2026-12-22 en Apple Silicon (MPS): unos 2.4 cuadros por segundo al detectar y unos 250 al leer el video. El límite es la GPU, no el disco.
+
+- [ ] Hay un equipo con GPU disponible: identificar tarjeta, memoria, sistema operativo y espacio. El cliente autorizó procesar el video fuera de la máquina local (2026-12-22). Instalar ahí un clon del repo, los pesos y `requirements.txt`.
+- [x] Barrido único del video sin calles marcadas, con pausa y reanudación: `make sweep` (`scripts/sweep_video.py`). Guarda el dispositivo en la caché.
+- [ ] Elegir el área del barrido. La caché no depende de las líneas, pero sí del área (`inference_roi`) y de la resolución (`imgsz`): decidir si se barre todo el cuadro a mayor resolución o un rectángulo elegido antes, y medir qué autos pequeños se pierden.
+- [ ] Medir con el mismo tramo de 300 cuadros antes de contratar: cuadros por segundo, memoria y costo por hora de video.
+- [ ] Comparar las detecciones de CUDA con las de MPS en el tramo de calibración: cajas, clases, entradas y salidas. No mezclar equipos dentro de una misma validación hasta conocer la diferencia.
+- [ ] Un comando que envíe el tramo y el modelo, muestre el avance, permita reanudar, compruebe huellas y registre la caché en el vuelo.
+- [ ] Acceso por SSH con llave, sin servicios abiertos a internet. Borrar el video del equipo remoto al terminar.
+
+**Cierre:** un video completo se detecta en el equipo remoto y se cuenta en la máquina local sin pasos manuales intermedios, con las diferencias entre equipos medidas.
+
 ## Ciclo de validación visual del aforo · 2026-12-21
 
 **Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
@@ -78,7 +92,7 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 - [ ] Comparar A y B sin predicciones. Mostrar ambas marcas sobre el video sincronizado, diferencias en cuadros, controles, clase y destino, entradas sin pareja y empates. Sugerir correspondencias uno a uno sin usar destino ni exigir claves iguales. Permitir corregir el emparejamiento, conservar dos vehículos próximos o dejar el caso indeterminado con motivo.
 - [x] Comparar una pasada humana con la corrida base en el navegador: `scripts/compare_counts.py` (`carcounter/count_comparison.py`). Cuenta los autos visibles en el cuadro 1 que cruzaron la línea después, igual que la página de conteo.
 - [ ] Llevar esa regla al evaluador oficial, que todavía aparta los recorridos `present_at_start` y los reporta como omitidos.
-- [ ] Incluir motos y pesados: los paquetes actuales solo admiten `ligeros`.
+- [x] Incluir motos y pesados: los paquetes nuevos cuentan todos los tipos y la comparación indica cuando el sistema clasificó otro.
 - [ ] Generar una tercera referencia con historial reversible y vínculo a ambas fuentes. El revisor resuelve o justifica cada discrepancia y firma alcance, fecha y huellas. Solo una acción humana puede establecer `reviewed=true`. Conservar A y B. Una referencia modificada requiere nueva versión y firma.
 - [ ] Después del cierre, abrir la comparación humano, base y recuperación con las mismas tolerancias y filtros. Mostrar aciertos, omisiones, sobrantes, errores de destino o identidad y casos sin evidencia. Abrir el video desde cualquier diferencia. Separar entradas, continuidad de identidad y aforo por ruta. Publicar numeradores, denominadores, exclusiones y criterios acordados de TODO-031.
 

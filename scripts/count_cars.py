@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cv2
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter.count_pass import CountPass, pass_lines
@@ -33,6 +35,7 @@ def main():
     parser.add_argument("--pass", dest="number", type=int, default=1, help="Número de pasada (1 por defecto)")
     add_server_args(parser)
     args = parser.parse_args()
+    cv2.setNumThreads(2)
     try:
         counting, video = open_pass(args.project, args.review, args.number)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

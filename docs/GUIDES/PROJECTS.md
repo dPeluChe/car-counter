@@ -29,6 +29,25 @@ El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el r
 
 `output/` guarda solo la evidencia congelada anterior a esta estructura; sus manifiestos citan esas rutas, por eso se enlaza desde `reviews/` y no se mueve.
 
+## Procesar un video con `make`
+
+`make flights` lista los vuelos. Cada paso usa `FLIGHT=<cliente>/<proyecto>/<vuelo>`:
+
+| Paso | Comando | Se repite si |
+|---|---|---|
+| 1. Barrido | `make sweep FLIGHT=...` | cambian el video, el modelo, la resolución o el área |
+| 2. Calles | `make mark FLIGHT=...` | cambia una entrada o salida |
+| 3. Análisis | `make analyze FLIGHT=...` | cambian las calles |
+| 4. Paquete | `make package FLIGHT=... ACCESS=Norte CACHE=completo NAME=conteo-norte` | se cuenta otra entrada |
+| 5. Conteo humano | `make count FLIGHT=... REVIEW=conteo-norte` | se hace otra pasada (`PASS=2`) |
+| 6. Comparación | `make compare FLIGHT=... REVIEW=conteo-norte` | se corrige la pasada |
+
+El barrido solo busca vehículos: no necesita calles marcadas. Se pausa con Ctrl+C y el mismo comando continúa. Sin perfil en el vuelo cubre todo el cuadro; con perfil usa su `inference_roi`, y una calle fuera de esa área no tiene detecciones. `START=10800` empieza en ese cuadro y `ARGS="--max-frames 300"` hace una prueba corta. La caché guarda en qué equipo se grabó.
+
+Un valor con espacios va entre comillas: `ACCESS="Derecha superior"`.
+
+Antes de un PR: `make check`.
+
 ## Comandos
 
 ```bash
