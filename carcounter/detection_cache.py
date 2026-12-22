@@ -98,7 +98,9 @@ class DetectionCacheWriter:
             raise ValueError("El avance guardado tiene cuadros faltantes")
         stored = json.loads(metadata.get("notes", "{}"))
         if stored.get("frames") != self.notes.get("frames"):
-            raise ValueError(f"El avance guardado es de un tramo de {stored.get('frames')} cuadros: usa otro nombre")
+            if "frames" not in stored:
+                raise ValueError("El avance guardado es de una versión anterior y no se puede continuar: usa otro nombre")
+            raise ValueError(f"El avance guardado es de un tramo de {stored['frames']} cuadros: usa otro nombre")
         self.notes, self.last_mark = stored, json.loads(metadata.get("last_mark", "null"))
         return last
 

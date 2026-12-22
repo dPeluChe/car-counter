@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
 from carcounter import projects
@@ -53,13 +55,22 @@ def test_resume_stops_if_the_video_lands_on_another_frame(root):  # noqa: F811
     cfg, frames, _, partial = sweep_video.plan(_sweep_args(), root)
     writer = DetectionCacheWriter(partial, {}, notes={"frames": frames})
     sweep_video.sweep(cfg, 2, 1, writer, lambda _: [])
-    writer.last_mark += 1
+    writer.close()
+    video = cv2.VideoWriter(str(cfg["video_path"]), cv2.VideoWriter_fourcc(*"MJPG"), 30, (640, 360))
+    for tone in (200, 160, 120, 80, 40):
+        video.write(np.full((360, 640, 3), tone, np.uint8))
+    video.release()
+    writer = DetectionCacheWriter(partial, {}, resume=True, notes={"frames": frames})
     with pytest.raises(ValueError, match="mismo cuadro"):
         sweep_video.sweep(cfg, frames, 1, writer, lambda _: [])
     assert writer.frames == 2
     writer.close()
     with pytest.raises(ValueError, match="tramo de 5"):
         DetectionCacheWriter(partial, {}, resume=True, notes={"frames": 4})
+    old = partial.with_name("anterior.sqlite")
+    DetectionCacheWriter(old, {}).close()
+    with pytest.raises(ValueError, match="versión anterior"):
+        DetectionCacheWriter(old, {}, resume=True, notes={"frames": 4})
 
 
 def test_a_disconnected_disk_is_not_the_end_of_the_video(root, tmp_path, monkeypatch):  # noqa: F811
