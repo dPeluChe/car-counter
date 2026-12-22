@@ -43,7 +43,8 @@ def command(args, root=None):
             "--replay-detections", str(cache), "--start-frame", str(signature.get("start_frame", 1)),
             "--headless", "--no-save", "--output-json", "results.json",
             "--output-journeys-csv", "recorridos.csv", "--output-journey-events-json", "recorridos.json",
-            "--output-od-csv", "od_matrix.csv", "--output-od-group-csv", "od_by_group.csv"]
+            "--output-od-csv", "od_matrix.csv", "--output-od-group-csv", "od_by_group.csv",
+            "--output-journey-observations-csv", "observaciones.csv"]
 
 
 def main(argv=None):

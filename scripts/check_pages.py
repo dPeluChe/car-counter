@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Abre las páginas de conteo y comparación en Chrome con datos inventados y reporta errores de JavaScript."""
+"""Abre las páginas de conteo, comparación y visor en Chrome con datos inventados y reporta errores de JavaScript."""
 import argparse
+import csv
+import json
 import os
 import re
 import shutil
@@ -16,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2
 import numpy as np
 
-from carcounter import comparison_server, count_server
+from carcounter import comparison_server, count_server, projects, viewer_scene, viewer_server
 from carcounter.annotation_store import empty_vehicle, save_annotations
 from carcounter.count_comparison import Comparison
 from carcounter.count_pass import CountPass
@@ -62,6 +64,26 @@ def _servers(folder):
     seen = [{"frame": 11 + step, "track_id": 7, "x": 100 + SPEED * step, "y": 110} for step in range(51)]
     yield "conteo", count_server.make_server(CountPass(target, package, FRAMES, SIZE), video), ("Entraron por Entrada", "</b>Salida</button>")
     yield "comparación", comparison_server.make_server(Comparison(done, package, seen), video), ("1 coinciden", "Auto 1")
+    _study(folder / "clients", clip, package, seen)
+    yield "visor", viewer_server.make_server(root=folder / "clients"), ("Cruce de prueba", "Abrir prueba")
+
+
+def _study(root, clip, package, seen):
+    ref = "demo/cruce/vuelo"
+    projects.create_client("demo", name="Demostración", root=root)
+    projects.create_project("demo/cruce", name="Cruce de prueba", site_type="street", root=root)
+    projects.create_flight(ref, root=root)
+    run = projects.new_run_dir(ref, "prueba", root=root)
+    rows = [{"frame": p["frame"], "track_id": p["track_id"], "group": "ligeros", "x1": p["x"] - 14, "y1": p["y"] - 8,
+             "x2": p["x"] + 14, "y2": p["y"] + 8} for p in seen]
+    with open(run / viewer_scene.POSITIONS, "w", newline="", encoding="utf-8") as stream:
+        table = csv.DictWriter(stream, rows[0])
+        table.writeheader()
+        table.writerows(rows)
+    run_info = {**package["run"], "start_frame": 1, "source_fps": 30.0}
+    (run / viewer_scene.JOURNEYS).write_text(json.dumps({**package, "run": run_info}), encoding="utf-8")
+    projects.write_run_record(run, ref, [], profile=None, video=str(clip))
+    viewer_scene.prepare(ref, run.name, root)
 
 
 def visit(chrome, url, profile):

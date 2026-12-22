@@ -10,6 +10,7 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 | `sweep_video.py` | Barrido: detectar los vehículos de todo el video una sola vez; se pausa y continúa (`make sweep`) |
 | `analyze_flight.py` | Recorridos y matriz origen-destino desde el barrido (`make analyze`) |
 | `mark_streets.py` | Página local (servidor en `carcounter/street_server.py`) para trazar entradas (O) y salidas (D) de cada calle y generar el perfil del vuelo ([guía](../docs/GUIDES/PROJECTS.md#marcador-de-calles)) |
+| `viewer.py` | Visor de estudios (servidor en `carcounter/viewer_server.py`): ubicar el proyecto en OpenStreetMap, relacionar el video con el mapa y ver los recorridos (`make viewer`, [guía](../docs/GUIDES/PROJECTS.md)) |
 
 ## Recorridos por acceso
 
@@ -54,7 +55,7 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 | Script | Uso |
 |---|---|
 | `run_tests.py` | Suite completa repartida en procesos (`make test-fast`) |
-| `check_pages.py` | Páginas de conteo y comparación en Chrome, con datos inventados (`make check-pages`) |
+| `check_pages.py` | Páginas de conteo, comparación y visor en Chrome, con datos inventados (`make check-pages`) |
 | `benchmark_follower.py` | Marcador del conteo contra el sistema en un paquete de calibración (`make benchmark-follower`) |
 | `benchmark_pipeline.py` | ms por cuadro y por etapa (`make benchmark`) |
 | `export_model.py` | Exportar el modelo a ONNX |

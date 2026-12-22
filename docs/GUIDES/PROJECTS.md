@@ -113,6 +113,19 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 
 `setup.py` queda para lo avanzado: calibrar el detector, SAHI y zonas de exclusión.
 
+## Visor de estudios
+
+`make viewer` muestra resultados ya procesados; nunca cambia un análisis ni un conteo. Tres pasos:
+
+1. **Proyecto.** Alta o edición (nombre, tipo) y ubicación: se busca la dirección o se pega la coordenada. Al guardar se descargan una vez las calles y edificios de la zona (`mapa-osm.json` en el proyecto). A OpenStreetMap solo se envía el texto buscado o la coordenada.
+2. **Calles.** Se marcan puntos que se vean en la foto y en el mapa, y se confirma el nombre de cada calle. Queda en `ubicacion.json` del vuelo, porque cada captura tiene otro encuadre. Con 3 puntos se relaciona; con 4 o más se mide el error de cada uno sin usarlo en el ajuste; con 6 o más se corrige también la perspectiva.
+3. **Ver.** Vehículos en movimiento sobre la foto sin autos o sobre el mapa, con filtros y matriz origen-destino en la que cada número abre sus vehículos.
+
+- Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.
+- La primera vez se lee el video para preparar `runs/<corrida>/visor/` (escena, foto y color de cada vehículo). Después no hace falta el video.
+- Las posiciones se compensan por el movimiento de la cámara y se suavizan solo para dibujar. Origen, destino y cierre salen de `recorridos.json`. Un rastro perdido se muestra como perdido.
+- Las librerías y el mapa de fondo del paso 1 y 2 necesitan internet; el paso 3 no.
+
 ## Reglas
 
 1. Un perfil agregado no se edita: una geometría nueva es otro perfil con otro nombre.

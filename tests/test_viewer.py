@@ -1,0 +1,156 @@
+"""Visor de estudios: alta y ubicación, relación video-mapa y escena de recorridos."""
+import csv
+import json
+import math
+
+import cv2
+import numpy as np
+import pytest
+
+from carcounter import projects, viewer_data, viewer_scene
+
+ORIGIN = (20.0, -103.0)
+FLIGHT = "acme/cruce/vuelo-1"
+
+
+def _place(x, y, turn=0.3, scale=0.25):
+    """Lugar real de un píxel con la cámara girada y a escala conocida."""
+    east = scale * (x * math.cos(turn) + y * math.sin(turn)) - 100
+    north = scale * (x * math.sin(turn) - y * math.cos(turn)) + 60
+    lat = ORIGIN[0] + math.degrees(north / viewer_data.EARTH)
+    lon = ORIGIN[1] + math.degrees(east / viewer_data.EARTH / math.cos(math.radians(ORIGIN[0])))
+    return {"x": x, "y": y, "lat": lat, "lon": lon}
+
+
+@pytest.fixture
+def root(tmp_path):
+    viewer_data.save_project({"client_name": "Acmé", "name": "Cruce", "site_type": "street",
+                              "location": {"address": "Centro", "lat": 20, "lon": -103}}, tmp_path)
+    projects.create_flight(FLIGHT, root=tmp_path)
+    return tmp_path
+
+
+def test_project_is_created_and_edited_without_losing_its_profiles(root):
+    folder, data = projects.load("acme/cruce", root)
+    data["profiles"], data["active_profile"] = {"v1": "profiles/v1.json"}, "v1"
+    projects.write_json(folder, projects.PROJECT_FILE, data)
+    (folder / viewer_data.MAP_FILE).write_text("{}")
+    edit = {"ref": "acme/cruce", "name": "Cruce Norte", "site_type": "street",
+            "location": {"address": "Centro", "lat": 20, "lon": -103}}
+    assert viewer_data.save_project(edit, root) == "acme/cruce"
+    assert (folder / viewer_data.MAP_FILE).is_file()
+    viewer_data.save_project({**edit, "location": {"lat": 21, "lon": -103}}, root)
+    after = projects.load("acme/cruce", root)[1]
+    assert after["name"] == "Cruce Norte" and after["active_profile"] == "v1" and after["location"]["lat"] == 21
+    assert not (folder / viewer_data.MAP_FILE).exists()
+
+
+@pytest.mark.parametrize("change", [{"name": " "}, {"site_type": "otro"}, {"location": {"lat": 200, "lon": 0}}])
+def test_project_rejects_bad_input(root, change):
+    body = {"ref": "acme/cruce", "name": "Cruce", "site_type": "street", "location": {}}
+    with pytest.raises(ValueError):
+        viewer_data.save_project({**body, **change}, root)
+
+
+@pytest.mark.parametrize("count", [3, 4, 5, 6, 8])
+def test_georeference_recovers_scale_and_places(count):
+    spots = [(100, 100), (1800, 150), (900, 1000), (1700, 950), (150, 900), (950, 80), (400, 500), (1300, 600)]
+    found = viewer_data.georeference([_place(*spot) for spot in spots[:count]], ORIGIN)
+    assert found["meters_per_pixel"] == pytest.approx(0.25, abs=1e-3)
+    assert found["errors"] == ([None] * 3 if count == 3 else pytest.approx([0] * count, abs=0.1))
+    target = _place(1000, 520)
+    got = viewer_data._project(np.array(found["matrix"]), np.array([[1000, 520]]))[0]
+    assert got == pytest.approx(viewer_data.to_meters(target["lat"], target["lon"], ORIGIN), abs=0.05)
+
+
+def test_a_misplaced_point_has_the_largest_error():
+    points = [_place(x, y) for x, y in ((100, 100), (1800, 150), (900, 1000), (1700, 950), (150, 900))]
+    points[2]["lat"] += 0.0003
+    errors = viewer_data.georeference(points, ORIGIN)["errors"]
+    assert errors.index(max(errors)) == 2 and max(errors) > 20
+
+
+def test_points_in_a_line_are_rejected():
+    with pytest.raises(ValueError, match="en línea"):
+        viewer_data.georeference([_place(x, 100) for x in (100, 500, 900)], ORIGIN)
+
+
+def test_streets_are_suggested_only_when_a_named_road_is_near():
+    points = [_place(x, y) for x, y in ((100, 100), (1800, 150), (900, 1000), (1700, 950))]
+    georef = viewer_data.georeference(points, ORIGIN)
+    ends = [_place(400, 300), _place(400, 700)]
+    ways = [{"tags": {"highway": "primary", "name": "Avenida Uno"}, "line": [[p["lat"], p["lon"]] for p in ends]},
+            {"tags": {"building": "yes", "name": "Edificio"}, "line": [[p["lat"], p["lon"]] for p in ends]}]
+    marks = [{"street": "1", "line": [[390, 480], [430, 480]]}, {"street": "2", "line": [[1500, 480], [1540, 480]]}]
+    assert viewer_data.suggest_streets(marks, georef, ways, ORIGIN) == {"1": "Avenida Uno"}
+
+
+def test_map_is_downloaded_once_and_only_with_the_coordinate(root):
+    asked = []
+    way = {"type": "way", "tags": {"highway": "primary", "name": "Uno", "source": "x"},
+           "geometry": [{"lat": 20, "lon": -103}, {"lat": 20.001, "lon": -103}]}
+
+    def download(*place):
+        asked.append(place)
+        return {"elements": [way]}
+    for _ in range(2):
+        found = viewer_data.site_map("acme/cruce", root, download)
+    assert asked == [(20.0, -103.0)] and found["ways"][0]["tags"] == {"highway": "primary", "name": "Uno"}
+
+
+def test_heading_follows_motion_and_holds_while_stopped():
+    path = np.array([[10.0 * i, 0.0] for i in range(8)] + [[70.0, 0.0]] * 8)
+    assert set(viewer_scene.headings(path)) == {0}
+    assert viewer_scene.headings(np.zeros((9, 2))) is None
+
+
+def _run(root, frames=60):
+    run = projects.new_run_dir(FLIGHT, "prueba", root=root)
+    video = root / "video.mp4"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 240))
+    rng = np.random.default_rng(3)
+    road = cv2.GaussianBlur(rng.integers(60, 130, (240, 320, 3), dtype=np.uint8), (5, 5), 0)
+    rows = []
+    for index in range(frames):
+        image, x = road.copy(), 40 + 4 * index
+        cv2.rectangle(image, (x - 12, 94), (x + 12, 106), (20, 20, 220), -1)
+        writer.write(image)
+        if not 20 < index < 26:
+            rows.append({"frame": index + 1, "track_id": 5, "x1": x - 12, "y1": 94, "x2": x + 12, "y2": 106, "group": "ligeros"})
+    writer.release()
+    with open(run / viewer_scene.POSITIONS, "w", newline="") as stream:
+        table = csv.DictWriter(stream, rows[0])
+        table.writeheader()
+        table.writerows(rows)
+    journey = {"journey_number": 1, "track_id": 5, "access": "A", "group": "ligeros", "admission_frame": 5,
+               "exit_destination": "B", "exit_frame": 55, "analysis_end_frame": 55, "end_reason": "exit_registered"}
+    package = {"journeys": [journey], "run": {"start_frame": 1, "processed_frames": frames, "source_fps": 30.0}}
+    (run / viewer_scene.JOURNEYS).write_text(json.dumps(package))
+    projects.write_run_record(run, FLIGHT, [], profile=None, video=str(video))
+    return run
+
+
+def test_scene_keeps_the_trip_position_size_and_color(root):
+    run = _run(root)
+    target = viewer_scene.prepare(FLIGHT, run.name, root)
+    scene = json.loads((target / viewer_scene.SCENE).read_text())
+    [car] = scene["vehicles"]
+    assert car["trips"][0]["origin"] == "A" and car["trips"][0]["out"] == 55
+    assert (car["length"], car["width"]) == (24, 12)
+    red, green, blue = (int(car["color"][at:at + 2], 16) for at in (1, 3, 5))
+    assert red > 150 and green < 90 and blue < 90
+    middle = (30 - car["start"]) // viewer_scene.STEP * 3
+    assert car["path"][middle] / 10 == pytest.approx(40 + 4 * 27, abs=3) and car["path"][middle + 2] == 0
+    stamp = (target / viewer_scene.SCENE).stat().st_mtime_ns
+    viewer_scene.prepare(FLIGHT, run.name, root)
+    assert (target / viewer_scene.SCENE).stat().st_mtime_ns == stamp
+
+
+def test_catalog_offers_only_runs_with_positions(root):
+    projects.new_run_dir(FLIGHT, "sin-posiciones", root=root)
+    run = _run(root)
+    [client] = viewer_data.catalog(root)
+    [flight] = client["projects"][0]["flights"]
+    assert client["name"] == "Acmé" and [item["id"] for item in flight["analyses"]] == [run.name]
+    with pytest.raises(ValueError):
+        viewer_scene.run_folder(FLIGHT, "../../..", root)

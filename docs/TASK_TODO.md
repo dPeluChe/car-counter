@@ -36,9 +36,14 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P2 · Diferenciador.** Ubicar el sitio del video en OpenStreetMap: nombres reales de calles, avenidas y sentidos. Asociar cada acceso del perfil a una vía OSM y georreferenciar el cuadro (puntos de control imagen → mapa). Respetar licencia y atribución de OSM. Punto de partida: `street_marks` ya guarda calle, línea y sentido; el nombre OSM se propone por cercanía y el operador confirma.
 
+- [x] Visor (`make viewer`): ubicar el proyecto, relacionar video y mapa, proponer nombres y ver los recorridos en 2D.
+- [ ] Validar el ajuste con los puntos del operador en el primer sitio.
+
 ## TODO-068 · Visualización 3D de recorridos `added: 2026-12-21`
 
 **P2 · Diferenciador, después de TODO-067.** Escena three.js sobre la base OSM con los recorridos detectados reproducidos en el tiempo, conteos por acceso y filtros por origen, destino y grupo. Datos solo desde los paquetes exportados; marcar qué está verificado por humano.
+
+- [ ] Modelos low poly de auto, camioneta, camión y moto, con el color medido del vehículo (`color` en la escena del visor).
 
 ## TODO-069 · Reportes de resultados por estudio `added: 2026-12-21`
 

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Visor de estudios</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+:root{--bg:#12161a;--panel:#1b2025;--raise:#272e35;--line:#363f48;--text:#eef1f3;--dim:#a3adb5;--act:#7cc4ff;--bad:#ff7b7b;--ok:#54d66b;--now:#ffd75e}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+aside{width:380px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+nav{display:flex;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:14px 4px;color:var(--dim);border-bottom:3px solid transparent}
+nav button.on{color:var(--text);border-color:var(--act);font-weight:600}
+.pane{flex:1;overflow:auto;padding:16px}
+h1{font-size:20px;margin:0 0 2px;line-height:1.25}h2{font-size:14px;margin:22px 0 8px}
+p{margin:0 0 10px}.dim{color:var(--dim);font-size:13px}
+label{display:block;margin-bottom:12px;color:var(--dim);font-size:13px}
+input,select{width:100%;margin-top:4px;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;font:inherit}
+input[type=checkbox]{width:auto;margin:0 6px 0 0}label.check{color:var(--text);margin-bottom:6px}
+button{background:var(--raise);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px 11px;font:inherit;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--act);color:#0b1a26;border:0;font-weight:600;width:100%;padding:10px}
+:focus-visible{outline:2px solid var(--act);outline-offset:1px}
+.pair{display:flex;gap:8px}.pair>*{flex:1;min-width:0}.pair button{flex:none;margin-top:4px}
+.item{display:block;width:100%;text-align:left;margin-bottom:6px}
+.item small{display:block;color:var(--dim)}
+.row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.row b{min-width:24px;height:24px;line-height:24px;text-align:center;border-radius:12px;color:#111;font-size:13px}
+.row{flex-wrap:wrap}.row input{margin:0;flex:1}.hintName{margin-left:32px;padding:3px 9px;font-size:13px;color:var(--act)}.row span{flex:1}
+[hidden]{display:none!important}
+#message{padding:10px 16px;border-top:1px solid var(--line);font-size:13px;min-height:42px}#message.bad{color:var(--bad)}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:flex}
+#board{flex:1;min-width:0;position:relative;overflow:hidden;background:#0b0d0e}
+#board canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#board.pick canvas{cursor:crosshair}
+#credit{position:absolute;right:0;bottom:0;padding:2px 8px;font-size:11px;background:#000a;color:#dfe5ea}#credit a{color:inherit}
+#map{flex:1;min-width:0;background:#d9dde0;color:#111}#map.pick{cursor:crosshair}
+#stage.split #map{border-left:1px solid var(--line)}
+#hint{padding:10px 16px;background:var(--raise);font-size:15px}#hint.ask{background:var(--now);color:#111;font-weight:600}
+#bar{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+#bar input{flex:1;margin:0;padding:0}#bar select{width:auto;margin:0}
+#play{min-width:92px;background:var(--ok);color:#0c1a0f;border:0;font-weight:700}
+#time{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:92px;text-align:right}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+th,td{padding:0;text-align:center;border:1px solid var(--line)}th{color:var(--dim);font-weight:600;padding:5px 2px}
+th i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:4px;font-style:normal}
+td button{width:100%;border:0;border-radius:0;background:none;padding:6px 0}td button.on{background:var(--act);color:#0b1a26;font-weight:700}
+td.none{color:#59636c}
+.names{columns:2;font-size:13px;margin:8px 0 0}.names div{break-inside:avoid}
+</style>
+</head>
+<body>
+<aside>
+  <nav><button data-step="1">1. Proyecto</button><button data-step="2">2. Calles</button><button data-step="3">3. Ver</button></nav>
+  <section class="pane" id="pane1">
+    <label>Proyecto<select id="project"></select></label>
+    <form id="form">
+      <div id="clientBox" class="pair"><label>Cliente<select id="client"></select></label><label id="newClient">Nombre del cliente<input id="clientName"></label></div>
+      <label>Nombre del proyecto<input id="name" required></label>
+      <label>Tipo<select id="type"><option value="roundabout">Glorieta</option><option value="street">Calle o cruce</option></select></label>
+      <label>Dirección, lugar o coordenada<div class="pair"><input id="address"><button type="button" id="search">Buscar</button></div></label>
+      <div id="results"></div>
+      <p class="dim" id="where"></p>
+      <button class="main">Guardar proyecto</button>
+    </form>
+    <div id="flights"></div>
+  </section>
+  <section class="pane" id="pane2" hidden>
+    <h1 id="title2"></h1><p class="dim">Relaciona el video con el mapa y pon el nombre real de cada calle.</p>
+    <h2>Puntos en común</h2><div id="points"></div><p class="dim" id="fit"></p>
+    <label class="check"><input type="checkbox" id="over">Ver el mapa encima de la foto</label>
+    <h2>Calles</h2><p class="dim">O es la entrada y D la salida de cada calle.</p><div id="streets"></div><datalist id="known"></datalist>
+    <p></p><button class="main" id="savePlace">Guardar y ver</button>
+  </section>
+  <section class="pane" id="pane3" hidden>
+    <h1 id="title3"></h1><p class="dim" id="summary"></p>
+    <h2>De dónde vienen y a dónde van</h2><div id="matrix"></div><div class="names" id="names"></div>
+    <div id="chosen"></div>
+    <h2>Mostrar</h2>
+    <div class="pair"><label>Color según<select id="paint"><option value="origin">Origen</option><option value="destination">Destino</option><option value="group">Tipo</option><option value="color">Color del vehículo</option></select></label>
+    <label>Vehículos<select id="group"><option value="">Todos</option><option value="ligeros">Ligeros</option><option value="pesados">Pesados</option><option value="dos_ruedas">Dos ruedas</option></select></label></div>
+    <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label>
+    <label class="check"><input type="checkbox" id="live">Contar solo hasta este momento</label>
+    <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
+    <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
+  </section>
+  <div id="message" role="status"></div>
+</aside>
+<main>
+  <div id="hint" hidden></div>
+  <div id="stage">
+    <div id="board" hidden><canvas id="canvas"></canvas><div id="credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div></div>
+    <div id="map"></div>
+  </div>
+  <div id="bar" hidden><button id="play">Correr</button><input id="seek" type="range" min="1" value="1" aria-label="Momento del análisis"><span id="time"></span>
+    <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="fitView">Ver todo</button></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/player.js"></script>
+<script src="/viewer_scene.js"></script>
+<script src="/viewer.js"></script>
+</body>
+</html>

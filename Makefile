@@ -26,7 +26,7 @@ need = $(foreach v,$(1),$(if $(strip $($(v))),,$(error falta $(v)=...; ejemplo e
 
 .DEFAULT_GOAL := help
 
-.PHONY: flights sweep mark analyze package count compare benchmark-follower test-fast check-pages check \
+.PHONY: flights sweep mark analyze package count compare viewer benchmark-follower test-fast check-pages check \
         help install setup run run-full run-aerial replay-aerial segment-video review-tracks test benchmark \
         validate-routes val-extract val-prelabel val-evaluate clean
 
@@ -56,11 +56,14 @@ count: ## 5. Cuenta autos en el navegador (FLIGHT REVIEW, PASS=1)
 compare: ## 6. Compara tu conteo con el del sistema (FLIGHT REVIEW, PASS=1)
 	$(call need,FLIGHT REVIEW)$(PYTHON) scripts/compare_counts.py --project "$(FLIGHT)" --review "$(REVIEW)" --pass $(PASS) $(ARGS)
 
+viewer: ## 7. Muestra los resultados sobre el mapa: ubicacion, calles y recorridos
+	$(PYTHON) scripts/viewer.py $(ARGS)
+
 # --- Mantenimiento ---
 test-fast: ## Toda la suite en paralelo
 	$(PYTHON) scripts/run_tests.py $(ARGS)
 
-check-pages: ## Abre las paginas de conteo y comparacion en Chrome y busca errores
+check-pages: ## Abre las paginas de conteo, comparacion y visor en Chrome y busca errores
 	$(PYTHON) scripts/check_pages.py $(ARGS)
 
 check: test-fast check-pages ## Pruebas y paginas, antes de un PR
