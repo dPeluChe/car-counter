@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 
-const PAINT = 0xffffff, GLASS = 0x1b2733, RUBBER = 0x17191b, LAMP = 0xfff3c4, BRAKE = 0xb3202a, STEEL = 0x8f979e, SKIN = 0x3a3f46;
+const PAINT = 0xffffff, GLASS = 0x1b2733, RUBBER = 0x17191b, LAMP = 0xfff3c4, BRAKE = 0xb3202a, STEEL = 0x8f979e;
 
 function part(geometry, tone, x, y, z) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry, c = new THREE.Color(tone), n = g.attributes.position.count;
@@ -32,7 +32,7 @@ export const MODELS = {
   bus: {length: 11.5, width: 2.55, parts: () => [box(PAINT, 11.5, 2.5, 2.55, 0, 1.75), box(GLASS, 10.4, .85, 2.6, -.25, 2.15), box(GLASS, .08, 1.3, 2.3, 5.76, 2), box(0xf1f3f4, 11.3, .14, 2.4, 0, 3.07),
     box(STEEL, 2.4, .28, 1.5, -2, 3.26), ...wheels(.5, [3.7, -3.4], 1.1), ...lamps(5.78, -5.78, .95, .9)]},
   bike: {length: 2.1, width: .8, parts: () => [wheel(.32, .14, .75, 0), wheel(.32, .14, -.75, 0), box(PAINT, 1.05, .32, .32, .05, .72), box(GLASS, .75, .12, .3, -.4, .92), box(STEEL, .08, .08, .8, .55, 1.08),
-    box(SKIN, .34, .62, .48, -.25, 1.25), part(new THREE.IcosahedronGeometry(.17, 0), PAINT, -.15, 1.72, 0), box(LAMP, .06, .14, .16, .72, .88)]},
+    box(PAINT, .34, .62, .48, -.25, 1.25), part(new THREE.IcosahedronGeometry(.17, 0), PAINT, -.15, 1.72, 0), box(LAMP, .06, .14, .16, .72, .88)]},
 };
 export const geometryOf = kind => build(MODELS[kind].parts());
 

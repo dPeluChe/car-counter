@@ -22,7 +22,7 @@ PLACE_FILE, MAP_FILE = "ubicacion.json", "mapa-osm.json"
 POSITIONS, JOURNEYS = "observaciones.csv", "recorridos.json"
 EARTH = 6371008.8
 MIN_POINTS, PERSPECTIVE_POINTS = 3, 6
-MAP_RADIUS, STREET_REACH = 350, 30
+MAP_RADIUS = 350
 OVERPASS = "https://overpass-api.de/api/interpreter"
 KEPT_TAGS = ("name", "highway", "tunnel", "oneway", "lanes", "building", "building:levels", "height", "leisure", "landuse",
              "natural")
@@ -118,7 +118,7 @@ def load_place(ref, root=None):
             "zones": saved.get("zones", [])}
 
 
-def _checked_align(align):
+def checked_align(align):
     """Empate a mano: píxel donde cae la ubicación del proyecto, giro en grados y metros por píxel."""
     if not align:
         return None
@@ -140,7 +140,7 @@ def save_place(ref, body, root=None):
         raise ValueError("una zona necesita al menos tres esquinas")
     folder, _ = projects.load(require_flight(ref), root)
     projects.write_json(folder, PLACE_FILE, {"points": points, "streets": streets, "zones": zones,
-                                             "align": _checked_align(body.get("align"))})
+                                             "align": checked_align(body.get("align"))})
 
 
 def to_meters(lat, lon, origin):
@@ -240,23 +240,3 @@ def site_map(ref, root=None, download=None):
     saved = {"attribution": "© OpenStreetMap contributors", "ways": ways, "monuments": _monuments(payload)}
     projects.write_json(folder, MAP_FILE, saved)
     return saved
-
-
-def _distance(point, a, b):
-    side = b - a
-    t = np.clip(np.dot(point - a, side) / max(np.dot(side, side), 1e-9), 0, 1)
-    return float(np.linalg.norm(a + t * side - point))
-
-
-def suggest_streets(marks, georef, ways, origin):
-    """{calle: nombre OSM más cercano a sus líneas}; vacío donde no hay una vía con nombre cerca."""
-    named = [(way["tags"]["name"], np.array([to_meters(*p, origin) for p in way["line"]]))
-             for way in ways if way["tags"].get("name") and way["tags"].get("highway")]
-    found = {}
-    for mark in marks:
-        middle = _project(np.array(georef["matrix"]), np.mean(mark["line"], axis=0)[None])[0]
-        near = min(((_distance(middle, a, b), name) for name, line in named for a, b in zip(line, line[1:])),
-                   default=(math.inf, None))
-        if near[0] <= STREET_REACH and near < found.get(str(mark["street"]), (math.inf, "")):
-            found[str(mark["street"])] = near
-    return {street: name for street, (_, name) in found.items()}

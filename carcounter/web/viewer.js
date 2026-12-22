@@ -8,14 +8,15 @@ const guard = task => async (...args) => { try { say(""); await task(...args); }
 function go(step) {
   if (V.exporting) return say("Espera a que termine el video o cancélalo.", true);
   if (step > 1 && !V.scene) return say("Primero abre un análisis del proyecto.", true);
-  V.step = step; V.playing = false; V.pending = null;
+  say(""); V.step = step; V.playing = false; V.pending = null;
   document.querySelectorAll("nav button").forEach(b => b.className = +b.dataset.step === step ? "on" : "");
-  [1, 2, 3].forEach(n => $("pane" + n).hidden = n !== step);
-  $("map").hidden = step === 3; $("board").hidden = step === 1; $("bar").hidden = step !== 3;
+  [1, 2, 3, 4].forEach(n => $("pane" + n).hidden = n !== step);
+  $("map").hidden = step >= 3; $("board").hidden = step === 1; $("bar").hidden = step < 3; document.querySelector("aside").classList.toggle("wide", step === 4);
+  if (step === 3) V.cell = V.chosen = null;
   $("stage").className = step === 2 ? "split" : ""; if (step === 2) setMode(V.place.points.length ? "points" : "hand"); $("hint").hidden = step !== 2;
   if (step > 1) { resize(); fitView(); }
   map?.invalidateSize();
-  if (step === 1) showPin(); if (step === 2) showPlace(); if (step === 3) showResults();
+  if (step === 1) showPin(); if (step === 2) showPlace(); if (step >= 3) showResults();
 }
 
 // 1. Proyecto
@@ -73,9 +74,22 @@ const query = () => `?ref=${encodeURIComponent(flight.ref)}&run=${encodeURICompo
 const placeOf = () => sendJson("/api/place" + query());
 async function openRun(f, a) {
   flight = f; run = a.id; const mine = ++turn;
-  say("Preparando el análisis; la primera vez tarda un par de minutos...");
-  const watch = setInterval(async () => { try { const {text} = await sendJson("/api/progress"); if (text && mine === turn) say("Preparando: " + text + "."); } catch { /* el envío principal avisa */ } }, 1500);
+  const show = at => { if (mine === turn) prepSteps(at); };
+  show({}); $("prep").hidden = false;
+  try { await loadRun(f, mine, show); } finally { if (mine === turn) $("prep").hidden = true; }
+}
+const PREP = [["video", "Leer el video"], ["foto", "Quitar los autos de la foto"], ["recorridos", "Ordenar los recorridos"], ["abrir", "Abrir la vista"]];
+function prepSteps({step, percent}) {
+  const now = PREP.findIndex(([key]) => key === step);
+  $("prepSteps").replaceChildren(...PREP.map(([, text], i) => {
+    const li = node("li", {className: i < now ? "done" : i === now ? "now" : "", textContent: text + (i === now && percent != null ? `: ${percent} %` : "")});
+    if (i === now && percent != null) li.append(node("progress", {max: 100, value: percent})); return li;
+  }));
+}
+async function loadRun(f, mine, show) {
+  const watch = setInterval(async () => { try { const at = await sendJson("/api/progress"); if (at.step) show(at); } catch { /* el envío principal avisa */ } }, 700);
   try { await sendJson("/api/prepare", {ref: f.ref, run}); } finally { clearInterval(watch); }
+  show({step: "abrir"});
   const scene = await sendJson("/api/scene" + query()), photo = new Image();
   photo.src = "/api/photo" + query(); await photo.decode();
   if (mine !== turn) return;
@@ -99,7 +113,7 @@ function placeHint() {
 }
 function showPlace() {
   $("title2").textContent = projectOf(ref).name;
-  const {points, georef, location, problem, suggested, ways} = V.place;
+  const {points, georef, location, problem, on_map: onMap, ways} = V.place;
   $("points").replaceChildren(...points.map((p, i) => { const e = georef?.errors[i], b = node("b", {textContent: i + 1}); b.style.background = "#ffd75e";
     return node("div", {className: "row"}, b, node("span", {textContent: e == null ? "Marcado" : `Error ${e} m`, style: e > 5 ? "color:var(--bad)" : ""}), node("button", {textContent: "Quitar", onclick: guard(() => keep(points.filter(q => q !== p)))})); }));
   const errors = georef?.errors.filter(e => e != null) || [];
@@ -107,9 +121,11 @@ function showPlace() {
   $("known").replaceChildren(...[...new Set(ways.map(w => w.tags.name).filter(Boolean))].sort().map(n => node("option", {value: n})));
   $("streets").replaceChildren(...Object.keys(V.scene.streets).sort((a, b) => a - b).map(n => { const b = node("b", {textContent: n}); b.style.background = color(n);
     const field = node("input", {value: V.place.streets[n] || "", placeholder: V.scene.streets[n], ariaLabel: `Nombre de la calle ${n}`}); field.setAttribute("list", "known"); field.dataset.street = n;
-    const row = node("div", {className: "row"}, b, field), s = suggested[n];
-    if (s && s !== field.value) row.append(node("button", {className: "hintName", textContent: "Usar " + s, title: "Nombre en OpenStreetMap", onclick: guard(async () => { field.value = s; await keep(V.place.points); })}));
-    field.onchange = guard(() => keep(V.place.points)); return row; }));
+    const row = node("div", {className: "row"}, b, field), enter = onMap["O" + n], leave = onMap["D" + n], s = enter || leave;
+    if (s && !sameName(s, field.value) && !sameName(leave, field.value)) row.append(node("button", {className: "hintName", textContent: "Usar " + s, title: "Nombre en OpenStreetMap", onclick: guard(async () => { field.value = s; await keep(V.place.points); })}));
+    field.onchange = guard(() => keep(V.place.points));
+    const note = !s ? "Sin una calle con nombre cerca en el mapa." : enter && leave && !sameName(enter, leave) ? `En el mapa se entra por ${enter} y se sale por ${leave}.` : sameName(s, field.value) ? "✓ Coincide con el mapa." : `En el mapa: ${s}.`;
+    return node("div", {}, row, node("p", {className: "dim onMap", textContent: V.paths ? note : ""})); }));
   $("zones").replaceChildren(...V.place.zones.map((z, i) => node("div", {className: "row"}, node("span", {textContent: `Zona ${i + 1}`}), node("button", {textContent: "Quitar", onclick: guard(async () => { V.place.zones = V.place.zones.filter(q => q !== z); await keep(points); })}))));
   overlay?.clearLayers();
   if (map) {
@@ -120,6 +136,7 @@ function showPlace() {
   const a = V.align; $("turn").value = a.turn; $("turnText").textContent = `${a.turn}°`; $("size").value = -Math.log(a.scale / firstScale()) / Math.LN2 * 100;
   placeHint(); request();
 }
+const plain = text => (text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(), sameName = (a, b) => plain(a) === plain(b);
 const names = () => Object.fromEntries([...document.querySelectorAll("[data-street]")].map(i => [i.dataset.street, i.value]));
 async function keep(points) { const place = await sendJson("/api/place", {ref: flight.ref, run, points, zones: V.place.zones, streets: names(), align: V.touched ? V.align : V.place.align}); V.pending = null; usePlace(place); showPlace(); }
 const mapClick = guard(async p => { if (V.step !== 2 || !V.pending) return; await keep([...V.place.points, {...V.pending, lat: p.lat, lon: p.lng}]); });
@@ -159,6 +176,15 @@ document.querySelectorAll("[data-mode]").forEach(b => b.onclick = guard(async ()
 function adjust(change) { V.align = {...V.align, ...change}; V.touched = true; $("turnText").textContent = `${V.align.turn}°`; usePlace(V.place); }
 $("turn").oninput = e => adjust({turn: +e.target.value});
 $("size").oninput = e => adjust({scale: firstScale() * 2 ** (-e.target.value / 100)});
+$("autoAlign").onclick = guard(async () => {
+  $("autoAlign").disabled = true; say("Empatando con los recorridos...");
+  try {
+    const {align, inside} = await sendJson("/api/align", {ref: flight.ref, run, align: V.align});
+    adjust(align); await keep([]);
+    const share = `${Math.round(100 * inside)} % de los recorridos cae dentro de una calle del mapa.`;
+    if (inside < .6) say(share + " Todavía no empata: acomódalo más cerca a mano y repite.", true); else say("Listo: " + share);
+  } finally { $("autoAlign").disabled = false; }
+});
 window.saveMap = guard(() => keep(V.place.points));
 $("turn").onchange = $("size").onchange = window.saveMap;
 window.grabMap = e => V.step === 2 && V.mode === "hand" && V.paths && !e.shiftKey ? {...V.align} : null;
@@ -166,22 +192,32 @@ window.moveMap = (from, dx, dy) => adjust({x: from.x + dx, y: from.y + dy});
 $("savePlace").onclick = guard(async () => { await keep(V.place.points); go(3); });
 
 // 3. Resultados
-const inGroup = v => !V.group || v.group === V.group;
+const inGroup = v => V.kinds[v.group] !== false;
 const counted = v => { const t = trip(v); return t && inGroup(v) && (!V.live || t.in <= V.frame); };
 const result = t => V.live && (t.out || t.end) > V.frame ? "open" : outcome(t);
 function showResults() {
-  $("title3").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = !V.paths || (V.back !== "map" && !V.solid);
+  $("title3").textContent = $("title4").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = !V.paths || (V.back !== "map" && !V.solid);
   V.shown = V.scene.vehicles.filter(v => inGroup(v) && (trip(v) || ((v.parked ? V.parked : V.others) && !inZone(v))));
   $("back").options[1].disabled = !V.paths; $("back").options[1].textContent = V.paths ? "Mapa de calles" : "Mapa de calles (falta relacionarlo en el paso 2)";
-  const streets = Object.keys(V.scene.streets).sort((a, b) => a - b);
-  $("names").replaceChildren(...streets.map(n => { const i = node("span", {textContent: n + " "}); i.style.cssText = `color:${color(n)};font-weight:700`; return node("div", {}, i, streetName(n)); }));
-  tally(); tick();
+  document.querySelectorAll("[data-live]").forEach(b => b.classList.toggle("on", !!b.dataset.live === V.live));
+  tallied = ""; tally(); tick();
+}
+// Entradas de cada calle hasta el momento, contra las de todo el análisis
+function drawProgress(all, streets) {
+  const whole = V.scene.vehicles.filter(v => trip(v) && inGroup(v)), from = (list, n) => list.filter(v => streetOf(trip(v).origin) === n).length;
+  const most = Math.max(1, ...streets.map(n => from(whole, n)));
+  $("progress").replaceChildren(...streets.map(n => {
+    const now = from(all, n), total = from(whole, n), fill = node("i"), dot = node("b", {textContent: n});
+    fill.style.cssText = `display:block;width:${100 * now / most}%;background:${color(n)}`; dot.style.color = color(n);
+    return node("div", {className: "flow"}, node("div", {}, dot, node("span", {textContent: streetName(n)}), node("b", {textContent: V.live ? `${now} de ${total}` : total})), node("div", {className: "bar"}, fill));
+  }));
 }
 let tallied = "";
 function tally() {
+  if (V.step !== 4) return;
   const all = V.scene.vehicles.filter(counted), cells = {}, streets = Object.keys(V.scene.streets).sort((a, b) => a - b), tos = [...streets, "lost", "open"];
   for (const v of all) { const t = trip(v), k = streetOf(t.origin) + ">" + result(t); cells[k] = (cells[k] || 0) + 1; }
-  const now = JSON.stringify([cells, V.cell, V.chosen, V.group, V.live]); if (now === tallied) return; tallied = now;
+  const now = JSON.stringify([cells, V.cell, V.chosen, V.kinds, V.live]); if (now === tallied) return; tallied = now;
   const sum = (from, to) => Object.entries(cells).reduce((n, [k, c]) => { const [f, t] = k.split(">"); return n + ((!from || f === from) && (!to || t === to) ? c : 0); }, 0);
   const cell = (from, to) => { const n = sum(from, to), on = V.cell && V.cell.from === from && V.cell.to === to;
     return n ? node("td", {}, node("button", {className: on ? "on" : "", textContent: n, onclick: () => { V.cell = on ? null : {from, to}; V.chosen = null; tally(); request(); }})) : node("td", {className: "none", textContent: "0"}); };
@@ -191,7 +227,8 @@ function tally() {
     ...streets.map(n => node("tr", {}, node("th", {title: streetName(n)}, head(n), "O" + n), ...tos.map(t => cell(n, t)), cell(n, null))),
     node("tr", {}, node("th", {textContent: "Total"}), ...tos.map(t => cell(null, t)), node("th", {textContent: all.length}))));
   const lost = sum(null, "lost"), open = sum(null, "open");
-  $("summary").textContent = `${all.length} vehículos entraron: ${all.length - lost - open} salieron, ${lost} perdieron el rastro y ${open} seguían ahí.`;
+  $("summary").textContent = `${all.length} vehículos entraron${V.live ? " hasta ahora" : ""}: ${all.length - lost - open} salieron, ${lost} perdieron el rastro y ${open} ${V.live ? "siguen" : "seguían"} ahí.`;
+  drawProgress(all, streets);
   $("chosen").replaceChildren();
   if (V.cell) $("chosen").append(node("h2", {textContent: "Vehículos de esa casilla"}), ...all.filter(v => (!V.cell.from || streetOf(trip(v).origin) === V.cell.from) && (!V.cell.to || result(trip(v)) === V.cell.to)).map(v => { const t = trip(v), end = outcome(t);
     const b = node("button", {className: "item", onclick: () => { V.chosen = V.chosen === v.id ? null : v.id; if (V.chosen) { V.frame = Math.max(1, t.in - 30); window.onTick(); } tally(); request(); }}, `Vehículo ${t.number}: ${streetName(streetOf(t.origin))} a ${t.destination ? streetName(end) : end === "lost" ? "rastro perdido" : "sin salir"}`, node("small", {textContent: `Entró a los ${frameClock(t.in, V.scene.fps)}${t.out ? " y tardó " + Math.round((t.out - t.in) / V.scene.fps) + " s" : ""}`}));
@@ -234,9 +271,10 @@ $("play").onclick = toggle; $("fitView").onclick = fitView;
 $("seek").oninput = e => { V.playing = false; V.frame = +e.target.value; tick(); request(); };
 $("speed").onchange = e => V.speed = +e.target.value;
 $("paint").onchange = e => { V.paint = e.target.value; request(); };
-$("group").onchange = e => { V.group = e.target.value; V.cell = V.chosen = null; showResults(); request(); };
+document.querySelectorAll("[data-kind]").forEach(c => c.onchange = () => { V.kinds[c.dataset.kind] = c.checked; V.cell = V.chosen = null; showResults(); request(); });
+$("arrows").onchange = e => { V.arrows = e.target.checked; request(); };
 $("back").onchange = e => { V.back = e.target.value; showResults(); request(); };
-$("live").onchange = e => { V.live = e.target.checked; tally(); };
+document.querySelectorAll("[data-live]").forEach(b => b.onclick = () => { V.live = !!b.dataset.live; showResults(); });
 $("parked").onchange = e => { V.parked = e.target.checked; showResults(); request(); };
 $("others").onchange = e => { V.others = e.target.checked; showResults(); request(); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(+b.dataset.step));

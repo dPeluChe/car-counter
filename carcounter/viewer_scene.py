@@ -167,13 +167,13 @@ def _read_video(path, first, count, boxes, report):
             if offset in keep:
                 views.append(cv2.warpAffine(image, motions[offset + 1], image.shape[1::-1],
                                             borderMode=cv2.BORDER_REPLICATE))
-            if offset % 900 == 0:
-                report(f"leyendo el video: {100 * offset // count} %")
+            if offset % 150 == 0:
+                report("video", 100 * offset // count)
     finally:
         capture.release()
     if not views:
         raise ValueError("no se pudo leer el video del análisis")
-    report("quitando los autos de la foto")
+    report("foto")
     # Por franjas: el cuadro completo multiplicaría la memoria por ocho
     strips = np.array_split(np.arange(views[0].shape[0]), 8)
     photo = np.vstack([empty_road([view[rows[0]:rows[-1] + 1] for view in views]) for rows in strips])
@@ -208,7 +208,7 @@ def ready(folder):
         return False
 
 
-def prepare(ref, run, root=None, report=lambda _text: None):
+def prepare(ref, run, root=None, report=lambda _step, _percent=None: None):
     """Carpeta con la escena lista; la crea si falta o es de otra versión."""
     folder = run_folder(ref, run, root)
     target = folder / "visor"
@@ -221,7 +221,7 @@ def prepare(ref, run, root=None, report=lambda _text: None):
         boxes = sampled_boxes(csv.DictReader(stream))
     motions, photo, colors = _read_video(Path(record["video"]), info["start_frame"], info["processed_frames"],
                                          boxes, report)
-    report("ordenando los recorridos")
+    report("recorridos")
     with open(folder / POSITIONS, newline="", encoding="utf-8") as stream:
         found = vehicles(csv.DictReader(stream), package["journeys"], interpolated(motions), colors)
     marks = (info.get("config_snapshot") or {}).get("street_marks") or {"streets": {}, "marks": []}

@@ -14,8 +14,9 @@ world.add(sun, sun.target, new THREE.HemisphereLight(0xe8f2fa, 0x77806f, 1.5));
 
 const paint = new THREE.MeshLambertMaterial({vertexColors: true, flatShading: true});
 const geometries = Object.fromEntries(Object.keys(MODELS).map(kind => [kind, geometryOf(kind)]));
+const cone = new THREE.ConeGeometry(1.35, 1.9, 3).rotateX(Math.PI), TOPS = {car: 1.5, pickup: 1.9, truck: 3.3, bus: 3.5, bike: 1.9};
 const pose = new THREE.Matrix4(), place = new THREE.Vector3(), spin = new THREE.Quaternion(), size = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tone = new THREE.Color(), FADE = new THREE.Color(0xaeb6bc);
-let built = null, group = null, fleet = {}, meters = 1, center = [0, 0], trail = null, trailKey = "", followed = null;
+let built = null, group = null, fleet = {}, meters = 1, center = [0, 0], trail = null, trailKey = "", arrows = null, followed = null;
 
 const ground = (x, y, h = 0) => new THREE.Vector3((x - center[0]) * meters, h, (y - center[1]) * meters);
 const add = (geometry, material, shadow = true) => { const m = new THREE.Mesh(geometry, material); m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
@@ -49,7 +50,7 @@ function buildings() {
     add(new THREE.ExtrudeGeometry(shape, {depth: high, bevelEnabled: false}).rotateX(-Math.PI / 2), material);
   }
 }
-function free(object) { object.traverse(o => { if (!Object.values(geometries).includes(o.geometry)) o.geometry?.dispose(); if (o.material && o.material !== paint) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); }); }
+function free(object) { object.traverse(o => { if (!Object.values(geometries).includes(o.geometry)) { if (o.geometry !== cone) o.geometry?.dispose(); } if (o.material && o.material !== paint) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); }); }
 
 function rebuild() {
   if (group) { world.remove(group); free(group); }
@@ -75,11 +76,13 @@ function rebuild() {
     const mesh = new THREE.InstancedMesh(geometries[kind], paint, fleet[kind].length);
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, tone); group.add(mesh); fleet[kind].mesh = mesh;
   }
+  arrows = new THREE.InstancedMesh(cone, new THREE.MeshBasicMaterial(), V.scene.vehicles.length);
+  arrows.frustumCulled = false; arrows.setColorAt(0, tone); group.add(arrows);
   const span = 125; Object.assign(sun.shadow.camera, {left: -span, right: span, top: span, bottom: -span, near: 10, far: 500}); sun.shadow.camera.updateProjectionMatrix(); sun.position.set(90, 170, 70);
 }
 
 function moveFleet() {
-  const shown = new Set(V.shown);
+  const shown = new Set(V.shown); let marked = 0;
   for (const [kind, list] of Object.entries(fleet)) {
     const model = MODELS[kind], clamp = (v, low, high) => Math.min(high, Math.max(low, v)); let n = 0;
     for (const v of list) {
@@ -88,12 +91,16 @@ function moveFleet() {
       pose.compose(place.copy(ground(p[0], p[1], .06)), spin.setFromAxisAngle(UP, -p[2]), size.set(long, (long + wide) / 2, wide));
       list.mesh.setMatrixAt(n, pose); tone.set(tint(v, V.frame)); if (!V.follow && !picked(v)) tone.lerp(FADE, .8);
       list.mesh.setColorAt(n++, tone);
+      const street = (V.follow || picked(v)) && cameFrom(v); if (!street) continue;
+      pose.compose(place.setY(TOPS[kind] * (long + wide) / 2 + 1.3), spin.identity(), size.setScalar(1));
+      arrows.setMatrixAt(marked, pose); arrows.setColorAt(marked++, tone.set(color(street)));
     }
     list.mesh.count = n; list.mesh.instanceMatrix.needsUpdate = list.mesh.instanceColor.needsUpdate = true;
   }
+  arrows.count = marked; arrows.instanceMatrix.needsUpdate = arrows.instanceColor.needsUpdate = true;
 }
 function drawTrails() {
-  const key = JSON.stringify([V.cell, V.chosen, V.group]); if (key === trailKey) return; trailKey = key;
+  const key = JSON.stringify([V.cell, V.chosen, V.kinds]); if (key === trailKey) return; trailKey = key;
   if (trail) { group.remove(trail); free(trail); trail = null; }
   if (!V.cell && !V.chosen) return;
   trail = new THREE.Group(); group.add(trail);

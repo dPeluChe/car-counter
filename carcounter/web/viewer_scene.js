@@ -2,10 +2,10 @@
 const $ = id => document.getElementById(id);
 // Okabe-Ito: se distinguen también con daltonismo
 const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7", "#0072b2", "#ffffff"];
-const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#f0e442"};
+const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#ff4df0"};
 const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", group: "", back: "photo", live: false, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
+  paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas");
 let ctx = canvas.getContext("2d"), dirty = false, last = 0;
 
@@ -86,12 +86,23 @@ function drawMap(alpha) {
     if (road.foot && casing) continue;
     ctx.strokeStyle = casing ? "#9aa2a8" : road.foot ? "#d3d6d0" : "#ffffff"; ctx.lineWidth = road.foot ? 2 : road.width + (casing ? 2 : 0); ctx.stroke(road.path);
   }
+  drawNames(); ctx.restore();
+}
+function drawNames() {
   ctx.fillStyle = "#333b42"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `600 ${13 / V.z}px system-ui`;
   for (const t of V.paths.labels) {
     ctx.save(); ctx.translate(...t.mid); ctx.rotate(Math.abs(t.turn) > Math.PI / 2 ? t.turn + Math.PI : t.turn);
     ctx.lineWidth = 3 / V.z; ctx.strokeStyle = "#ffffff"; ctx.strokeText(t.name, 0, 0); ctx.fillText(t.name, 0, 0); ctx.restore();
   }
-  ctx.restore();
+}
+
+// Para empatar: ejes delgados y contornos, que dejan ver los carriles de la foto debajo
+function drawGuide(alpha) {
+  if (!V.paths) return;
+  const u = 1 / V.z; ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2 * u; ctx.stroke(V.paths.buildings);
+  for (const [tone, wide] of [["#101418", 6], ["#39d5ff", 3]]) for (const road of V.paths.roads) if (!road.foot) { ctx.strokeStyle = tone; ctx.lineWidth = wide * u; ctx.stroke(road.path); }
+  ctx.globalAlpha = Math.min(1, 1.6 * alpha); drawNames(); ctx.restore();
 }
 
 function drawLines(labels) {
@@ -125,7 +136,7 @@ function picked(v) {
 }
 function tint(v, frame) {
   const t = trip(v);
-  if (V.paint === "color") return v.color;
+  if (V.paint === "color") return v.group === "dos_ruedas" ? GROUPS.dos_ruedas : v.color;
   if (V.paint === "group") return GROUPS[v.group] || GRAY;
   if (!t || frame < t.in) return GRAY;
   const to = outcome(t);
@@ -134,12 +145,18 @@ function tint(v, frame) {
 }
 function shape(v, fill) {
   const l = v.length, w = v.width, r = Math.min(w / 3, 2.5);
-  ctx.fillStyle = fill; ctx.strokeStyle = "#0009"; ctx.lineWidth = .8;
+  ctx.fillStyle = fill; ctx.strokeStyle = v.group === "dos_ruedas" ? GROUPS.dos_ruedas : "#0009"; ctx.lineWidth = v.group === "dos_ruedas" ? 1.6 : .8;
   ctx.beginPath(); ctx.roundRect(-l / 2, -w / 2, l, w, r); ctx.fill(); ctx.stroke();
   if (v.group === "dos_ruedas") return;
   ctx.fillStyle = "#16202acc";
   ctx.fillRect(l * (v.group === "pesados" ? .36 : .12), -w * .38, l * .1, w * .76);
   if (v.group !== "pesados") ctx.fillRect(-l * .34, -w * .34, l * .08, w * .68);
+}
+// Calle de entrada si ya entró y se pidió el marcador; si no, nada
+const cameFrom = v => { const t = trip(v); return V.arrows && t && V.frame >= t.in ? streetOf(t.origin) : null; };
+function arrow(street) {
+  ctx.beginPath(); ctx.moveTo(4.5, 0); ctx.lineTo(-3, -3.6); ctx.lineTo(-3, 3.6); ctx.closePath();
+  ctx.fillStyle = color(street); ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = .9; ctx.stroke();
 }
 function drawPath(v) {
   const t = trip(v), stop = t ? t.out || t.end : Infinity, from = t ? t.in : 0;
@@ -154,7 +171,7 @@ function drawVehicles() {
     const t = trip(v), p = spot(v, V.frame), on = picked(v);
     if (p) {
       ctx.save(); ctx.globalAlpha = on ? (t && (V.frame > (t.out || Infinity)) ? .6 : 1) : .18;
-      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); shape(v, tint(v, V.frame)); ctx.restore();
+      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) arrow(cameFrom(v)); ctx.restore();
     }
     if (t?.reason === "track_lost" && !t.destination && on && V.frame > t.end && V.frame < t.end + 90) {
       const q = v.path.slice(-3), s = 6 / V.z; ctx.globalAlpha = 1; ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 3 / V.z;
@@ -197,18 +214,18 @@ function paintAll(now) {
     window.onTick(); request();
   }
   last = V.playing ? now : 0;
-  if (V.solid && V.step === 3) V.solid.paint3d(); else render(canvas.width, canvas.height, devicePixelRatio || 1);
+  if (V.solid && V.step >= 3) V.solid.paint3d(); else render(canvas.width, canvas.height, devicePixelRatio || 1);
 }
 function render(w, h, d) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, w, h);
   const c = Math.cos(V.tilt) * V.z * d, s = Math.sin(V.tilt) * V.z * d;
   ctx.setTransform(c, s, -s, c, V.ox * d, V.oy * d);
-  const map = V.step === 3 && V.back === "map" && V.paths;
+  const map = V.step >= 3 && V.back === "map" && V.paths;
   if (map) drawMap(1); else ctx.drawImage(V.photo, 0, 0);
-  if (V.step === 2 && V.over && V.mode !== "zones") drawMap(V.over);
+  if (V.step === 2 && V.over && V.mode !== "zones") drawGuide(V.over);
   if (V.step === 2) drawZones();
   drawLines(false);
-  if (V.step === 3) drawVehicles();
+  if (V.step >= 3) drawVehicles();
   drawLines(true);
   if (V.step === 2 && V.mode === "points") drawPoints();
 }

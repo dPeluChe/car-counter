@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from carcounter import projects, viewer_data, viewer_scene
+from carcounter import projects, viewer_data, viewer_fit, viewer_scene
 from carcounter.viewer_export import Exporter
 
 ORIGIN = (20.0, -103.0)
@@ -89,14 +89,31 @@ def test_points_in_a_line_are_rejected():
         viewer_data.georeference([_place(x, 100) for x in (100, 500, 900)], ORIGIN)
 
 
-def test_streets_are_suggested_only_when_a_named_road_is_near():
+def test_each_line_gets_the_named_road_that_runs_its_way():
     points = [_place(x, y) for x, y in ((100, 100), (1800, 150), (900, 1000), (1700, 950))]
     georef = viewer_data.georeference(points, ORIGIN)
     ends = [_place(400, 300), _place(400, 700)]
-    ways = [{"tags": {"highway": "primary", "name": "Avenida Uno"}, "line": [[p["lat"], p["lon"]] for p in ends]},
+    ways = [{"tags": {"highway": "primary", "name": "Avenida Uno", "oneway": "yes"}, "line": [[p["lat"], p["lon"]] for p in ends]},
             {"tags": {"building": "yes", "name": "Edificio"}, "line": [[p["lat"], p["lon"]] for p in ends]}]
-    marks = [{"street": "1", "line": [[390, 480], [430, 480]]}, {"street": "2", "line": [[1500, 480], [1540, 480]]}]
-    assert viewer_data.suggest_streets(marks, georef, ways, ORIGIN) == {"1": "Avenida Uno"}
+    marks = [{"street": "1", "line": [[390, 480], [430, 480]], "kind": "O", "side": 1},
+             {"street": "1", "line": [[390, 480], [430, 480]], "kind": "D", "side": -1},
+             {"street": "2", "line": [[1500, 480], [1540, 480]], "kind": "O", "side": 1}]
+    assert viewer_fit.streets_on_map(marks, georef, ways, ORIGIN) == {"O1": "Avenida Uno"}
+
+
+def test_auto_align_recovers_the_map_from_the_trips():
+    place = viewer_data.aligned({"x": 900, "y": 500, "turn": 12, "scale": 0.25})
+    back = np.linalg.inv(place["matrix"])
+    ways, vehicles = [], []
+    for a, b in (((-200, 110), (200, 110)), ((130, 180), (130, -180)), ((-190, -40), (60, -170))):
+        ends = [[ORIGIN[0] + math.degrees(n / viewer_data.EARTH),
+                 ORIGIN[1] + math.degrees(e / viewer_data.EARTH / math.cos(math.radians(ORIGIN[0])))] for e, n in (a, b)]
+        ways.append({"tags": {"highway": "primary", "oneway": "yes", "lanes": "1"}, "line": ends})
+        path = viewer_data._project(back, np.linspace(a, b, 260))
+        vehicles += [{"path": np.c_[path * 10, np.zeros(260)].ravel().tolist()}] * 3
+    found, inside = viewer_fit.auto_align(vehicles, ways, ORIGIN, {"x": 915, "y": 480, "turn": 8, "scale": 0.26})
+    assert inside > .95 and abs(found["turn"] - 12) < 1 and abs(found["scale"] - .25) < .005
+    assert math.dist((found["x"], found["y"]), (900, 500)) < 10
 
 
 def test_map_is_downloaded_once_and_only_with_the_coordinate(root):

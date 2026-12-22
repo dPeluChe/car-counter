@@ -33,7 +33,13 @@ button.main{background:var(--act);color:#0b1a26;border:0;font-weight:600;width:1
 [hidden]{display:none!important}
 #message{padding:10px 16px;border-top:1px solid var(--line);font-size:13px;min-height:42px}#message.bad{color:var(--bad)}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
-#stage{flex:1;min-height:0;display:flex}
+#stage{flex:1;min-height:0;display:flex;position:relative}
+#prep{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;background:#0b0d0ed9;animation:late .2s .4s backwards}#prep[hidden]{display:none}@keyframes late{from{opacity:0}}
+#prep>div{width:min(420px,88%);padding:24px 28px;background:var(--raise);border-radius:10px}#prep h2{margin:0 0 12px;font-size:20px;color:inherit}
+#prepSteps{list-style:none;margin:0 0 14px;padding:0;font-size:16px}#prepSteps li{padding:7px 0;color:var(--dim)}#prepSteps li::before{content:"○";display:inline-block;width:26px}
+#prepSteps .now{color:inherit;font-weight:600}#prepSteps .now::before{content:"●";color:var(--act)}#prepSteps .done::before{content:"✓";color:var(--ok)}#prepSteps progress{display:block;width:100%;margin-top:8px;accent-color:var(--act)}
+nav button{padding-left:4px;padding-right:4px;white-space:nowrap;font-size:14px}
+.kinds{display:flex;gap:14px;flex-wrap:wrap}.two{color:#ff8cf5}.onMap{margin:-4px 0 10px;font-size:13px}
 #board{flex:1;min-width:0;position:relative;overflow:hidden;background:#0b0d0e}
 #board canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #board.pick canvas{cursor:crosshair}
@@ -53,12 +59,14 @@ td.none{color:#59636c}
 .modes{margin-bottom:12px}.modes button{margin:0;flex:1}.modes .on{border-color:var(--act);color:var(--act);font-weight:600}input[type=range]{padding:0}
 .switch{display:flex}.switch button{border-radius:0}.switch .on,#follow.on{background:var(--act);color:#0b1a26;font-weight:700}#cameras{white-space:nowrap}
 .path{display:block;overflow-wrap:anywhere}#exported{margin:10px 0}#exported a{color:var(--act)}#newZone.on{border-color:var(--act);color:var(--act)}
-.names{columns:2;font-size:13px;margin:8px 0 0}.names div{break-inside:avoid}
+.flow{margin-bottom:10px;font-size:14px}.flow>div{display:flex;gap:8px}.flow span{flex:1}.flow b{font-variant-numeric:tabular-nums}
+.flow .bar{height:8px;margin-top:4px;background:var(--line);border-radius:4px;overflow:hidden}.flow .bar i{height:100%;border-radius:4px}
+#summary{font-size:15px;font-variant-numeric:tabular-nums}@media(min-width:1100px){aside.wide{width:460px;flex-basis:460px}}
 </style>
 </head>
 <body>
 <aside>
-  <nav><button data-step="1">1. Proyecto</button><button data-step="2">2. Calles</button><button data-step="3">3. Ver</button></nav>
+  <nav><button data-step="1">1. Proyecto</button><button data-step="2">2. Calles</button><button data-step="3">3. Ver</button><button data-step="4">4. Resultados</button></nav>
   <section class="pane" id="pane1">
     <label>Proyecto<select id="project"></select></label>
     <form id="form">
@@ -77,7 +85,7 @@ td.none{color:#59636c}
     <h2>Empatar el mapa con la foto</h2>
     <div class="pair modes"><button data-mode="hand">Girar y mover</button><button data-mode="points">Con puntos</button></div>
     <div id="hand"><label>Girar <span id="turnText"></span><input type="range" id="turn" min="-180" max="180" step="0.5"></label>
-    <label>Tamaño del mapa<input type="range" id="size" min="-100" max="100" step="0.5"></label></div>
+    <label>Tamaño del mapa<input type="range" id="size" min="-100" max="100" step="0.5"></label><button id="autoAlign">Empatar con los recorridos</button><p class="dim">Acomoda el mapa usando por dónde pasaron los autos. Déjalo primero más o menos en su lugar.</p></div>
     <div id="byPoints"><div id="points"></div><p class="dim" id="fit"></p></div>
     <label>Qué tanto se ve el mapa<input type="range" id="over" min="0" max="100" value="55"></label>
     <h2>Zonas que no se muestran</h2><p class="dim">Oculta estacionamientos en la vista. No cambia el conteo.</p><div id="zones"></div><button id="newZone">Dibujar zona</button>
@@ -85,20 +93,27 @@ td.none{color:#59636c}
     <p></p><button class="main" id="savePlace">Guardar y ver</button>
   </section>
   <section class="pane" id="pane3" hidden>
-    <h1 id="title3"></h1><p class="dim" id="summary"></p>
-    <h2>De dónde vienen y a dónde van</h2><div id="matrix"></div><div class="names" id="names"></div>
-    <div id="chosen"></div>
+    <h1 id="title3"></h1>
     <h2>Mostrar</h2>
     <div class="pair"><label>Color según<select id="paint"><option value="origin">Origen</option><option value="destination">Destino</option><option value="group">Tipo</option><option value="color">Color del vehículo</option></select></label>
-    <label>Vehículos<select id="group"><option value="">Todos</option><option value="ligeros">Ligeros</option><option value="pesados">Pesados</option><option value="dos_ruedas">Dos ruedas</option></select></label></div>
-    <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label>
+    <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label></div>
+    <div class="kinds"><label class="check"><input type="checkbox" data-kind="ligeros" checked>Ligeros</label><label class="check"><input type="checkbox" data-kind="pesados" checked>Pesados</label><label class="check two"><input type="checkbox" data-kind="dos_ruedas" checked>Dos ruedas</label></div>
+    <label class="check"><input type="checkbox" id="arrows" checked>Triángulo con el color de su entrada</label>
     <label class="check" id="buildBox" hidden><input type="checkbox" id="buildings" checked>Edificios</label>
-    <label class="check"><input type="checkbox" id="live">Contar solo hasta este momento</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
     <label class="check"><input type="checkbox" id="parked">Estacionados</label>
     <h2>Exportar video</h2><p class="dim">Sale con los colores, el fondo y el acercamiento que tienes ahora.</p>
     <label>Velocidad<select id="exportSpeed"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
     <button id="export">Exportar video</button><div id="exported"></div>
+    <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
+  </section>
+  <section class="pane" id="pane4" hidden>
+    <h1 id="title4"></h1>
+    <div class="pair modes"><button data-live="1">Hasta este momento</button><button data-live="">Todo el análisis</button></div>
+    <p id="summary"></p>
+    <h2>Avance por calle</h2><div id="progress"></div>
+    <h2>De dónde vienen y a dónde van</h2><p class="dim">Haz clic en un número para ver esos vehículos.</p><div id="matrix"></div>
+    <div id="chosen"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
   </section>
   <div id="message" role="status"></div>
@@ -108,6 +123,7 @@ td.none{color:#59636c}
   <div id="stage">
     <div id="board" hidden><canvas id="canvas"></canvas><canvas id="solid" hidden></canvas><div id="credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div></div>
     <div id="map"></div>
+    <div id="prep" role="status" hidden><div><h2>Preparando el análisis</h2><ol id="prepSteps"></ol><p class="dim">Solo la primera vez. Después abre de inmediato.</p></div></div>
   </div>
   <div id="bar" hidden><div class="switch"><button data-view="2" class="on">2D</button><button data-view="3">3D</button></div><button id="play">Correr</button><input id="seek" type="range" min="1" value="1" aria-label="Momento del análisis"><span id="time"></span>
     <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="fitView">Ver todo</button><span id="cameras" hidden><button data-look="drone">Dron</button> <button data-look="top">Desde arriba</button> <button id="follow">Seguir</button></span></div>
