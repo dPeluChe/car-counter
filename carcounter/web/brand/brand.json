@@ -1,0 +1,11 @@
+{
+  "name": "Iteris",
+  "tagline": "Laboratorio de producto e IA en Guadalajara, México",
+  "contact": "hello@iteris.tech · iteris.tech",
+  "legal": "Iteris (iteris.tech) es un laboratorio de software en Guadalajara, México. Sin relación con Iteris, Inc., la empresa de movilidad inteligente.",
+  "logo": "logo.svg",
+  "text_font": "inter-var.woff2",
+  "label_font": "ibm-plex-mono-400.woff2",
+  "font_link": "https://fonts.googleapis.com/css2?family=Sora:wght@700&text=ITERIS&display=swap",
+  "colors": {"cover": "#06080f", "panel": "#0c1020", "line": "#1a2140", "body": "#c8cee0", "muted": "#8892b0", "accent": "#f97316", "ink": "#0c1020"}
+}

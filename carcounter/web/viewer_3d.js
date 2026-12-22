@@ -17,7 +17,7 @@ const paint = new THREE.MeshLambertMaterial({vertexColors: true, flatShading: tr
 const geometries = Object.fromEntries(Object.keys(MODELS).map(kind => [kind, geometryOf(kind)]));
 geometries.chip = chip();
 const pose = new THREE.Matrix4(), place = new THREE.Vector3(), spin = new THREE.Quaternion(), size = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tone = new THREE.Color(), FADE = new THREE.Color(0xaeb6bc);
-let built = null, group = null, fleet = {}, meters = 1, center = [0, 0], trail = null, trailKey = null, chips = null, followed = null;
+let built = null, group = null, fleet = {}, meters = 1, center = [0, 0], trail = null, trailKey = null, chips = null, beacon = null, followed = null;
 
 const ground = (x, y, h = 0) => new THREE.Vector3((x - center[0]) * meters, h, (y - center[1]) * meters);
 const add = (geometry, material, shadow = true) => { const m = new THREE.Mesh(geometry, material); m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
@@ -55,6 +55,15 @@ function buildings() {
 }
 function free(object) { object.traverse(o => { if (!Object.values(geometries).includes(o.geometry)) o.geometry?.dispose(); if (o.material && o.material !== paint) { o.material.map?.dispose(); o.material.dispose(); } o.dispose?.(); }); }
 
+// Señal del vehículo activo: aro en la ficha, aro en el piso y haz de luz
+function beam() {
+  const lit = (geometry, opacity = 1) => { const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({color: NEON, transparent: true, opacity, depthWrite: opacity === 1, side: THREE.DoubleSide, toneMapped: false})); m.renderOrder = 2; return m; };
+  const g = new THREE.Group();
+  g.ring = lit(new THREE.TorusGeometry(1.3, .14, 6, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6));
+  g.light = lit(new THREE.CylinderGeometry(.95, .55, 9, 6, 1, true).translate(0, 4.6, 0), .38);
+  g.floor = lit(new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2));
+  g.add(g.ring, g.light, g.floor); return g;
+}
 function rebuild() {
   if (group) { world.remove(group); free(group); }
   group = new THREE.Group(); world.add(group); trail = null; trailKey = null;
@@ -80,11 +89,12 @@ function rebuild() {
   }
   chips = new THREE.InstancedMesh(geometries.chip, paint, V.scene.vehicles.length);
   chips.frustumCulled = false; chips.setColorAt(0, tone); group.add(chips);
+  beacon = beam(); group.add(beacon);
   const span = 125; Object.assign(sun.shadow.camera, {left: -span, right: span, top: span, bottom: -span, near: 10, far: 500}); sun.shadow.camera.updateProjectionMatrix(); sun.position.set(90, 170, 70);
 }
 
 function moveFleet() {
-  const shown = new Set(V.shown); let marked = 0; chips.userData.now = [];
+  const shown = new Set(V.shown); let marked = 0; chips.userData.now = []; beacon.visible = false;
   for (const [kind, list] of Object.entries(fleet)) {
     const model = MODELS[kind], clamp = (v, low, high) => Math.min(high, Math.max(low, v)), now = list.mesh.userData.now = [], [ahead, roof, grow] = ROOF[kind];
     for (const v of list) {
@@ -94,8 +104,12 @@ function moveFleet() {
       const on = picked(v) || V.traced.has(v.id), n = now.push(v) - 1;
       list.mesh.setMatrixAt(n, pose); tone.set(tint(v, V.frame)); if (!V.follow && !on) tone.lerp(FADE, .8);
       list.mesh.setColorAt(n, tone);
-      const street = (V.follow || on) && cameFrom(v); if (!street) continue;
+      const active = v.id === V.chosen;
+      if (active) { beacon.floor.position.copy(place).setY(.3); beacon.floor.quaternion.copy(spin); beacon.floor.scale.set(model.length * long / 2 + 1.1, 1, model.width * wide / 2 + 1); }
+      const street = (V.follow || on) && cameFrom(v); if (!street && !active) continue;
       place.x += Math.cos(p[2]) * ahead * long; place.z += Math.sin(p[2]) * ahead * long; place.y += roof * (long + wide) / 2;
+      if (active) { beacon.visible = true; beacon.light.visible = !V.follow; for (const m of [beacon.ring, beacon.light]) { m.position.copy(place); m.position.y += .1; m.quaternion.copy(spin); m.scale.setScalar(grow); } }
+      if (!street) continue;
       pose.compose(place, spin, size.setScalar(V.traced.has(v.id) ? grow * 1.35 : grow));
       chips.setMatrixAt(marked, pose); chips.setColorAt(marked, tone.set(color(street))); chips.userData.now[marked++] = v;
     }
@@ -150,6 +164,13 @@ export function render3d(w, h, d) {
   const key = [w, h, d].join();
   if (key !== sized) { sized = key; renderer.setPixelRatio(d); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   draw(); return solid;
+}
+// Toma para la portada: sin mover la cámara de quien está viendo
+export function snapshot(w, h) {
+  render3d(w, h, 1);
+  const from = camera.position.clone(), to = orbit.target.clone();
+  camera.position.set(-20, 74, 126); orbit.target.set(0, 0, 6); orbit.update(); draw();
+  camera.position.copy(from); orbit.target.copy(to); orbit.update(); return solid;
 }
 export function paint3d() {
   const r = $("board").getBoundingClientRect(); render3d(r.width, r.height, Math.min(devicePixelRatio || 1, 1.5));

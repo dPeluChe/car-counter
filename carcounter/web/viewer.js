@@ -276,11 +276,13 @@ window.onBoardClick = (x, y) => {
 };
 const toggle = () => { if (V.frame >= V.scene.frames) V.frame = 1; V.playing = !V.playing; tick(); request(); };
 let solidView = null;
+async function openSolid() {
+  try { return solidView ||= await import("/viewer_3d.js"); } catch (e) { console.warn(e); throw new Error("No se pudo abrir la vista 3D: necesita internet y aceleración gráfica en el navegador."); }
+}
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = guard(async () => {
   const deep = b.dataset.view === "3";
-  if (deep && !solidView) {
-    say("Abriendo la vista 3D...");
-    try { solidView = await import("/viewer_3d.js"); } catch (e) { console.warn(e); throw new Error("No se pudo abrir la vista 3D: necesita internet y aceleración gráfica en el navegador."); }
+  if (deep && !V.seen3d) {
+    say("Abriendo la vista 3D..."); await openSolid(); V.seen3d = true;
     V.paint = $("paint").value = "color"; say("Arrastra para girar, rueda para acercar y botón derecho para mover. Clic en un vehículo: dibujar su recorrido.");
   }
   V.solid = deep ? solidView : null; setFollow(false);

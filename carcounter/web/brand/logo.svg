@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" width="320" height="80" role="img" aria-label="ITERIS">
+  <title>ITERIS</title>
+  <!-- Isotipo -->
+  <g class="iteris-isotipo">
+    <g fill="none" stroke-linecap="round">
+      <path class="iteris-arc iteris-arc-1" d="M64 12a37 37 0 1 1-48 0" stroke="#F97316" stroke-width="2.4"/>
+      <path class="iteris-arc iteris-arc-2" d="M58 58a26 26 0 1 1 0-36" stroke="#8B5CF6" stroke-width="2"/>
+      <path class="iteris-arc iteris-arc-3" d="M27 51a17 17 0 1 1 26 0" stroke="#F97316" stroke-width="1.7"/>
+      <path class="iteris-arc iteris-arc-4" d="M36 33a8 8 0 1 1 0 14" stroke="#8B5CF6" stroke-width="1.5"/>
+    </g>
+    <circle class="iteris-core" cx="40" cy="40" r="2.5" fill="currentColor"/>
+    <circle class="iteris-dot iteris-dot-1" cx="16.5" cy="12.5" r="2" fill="#F97316"/>
+    <circle class="iteris-dot iteris-dot-2" cx="58" cy="22" r="1.5" fill="#8B5CF6"/>
+    <circle class="iteris-dot iteris-dot-3" cx="53" cy="51" r="1.5" fill="#F97316"/>
+    <circle class="iteris-dot iteris-dot-4" cx="36" cy="47" r="1.5" fill="#8B5CF6"/>
+  </g>
+  <!-- Wordmark -->
+  <text class="iteris-wordmark" x="100" y="40" font-family="Sora, system-ui, sans-serif" font-size="56" font-weight="700" letter-spacing="-2" fill="currentColor" dominant-baseline="central">ITERIS</text>
+</svg>
