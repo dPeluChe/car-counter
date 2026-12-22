@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Estudio de aforo - {{site}}</title>
+<title>Conteo vehicular - {{site}}</title>
 {{brand_link}}
 <style>
 :root{--cover:#10141c;--panel:#181e2a;--line:#2b3446;--body:#c8cee0;--muted:#8892b0;--accent:#f97316;--ink:#10141c;--text:#3c4460;--soft:#67708c;--rule:#dde1ea}
@@ -56,12 +56,12 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 
 <section class="page cover">
   <div class="logo">{{brand_logo}}</div>
-  <p class="label" data-edit>Estudio de aforo y movimientos direccionales</p>
+  <p class="label" data-edit>Sistema de conteo vehicular / Avance de resultados</p>
   <h1 data-edit>{{site}}</h1>
   <p class="where" data-edit>{{address}}</p>
   <img src="{{image_portada}}" alt="Vista 3D del sitio con los vehículos detectados">
-  <div class="facts"><div><p class="label">Preparado para</p><p data-edit>{{client}}</p></div><div><p class="label">Video analizado</p><p data-edit>{{duration}}</p></div><div><p class="label">Fecha del reporte</p><p data-edit>{{date}}</p></div></div>
-  <div class="tag"><span data-edit>{{brand_tagline}}</span><span data-edit>{{brand_contact}}</span></div>
+  <div class="facts"><div><p class="label">Presentado a</p><p data-edit>{{client}}</p></div><div><p class="label">Video analizado</p><p data-edit>{{duration}}</p></div><div><p class="label">Fecha del reporte</p><p data-edit>{{date}}</p></div></div>
+  <div class="tag"><span data-edit>Desarrollado por {{brand_name}}. {{brand_tagline}}</span><span data-edit>{{brand_contact}}</span></div>
 </section>
 
 <section class="page">
@@ -100,12 +100,12 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 <section class="page">
   <p class="label">Alcance y método</p>
   <h2 data-edit>Cómo se obtuvieron estos datos</h2>
-  <p data-edit>Un sistema de visión por computadora detectó y siguió cada vehículo en un video aéreo, y registró cuándo cruzó las líneas de entrada y salida de cada calle.</p>
+  <p data-edit>{{brand_name}} desarrolla un sistema de conteo vehicular con visión por computadora. A partir de un video aéreo, detecta y sigue cada vehículo y registra cuándo cruza las líneas de entrada y salida de cada calle. Este documento presenta el avance con un caso real y muestra el tipo de resultados que puede entregar.</p>
   <h3>Alcance</h3>
   <dl>
     <dt>Tramo analizado</dt><dd data-edit>{{duration}}, {{window}}.</dd>
     <dt>Tipo de conteo</dt><dd data-edit>Automático, sin corregir por una persona.</dd>
-    <dt>Uso</dt><dd data-edit>Muestra de demostración. El tramo es corto y puede no incluir ciclos completos de semáforo, por lo que no debe extrapolarse a vehículos por hora o por día.</dd>
+    <dt>Uso</dt><dd data-edit>Ejemplo de resultados, no un estudio de aforo definitivo. El tramo es corto y puede no incluir ciclos completos de semáforo, por lo que no debe extrapolarse a vehículos por hora o por día.</dd>
   </dl>
   <h3>Cómo leer los resultados</h3>
   <dl>
