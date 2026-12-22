@@ -21,7 +21,7 @@ footer{border-top:1px solid var(--line)}
 .exits{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .exits button{text-align:left}.exits b{color:var(--d)}.exits .on{outline:2px solid var(--d)}
 .more{display:flex;flex-wrap:wrap;gap:6px}.more>*{font-size:12px}
-.more select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px}
+.more select,#speed{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px}
 #why{display:flex;gap:6px;margin-top:8px}#why input{flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 8px;font:inherit}
 [hidden]{display:none!important}
 #list{flex:1;overflow:auto;border-top:1px solid var(--line);padding:6px 8px}
@@ -42,7 +42,6 @@ svg{user-select:none;-webkit-user-select:none}
 #bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 #bar input{flex:1;min-width:80px}#time{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim)}
 #play{min-width:96px;background:var(--o);color:#0c1a0f;border:0;font-weight:700}
-.speed .on{background:var(--text);color:#111}
 </style>
 </head>
 <body>
@@ -73,7 +72,7 @@ svg{user-select:none;-webkit-user-select:none}
     <button data-step="-1" title="Flecha izquierda">◀ cuadro</button><button data-step="1" title="Flecha derecha">cuadro ▶</button>
     <input id="seek" type="range" min="1" value="1" aria-label="Momento del video">
     <span id="time"></span>
-    <span class="speed"><button data-speed="0.25">¼x</button> <button data-speed="0.5">½x</button> <button data-speed="1">1x</button> <button data-speed="2">2x</button></span>
+    <select id="speed" aria-label="Velocidad" title="Velocidad"><option value="0.25">¼x</option><option value="0.5">½x</option><option value="1">1x</option><option value="1.5">1.5x</option><option value="2">2x</option><option value="2.5">2.5x</option><option value="3">3x</option><option value="3.5">3.5x</option><option value="4">4x</option></select>
     <button id="fit">Ver todo</button>
   </div>
 </main>
@@ -301,8 +300,8 @@ $("view").addEventListener("wheel", e => {
 $("play").onclick = toggle; $("fit").onclick = () => fit(true); video.onpause = video.onplay = draw;
 $("seek").oninput = e => { video.pause(); go(+e.target.value); };
 document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { video.pause(); go(frame + +b.dataset.step); });
-const speed = x => { video.playbackRate = x; document.querySelectorAll("[data-speed]").forEach(b => b.className = +b.dataset.speed === x ? "on" : ""); };
-document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => speed(+b.dataset.speed));
+const speed = x => { video.playbackRate = x; $("speed").value = x; };
+$("speed").onchange = e => { speed(+e.target.value); e.target.blur(); };
 $("stepCount").onclick = () => { video.pause(); mode = "count"; key = null; dropTrail(); fit(); go(Math.min(limit(), Math.max(1, ...s.vehicles.map(v => v.entry_frame)))); };
 $("stepFollow").onclick = () => { mode = "follow"; key = null; fit(); if (video.playbackRate < 1) speed(1); nextCar(); };
 $("noExit").onclick = () => settle("no_exit");
