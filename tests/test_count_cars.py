@@ -273,7 +273,31 @@ def test_dim_motorcycle_wins_over_the_bright_car_beside_it():
     assert np.allclose(now.original(find_vehicle(now, (322, 109))[0]), (322, 114), atol=2)
 
 
-def test_marker_stays_put_while_the_vehicle_is_stopped():
+def _with_clean_road(monkeypatch, road):
+    monkeypatch.setattr(RoadView, "_load", lambda self, _cache: road.floor[self._area].astype(np.float32))
+    return road
+
+
+def test_marker_does_not_stick_to_the_crosswalk(monkeypatch):
+    class Crosswalk(_Road):
+        def __init__(self):
+            super().__init__()
+            for x in range(84, 132, 8):
+                self.floor[84:118, x:x + 4] = 235
+
+        def frame(self, number):
+            image = self.floor.copy()
+            x = 100 + 2 * number
+            image[95:106, x - 12:x + 13] = 50
+            image[96:105, x + 2:x + 7] = 80
+            return image
+
+    follower = _follow(_with_clean_road(monkeypatch, Crosswalk()), (102, 100), [])
+    path = follower.advance(50)
+    assert follower.outcome is None and np.allclose(path[-1], (100 + 2 * 51, 100), atol=2)
+
+
+def test_marker_stays_put_while_the_vehicle_is_stopped(monkeypatch):
     class Queue(_Road):
         total_frames = 260
 
@@ -282,7 +306,7 @@ def test_marker_stays_put_while_the_vehicle_is_stopped():
             noise = np.random.default_rng(number).integers(0, 7, image.shape, np.uint8)
             return cv2.add(image, noise)
 
-    follower = _follow(Queue(), (103, 100), [])
+    follower = _follow(_with_clean_road(monkeypatch, Queue()), (103, 100), [])
     path = follower.advance(85)
     assert follower.stopped and np.ptp(np.array(path[-40:]), axis=0).max() < 1
     assert np.allclose(path[-1], (190, 100), atol=4)

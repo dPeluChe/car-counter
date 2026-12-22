@@ -99,7 +99,9 @@ Solo muestra tus propias marcas, nunca resultados del sistema.
 El marcador resta la calle vacía (`carcounter/road_view.py`) y compara la imagen
 del vehículo cuadro a cuadro; no usa detecciones ni recorridos del sistema. Es una ayuda: lo que se guarda son tus
 clics y tu confirmación. En calibración, con un solo clic llegó a la misma salida
-que el sistema en 53 de 60 pruebas, así que hay que vigilarlo.
+que el sistema en 79 de 80 autos de tres entradas; el otro empezó en el auto de al
+lado. Revisa el círculo antes de correr y no lo pierdas de vista
+(`make benchmark-follower`).
 
 La página marca sola como limítrofe a quien entra después del corte. No pregunta
 por los que ya se veían en el cuadro 1: se separan al reconciliar.

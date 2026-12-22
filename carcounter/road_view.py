@@ -8,6 +8,8 @@ import numpy as np
 SAMPLES, MARGIN = 300, 130
 STEADY, RUN_CREDIT, BINS = 12, 3, 32
 CONTRAST = 25
+# Diferencia con la calle desde la que un píxel empieza a ser, y ya es del todo, vehículo
+OPAQUE = (12, 35)
 
 
 def empty_road(views):
@@ -55,6 +57,7 @@ class RoadView:
         self._features = cv2.goodFeaturesToTrack(self._reference, 500, 0.01, 12)
         self._still = np.float64([[1, 0, 0], [0, 1, 0]])
         self.road = self._load(cache)
+        self.pavement = np.median(self.road.reshape(-1, 3), axis=0)
 
     def _cut(self, frame):
         return self.source.frame(frame)[self._area]
@@ -114,6 +117,17 @@ class RoadFrame:
         road = cv2.warpAffine(self.view.road, np.float32([[1, 0, -x], [0, 1, -y]]), size,
                               borderMode=cv2.BORDER_REPLICATE)
         return now - road, np.array((x, y), float)
+
+    def vehicles(self, center):
+        """(solo los vehículos, sin restarles lo pintado en el piso; diferencia con la calle vacía; esquina)."""
+        difference, corner = self.around(center)
+        x, y = corner.astype(int)
+        height, width = difference.shape[:2]
+        road = cv2.warpAffine(self.view.road, np.float32([[1, 0, -x], [0, 1, -y]]), (width, height),
+                              borderMode=cv2.BORDER_REPLICATE)
+        low, high = OPAQUE
+        solid = np.clip((np.abs(difference).max(axis=2, keepdims=True) - low) / (high - low), 0, 1)
+        return (solid * (difference + road - self.view.pavement)).astype(np.float32), difference, corner
 
 
 def find_vehicle(frame, point, reach=22, spread=7.0):
