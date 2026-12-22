@@ -5,7 +5,7 @@ const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#f0e442"};
 const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", group: "", back: "photo", live: false, others: true, over: false, cell: null, chosen: null, step: 1, pending: null, paths: null};
+  paint: "origin", group: "", back: "photo", live: false, others: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 let dirty = false, last = 0;
 
@@ -19,9 +19,17 @@ function resize() {
   if (!r.width) return;
   canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d); request();
 }
+// La foto se dibuja girada V.tilt radianes para que el norte quede arriba, igual que el mapa
+const swing = (x, y, a = V.tilt) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+const mapTurn = () => { const m = V.place?.georef?.matrix; return m ? Math.atan2(m[1][0], m[0][0]) : 0; };
+function alignMatrix({x, y, turn, scale}) {
+  const c = Math.cos(turn * RAD) * scale, s = Math.sin(turn * RAD) * scale;
+  return [[c, s, -c * x - s * y], [s, -c, -s * x + c * y], [0, 0, 1]];
+}
 function fitView() {
   const r = $("board").getBoundingClientRect(); if (!V.scene || !r.width) return;
-  const pts = V.scene.marks.flatMap(m => m.line), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), m = 70;
+  V.tilt = V.step === 2 && V.mode === "points" ? -mapTurn() : 0;
+  const all = V.scene.marks.flatMap(m => m.line), pts = all.map(p => swing(...p)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), m = 70;
   const [x0, x1, y0, y1] = pts.length ? [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...ys) - m, Math.max(...ys) + m] : [0, V.scene.size[0], 0, V.scene.size[1]];
   V.z = Math.min(r.width / (x1 - x0), r.height / (y1 - y0));
   V.ox = r.width / 2 - V.z * (x0 + x1) / 2; V.oy = r.height / 2 - V.z * (y0 + y1) / 2; request();
@@ -95,9 +103,10 @@ function drawLines(labels) {
     if (!labels) { ctx.strokeStyle = "#111"; ctx.lineWidth = 5 * u; line(a, b); ctx.strokeStyle = color(m.street); ctx.lineWidth = 3 * u; line(a, b); continue; }
     const at = [mid[0] + d[0] * out * away, mid[1] + d[1] * out * away];
     ctx.beginPath(); ctx.arc(...at, 13 * u, 0, 7); ctx.fillStyle = color(m.street); ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#111"; ctx.stroke();
-    ctx.fillStyle = "#111"; ctx.fillText(m.kind + m.street, ...at);
+    ctx.fillStyle = "#111"; upright(m.kind + m.street, ...at);
   }
 }
+function upright(text, x, y) { ctx.save(); ctx.translate(x, y); ctx.rotate(-V.tilt); ctx.fillText(text, 0, 0); ctx.restore(); }
 function line(a, b) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
 
 function spot(v, frame) {
@@ -160,7 +169,7 @@ function drawPoints() {
   all.forEach((p, i) => {
     ctx.strokeStyle = "#111"; ctx.lineWidth = 4 * u; line([p.x - 9 * u, p.y], [p.x + 9 * u, p.y]); line([p.x, p.y - 9 * u], [p.x, p.y + 9 * u]);
     ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 2 * u; line([p.x - 9 * u, p.y], [p.x + 9 * u, p.y]); line([p.x, p.y - 9 * u], [p.x, p.y + 9 * u]);
-    ctx.fillStyle = "#ffd75e"; ctx.beginPath(); ctx.arc(p.x + 15 * u, p.y - 13 * u, 9 * u, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.fillText(i + 1, p.x + 15 * u, p.y - 13 * u);
+    ctx.fillStyle = "#ffd75e"; ctx.beginPath(); ctx.arc(p.x + 15 * u, p.y - 13 * u, 9 * u, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; upright(i + 1, p.x + 15 * u, p.y - 13 * u);
   });
 }
 function paintAll(now) {
@@ -174,30 +183,32 @@ function paintAll(now) {
   last = V.playing ? now : 0;
   const d = devicePixelRatio || 1;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(V.z * d, 0, 0, V.z * d, V.ox * d, V.oy * d);
+  const c = Math.cos(V.tilt) * V.z * d, s = Math.sin(V.tilt) * V.z * d;
+  ctx.setTransform(c, s, -s, c, V.ox * d, V.oy * d);
   const map = V.step === 3 && V.back === "map" && V.paths;
   if (map) drawMap(1); else ctx.drawImage(V.photo, 0, 0);
-  if (V.step === 2 && V.over) drawMap(.45);
+  if (V.step === 2 && V.over) drawMap(V.over);
   drawLines(false);
   if (V.step === 3) drawVehicles();
   drawLines(true);
-  if (V.step === 2) drawPoints();
+  if (V.step === 2 && V.mode === "points") drawPoints();
 }
 
-const at = e => { const r = $("board").getBoundingClientRect(); return [(e.clientX - r.left - V.ox) / V.z, (e.clientY - r.top - V.oy) / V.z]; };
+const at = e => { const r = $("board").getBoundingClientRect(); return swing((e.clientX - r.left - V.ox) / V.z, (e.clientY - r.top - V.oy) / V.z, -V.tilt); };
 let drag = null;
-canvas.onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, ox: V.ox, oy: V.oy, moved: false}; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, ox: V.ox, oy: V.oy, moved: false, map: window.grabMap(e)}; canvas.setPointerCapture(e.pointerId); };
 canvas.onpointermove = e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (drag.moved && drag.map) return window.moveMap(drag.map, dx / V.z, dy / V.z);
   if (drag.moved) { V.ox = drag.ox + dx; V.oy = drag.oy + dy; request(); }
 };
-canvas.onpointerup = e => { const was = drag; drag = null; if (was && !was.moved) window.onBoardClick(...at(e)); };
+canvas.onpointerup = e => { const was = drag; drag = null; if (!was) return; if (!was.moved) window.onBoardClick(...at(e)); else if (was.map) window.saveMap(); };
 canvas.onpointercancel = () => drag = null;
 canvas.addEventListener("wheel", e => {
   e.preventDefault();
   const [x, y] = at(e), next = Math.max(.3, Math.min(12, V.z * Math.exp(-e.deltaY * .002)));
-  V.ox += x * (V.z - next); V.oy += y * (V.z - next); V.z = next; request();
+  const [sx, sy] = swing(x, y); V.ox += sx * (V.z - next); V.oy += sy * (V.z - next); V.z = next; request();
 }, {passive: false});
 new ResizeObserver(resize).observe($("board"));

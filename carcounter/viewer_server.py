@@ -39,6 +39,8 @@ class Studies:
             found["georef"] = viewer_data.georeference(place["points"], origin)
         except ValueError as error:
             found["problem"] = str(error)
+        if not found["georef"] and place["align"] and origin[0] is not None:
+            found["georef"] = viewer_data.aligned(place["align"])
         if found["georef"] and found["ways"]:
             marks = json.loads(self.file(ref, run, viewer_scene.SCENE))["marks"]
             found["suggested"] = viewer_data.suggest_streets(marks, found["georef"], found["ways"], origin)

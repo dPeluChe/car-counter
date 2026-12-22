@@ -118,7 +118,7 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 `make viewer` muestra resultados ya procesados; nunca cambia un análisis ni un conteo. Tres pasos:
 
 1. **Proyecto.** Alta o edición (nombre, tipo) y ubicación: se busca la dirección o se pega la coordenada. Al guardar se descargan una vez las calles y edificios de la zona (`mapa-osm.json` en el proyecto). A OpenStreetMap solo se envía el texto buscado o la coordenada.
-2. **Calles.** Se marcan puntos que se vean en la foto y en el mapa, y se confirma el nombre de cada calle. Queda en `ubicacion.json` del vuelo, porque cada captura tiene otro encuadre. Con 3 puntos se relaciona; con 4 o más se mide el error de cada uno sin usarlo en el ajuste; con 6 o más se corrige también la perspectiva.
+2. **Calles.** El mapa aparece encima de la foto: se gira, se mueve y se cambia de tamaño hasta empatar (`align`). Si hace falta más precisión, se marcan puntos que se vean en ambos, con la foto ya girada al norte; con 3 o más, los puntos reemplazan al empate a mano. Al final se confirma el nombre de cada calle. Queda en `ubicacion.json` del vuelo, porque cada captura tiene otro encuadre. Con 3 puntos se relaciona; con 4 o más se mide el error de cada uno sin usarlo en el ajuste; con 6 o más se corrige también la perspectiva.
 3. **Ver.** Vehículos en movimiento sobre la foto sin autos o sobre el mapa, con filtros y matriz origen-destino en la que cada número abre sus vehículos.
 
 - Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.

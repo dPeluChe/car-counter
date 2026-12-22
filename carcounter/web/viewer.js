@@ -11,7 +11,7 @@ function go(step) {
   document.querySelectorAll("nav button").forEach(b => b.className = +b.dataset.step === step ? "on" : "");
   [1, 2, 3].forEach(n => $("pane" + n).hidden = n !== step);
   $("map").hidden = step === 3; $("board").hidden = step === 1; $("bar").hidden = step !== 3;
-  $("stage").className = step === 2 ? "split" : ""; $("hint").hidden = step !== 2;
+  $("stage").className = step === 2 ? "split" : ""; if (step === 2) setMode(V.place.points.length ? "points" : "hand"); $("hint").hidden = step !== 2;
   if (step > 1) { resize(); fitView(); }
   map?.invalidateSize();
   if (step === 1) showPin(); if (step === 2) showPlace(); if (step === 3) showResults();
@@ -65,7 +65,7 @@ $("address").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("
 $("form").onsubmit = e => { e.preventDefault(); guard(async () => {
   const saved = await sendJson("/api/project", {ref: ref || null, client: $("client").value || null, client_name: $("clientName").value, name: $("name").value, site_type: $("type").value, location: {address: $("address").value, ...(pin || {})}});
   await loadCatalog(saved.ref); say("Proyecto guardado.");
-  if (pin) { say("Proyecto guardado. Descargando sus calles de OpenStreetMap..."); const {ways} = await sendJson("/api/map", {ref}); say(`Proyecto guardado con ${ways} calles y edificios del mapa.`); if (V.scene) setPlace(await placeOf()); }
+  if (pin) { say("Proyecto guardado. Descargando sus calles de OpenStreetMap..."); const {ways} = await sendJson("/api/map", {ref}); say(`Proyecto guardado con ${ways} calles y edificios del mapa.`); if (V.scene) usePlace(await placeOf()); }
 })(); };
 
 const query = () => `?ref=${encodeURIComponent(flight.ref)}&run=${encodeURIComponent(run)}`;
@@ -78,15 +78,19 @@ async function openRun(f, a) {
   const scene = await sendJson("/api/scene" + query()), photo = new Image();
   photo.src = "/api/photo" + query(); await photo.decode();
   if (mine !== turn) return;
-  Object.assign(V, {scene, photo, frame: 1, cell: null, chosen: null}); setPlace(await placeOf());
-  say(""); go(V.place.georef ? 3 : V.place.location.lat == null ? 3 : 2);
+  Object.assign(V, {scene, photo, frame: 1, cell: null, chosen: null, touched: false}); const place = await placeOf(), ready = !!place.georef; usePlace(place);
+  say(""); go(ready ? 3 : V.place.location.lat == null ? 3 : 2);
 }
 
 // 2. Calles y puntos en común
 function placeHint() {
   const n = V.place.points.length, ask = !!V.pending;
+  if (V.mode === "hand" && V.place.location.lat != null) {
+    $("hint").textContent = !V.paths ? "Este proyecto no tiene su mapa descargado: guárdalo otra vez en el paso 1." : "Gira el mapa y arrástralo hasta que sus calles queden sobre las de la foto. Rueda: acercar. Mayúsculas y arrastrar: mover la foto.";
+    $("hint").className = $("board").className = ""; return;
+  }
   $("hint").textContent = V.place.location.lat == null ? "Primero ubica el proyecto en el paso 1." : ask ? `Ahora haz clic en ese mismo punto en el mapa.`
-    : n < 4 ? `Haz clic en la foto sobre algo que también se vea en el mapa, como la punta de un camellón. Llevas ${n} de 4.` : "Puedes agregar más puntos para mejorar el ajuste, repartidos alrededor. La foto puede estar girada respecto al mapa.";
+    : n < 4 ? `Haz clic en la foto sobre algo que también se vea en el mapa, como la punta de un camellón. Llevas ${n} de 4.` : "Puedes agregar más puntos para mejorar el ajuste, repartidos alrededor.";
   $("hint").className = ask ? "ask" : ""; $("board").className = ask ? "" : "pick"; $("map").className = $("map").className.replace(" pick", "") + (ask ? " pick" : "");
 }
 function showPlace() {
@@ -96,7 +100,6 @@ function showPlace() {
     return node("div", {className: "row"}, b, node("span", {textContent: e == null ? "Marcado" : `Error ${e} m`, style: e > 5 ? "color:var(--bad)" : ""}), node("button", {textContent: "Quitar", onclick: guard(() => keep(points.filter(q => q !== p)))})); }));
   const errors = georef?.errors.filter(e => e != null) || [];
   $("fit").textContent = problem || (!georef ? "Con 3 puntos se relaciona; con 4 o más también se mide el error." : errors.length ? `Error típico ${[...errors].sort((a, b) => a - b)[errors.length >> 1]} m. Un píxel mide ${georef.meters_per_pixel.toFixed(2)} m.` : "Relacionado. Agrega otro punto para medir el error.");
-  $("over").disabled = !V.paths;
   $("known").replaceChildren(...[...new Set(ways.map(w => w.tags.name).filter(Boolean))].sort().map(n => node("option", {value: n})));
   $("streets").replaceChildren(...Object.keys(V.scene.streets).sort((a, b) => a - b).map(n => { const b = node("b", {textContent: n}); b.style.background = color(n);
     const field = node("input", {value: V.place.streets[n] || "", placeholder: V.scene.streets[n], ariaLabel: `Nombre de la calle ${n}`}); field.setAttribute("list", "known"); field.dataset.street = n;
@@ -109,12 +112,45 @@ function showPlace() {
     if (georef) for (const m of V.scene.marks) L.polyline(m.line.map(p => toPlace(...p)), {color: color(m.street), weight: 6}).bindTooltip(m.kind + m.street).addTo(overlay);
     if (location.lat != null && !points.length) map.setView([location.lat, location.lon], 18);
   }
+  const a = V.align; $("turn").value = a.turn; $("turnText").textContent = `${a.turn}°`; $("size").value = -Math.log(a.scale / firstScale()) / Math.LN2 * 100;
   placeHint(); request();
 }
 const names = () => Object.fromEntries([...document.querySelectorAll("[data-street]")].map(i => [i.dataset.street, i.value]));
-async function keep(points) { const place = await sendJson("/api/place", {ref: flight.ref, run, points, streets: names()}); V.pending = null; setPlace(place); showPlace(); }
+async function keep(points) { const place = await sendJson("/api/place", {ref: flight.ref, run, points, streets: names(), align: V.touched ? V.align : V.place.align}); V.pending = null; usePlace(place); showPlace(); }
 const mapClick = guard(async p => { if (V.step !== 2 || !V.pending) return; await keep([...V.place.points, {...V.pending, lat: p.lat, lon: p.lng}]); });
-$("over").onchange = e => { V.over = e.target.checked; request(); };
+$("over").oninput = e => { V.over = e.target.value / 100; request(); };
+
+// Empate a mano: el mapa gira y crece alrededor de la ubicación del proyecto
+const middle = list => [...list].sort((a, b) => a - b)[list.length >> 1];
+const firstScale = () => 4.6 / (middle(V.scene.vehicles.filter(v => v.group === "ligeros").map(v => v.length)) || 18);
+function usePlace(place) {
+  if (!V.touched) {
+    const pts = V.scene.marks.flatMap(m => m.line), mean = i => pts.length ? pts.reduce((n, p) => n + p[i], 0) / pts.length : V.scene.size[i] / 2;
+    V.align = place.align || {x: mean(0), y: mean(1), turn: 0, scale: firstScale()};
+  }
+  if (place.location.lat != null && place.points.length < 3) place.georef = {matrix: alignMatrix(V.align), errors: [], meters_per_pixel: V.align.scale};
+  setPlace(place);
+}
+function setMode(mode) {
+  V.mode = mode; V.pending = null;
+  document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  $("hand").hidden = mode !== "hand"; $("byPoints").hidden = mode === "hand"; $("map").hidden = mode === "hand"; $("stage").className = mode === "hand" ? "" : "split";
+}
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = guard(async () => {
+  if (b.dataset.mode === "hand" && V.place.points.length >= 3) {
+    const m = V.place.georef.matrix, home = toPixel(V.place.location.lat, V.place.location.lon);
+    V.align = {x: home[0], y: home[1], turn: +(Math.atan2(m[1][0], m[0][0]) / RAD).toFixed(1), scale: V.place.georef.meters_per_pixel}; V.touched = true;
+    say("Para ajustar a mano quité los puntos; el mapa quedó donde estaba."); await keep([]);
+  }
+  setMode(b.dataset.mode); resize(); fitView(); map?.invalidateSize(); showPlace();
+}));
+function adjust(change) { V.align = {...V.align, ...change}; V.touched = true; $("turnText").textContent = `${V.align.turn}°`; usePlace(V.place); }
+$("turn").oninput = e => adjust({turn: +e.target.value});
+$("size").oninput = e => adjust({scale: firstScale() * 2 ** (-e.target.value / 100)});
+window.saveMap = guard(() => keep(V.place.points));
+$("turn").onchange = $("size").onchange = window.saveMap;
+window.grabMap = e => V.step === 2 && V.mode === "hand" && V.paths && !e.shiftKey ? {...V.align} : null;
+window.moveMap = (from, dx, dy) => adjust({x: from.x + dx, y: from.y + dy});
 $("savePlace").onclick = guard(async () => { await keep(V.place.points); go(3); });
 
 // 3. Resultados
@@ -155,7 +191,7 @@ function tick() {
 }
 window.onTick = tick;
 window.onBoardClick = (x, y) => {
-  if (V.step === 2) { if (V.place.location.lat == null) return; V.pending = {x, y}; placeHint(); return request(); }
+  if (V.step === 2) { if (V.mode === "hand") return; if (V.place.location.lat == null) return; V.pending = {x, y}; placeHint(); return request(); }
   const near = V.shown.map(v => [spot(v, V.frame), v]).filter(([p]) => p).map(([p, v]) => [Math.hypot(p[0] - x, p[1] - y), v]).sort((a, b) => a[0] - b[0])[0];
   V.chosen = near && near[0] < 12 && near[1].id !== V.chosen ? near[1].id : null;
   const t = V.chosen && trip(near[1]);

@@ -70,6 +70,18 @@ def test_a_misplaced_point_has_the_largest_error():
     assert errors.index(max(errors)) == 2 and max(errors) > 20
 
 
+def test_hand_alignment_matches_the_same_camera_and_is_saved(root):
+    align = {"x": 1000, "y": 520, "turn": math.degrees(0.3), "scale": 0.25}
+    viewer_data.save_place(FLIGHT, {"points": [], "streets": {}, "align": align}, root)
+    found = viewer_data.aligned(viewer_data.load_place(FLIGHT, root)["align"])
+    home, other = _place(1000, 520), _place(1500, 200)
+    got = viewer_data._project(np.array(found["matrix"]), np.array([[1000, 520], [1500, 200]]))
+    here = np.array(viewer_data.to_meters(other["lat"], other["lon"], (home["lat"], home["lon"])))
+    assert got[0] == pytest.approx([0, 0], abs=1e-6) and got[1] == pytest.approx(here, abs=0.1)
+    with pytest.raises(ValueError):
+        viewer_data.save_place(FLIGHT, {"align": {**align, "scale": 0}}, root)
+
+
 def test_points_in_a_line_are_rejected():
     with pytest.raises(ValueError, match="en línea"):
         viewer_data.georeference([_place(x, 100) for x in (100, 500, 900)], ORIGIN)

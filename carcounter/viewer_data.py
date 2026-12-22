@@ -114,7 +114,17 @@ def load_place(ref, root=None):
         saved = json.loads((folder / PLACE_FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         saved = {}
-    return {"points": saved.get("points", []), "streets": saved.get("streets", {})}
+    return {"points": saved.get("points", []), "streets": saved.get("streets", {}), "align": saved.get("align")}
+
+
+def _checked_align(align):
+    """Empate a mano: píxel donde cae la ubicación del proyecto, giro en grados y metros por píxel."""
+    if not align:
+        return None
+    clean = {key: float(align[key]) for key in ("x", "y", "turn", "scale")}
+    if not all(map(math.isfinite, clean.values())) or not 0.001 < clean["scale"] < 10:
+        raise ValueError("empate inválido")
+    return clean
 
 
 def save_place(ref, body, root=None):
@@ -125,7 +135,7 @@ def save_place(ref, body, root=None):
     streets = {str(int(key)): str(name).strip()[:80] for key, name in (body.get("streets") or {}).items()
                if str(name).strip()}
     folder, _ = projects.load(require_flight(ref), root)
-    projects.write_json(folder, PLACE_FILE, {"points": points, "streets": streets})
+    projects.write_json(folder, PLACE_FILE, {"points": points, "streets": streets, "align": _checked_align(body.get("align"))})
 
 
 def to_meters(lat, lon, origin):
@@ -164,6 +174,14 @@ def georeference(points, origin):
                       round(float(np.linalg.norm(_project(other, pixels[index:index + 1])[0] - meters[index])), 1))
     return {"matrix": matrix.tolist(), "errors": errors,
             "meters_per_pixel": round(float(math.sqrt(abs(np.linalg.det(matrix[:2, :2])))), 4)}
+
+
+def aligned(align):
+    """La misma relación que georeference, desde el empate a mano; sin error medido."""
+    cos, sin, scale = math.cos(math.radians(align["turn"])), math.sin(math.radians(align["turn"])), align["scale"]
+    linear = scale * np.array([[cos, sin], [sin, -cos]])
+    moved = -linear @ [align["x"], align["y"]]
+    return {"matrix": np.vstack([np.c_[linear, moved], [0, 0, 1]]).tolist(), "errors": [], "meters_per_pixel": scale}
 
 
 def _trim(payload):
