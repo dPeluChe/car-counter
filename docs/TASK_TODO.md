@@ -28,6 +28,8 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 **P0 · Criterio del responsable.** Nunca habrá ciclos completos largos: el sistema toma el video que se entregue, con su duración.
 
 - [ ] Por zona, registrar el cuadro y hora del primer vehículo observado como inicio de medición y el último como fin. El informe declara la ventana efectiva de cada acceso.
+- [ ] **La demora no es un límite.** Con tráfico, un vehículo puede tardar minutos en salir. El seguimiento posterior a la admisión continúa hasta que salgan todos los admitidos o termine el video entregado, no un tramo fijo (hoy 4500 cuadros en los paquetes de validación).
+- [ ] Separar en el reporte «no salió antes de terminar el video» (inconcluso, revisión manual) de «se perdió el rastro» (error del sistema), y mostrar cuánto tardó cada recorrido.
 - [ ] Mismo flujo para una calle (dos sentidos, carriles, giros) además de glorieta. El tipo de sitio decide la plantilla de zonas y de reporte.
 
 ## TODO-067 · Ubicación con OpenStreetMap `added: 2026-12-21`

@@ -91,6 +91,8 @@ Solo muestra tus propias marcas, nunca resultados del sistema.
    confirmar. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
    en el correcto. También puedes elegir la salida por su número, «No se ve salir»
    o «No estoy seguro».
+   No hay límite de tiempo: si hay tráfico, espera a que salga. Usa «No se ve
+   salir» solo cuando el video termine con el auto todavía dentro.
 3. **Terminar y revisar** cierra la pasada y dice qué autos faltan.
 
 El marcador resta la calle vacía (`carcounter/road_view.py`) y compara la imagen
