@@ -73,7 +73,41 @@ mide es la coincidencia entre anotadores y luego contra el sistema.
 
 Estos casos se analizan aparte; no se borran ni se fuerzan.
 
-## Flujo con la herramienta
+## Contar en el navegador (recomendado)
+
+```
+env/bin/python scripts/count_cars.py --project <cliente>/<proyecto>/<vuelo> \
+  --review <paquete> --pass N
+```
+
+Se abre una página con el video. Todo se guarda solo y al reabrir continúa.
+Solo muestra tus propias marcas, nunca resultados del sistema.
+
+1. **Contar.** Corre el video y haz clic en cada auto cuando cruza la línea
+   verde. Se detiene al terminar el minuto. Barra espaciadora: correr o pausar;
+   flechas: un cuadro; con Mayúsculas, diez.
+2. **Salidas.** La página encierra cada auto en un círculo. Presiona Correr y un
+   marcador lo sigue; si el círculo está en otro, haz clic en el correcto. Al cruzar una salida, el video se detiene: confirma con el botón,
+   con Enter o con un clic en el auto. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
+   en el correcto. También puedes elegir la salida por su número, «No se ve salir»
+   o «No estoy seguro».
+   No hay límite de tiempo: si hay tráfico, espera a que salga. Usa «No se ve
+   salir» solo cuando el video termine con el auto todavía dentro.
+3. **Terminar y revisar** cierra la pasada y dice qué autos faltan.
+
+El marcador resta la calle vacía (`carcounter/road_view.py`) y compara la imagen
+del vehículo cuadro a cuadro; no usa detecciones ni recorridos del sistema. Es una ayuda: lo que se guarda son tus
+clics y tu confirmación. En calibración, con un solo clic llegó a la misma salida
+que el sistema en 53 de 60 pruebas, así que hay que vigilarlo.
+
+La página marca sola como limítrofe a quien entra después del corte. No pregunta
+por los que ya se veían en el cuadro 1: se separan al reconciliar.
+
+La ventana anterior, descrita abajo, sigue disponible para carril, clase visible
+y paquetes sin calles marcadas. Ambas guardan el mismo archivo: no las abras a la
+vez.
+
+## Ventana cuadro a cuadro
 
 ```
 env/bin/python scripts/annotate_minute.py --project <cliente>/<proyecto>/<vuelo> \
@@ -119,3 +153,17 @@ actual si te equivocaste de objeto.
 Si el clip se ve borroso en la ventana, recuerda que las coordenadas se
 guardan a resolución completa aunque la ventana esté escalada; amplía la
 ventana si necesitas más detalle.
+
+## Comparar con el sistema
+
+Con la pasada cerrada:
+
+```
+env/bin/python scripts/compare_counts.py --project <cliente>/<proyecto>/<vuelo> \
+  --review <paquete> --pass 1
+```
+
+Amarillo es tu conteo y azul el recorrido del sistema. Primero aparecen las
+diferencias. Puedes corregir el tipo de un vehículo o decir quién tiene razón; se
+guarda en `referencia-pasada-1.comparacion.json` y tu pasada no cambia. Quien
+vaya a hacer otra pasada del mismo tramo no debe abrir esta página antes.

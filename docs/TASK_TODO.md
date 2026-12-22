@@ -28,6 +28,8 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 **P0 · Criterio del responsable.** Nunca habrá ciclos completos largos: el sistema toma el video que se entregue, con su duración.
 
 - [ ] Por zona, registrar el cuadro y hora del primer vehículo observado como inicio de medición y el último como fin. El informe declara la ventana efectiva de cada acceso.
+- [ ] **La demora no es un límite.** Con tráfico, un vehículo puede tardar minutos en salir. El seguimiento posterior a la admisión continúa hasta que salgan todos los admitidos o termine el video entregado, no un tramo fijo (hoy 4500 cuadros en los paquetes de validación).
+- [ ] Separar en el reporte «no salió antes de terminar el video» (inconcluso, revisión manual) de «se perdió el rastro» (error del sistema), y mostrar cuánto tardó cada recorrido.
 - [ ] Mismo flujo para una calle (dos sentidos, carriles, giros) además de glorieta. El tipo de sitio decide la plantilla de zonas y de reporte.
 
 ## TODO-067 · Ubicación con OpenStreetMap `added: 2026-12-21`
@@ -60,6 +62,7 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 **P0 · Primera demostración funcional.** Reutilizar `scripts/annotate_minute.py`, `scripts/review_access_journeys.py` y los recorridos exportados de TODO-041 y TODO-045. Diseñar el flujo para operar sin terminal ni edición de CSV.
 
 - [ ] Abrir un paquete y comprobar clip, perfil, corrida y límites. Mostrar acceso, grupo, intervalo de admisión, seguimiento posterior y cuadro original. Alternar reproducción lenta, pausa, avance y retroceso por cuadro, zoom y salto a una marca. Conservar las coordenadas originales.
+- [x] Conteo ciego en el navegador: `scripts/count_cars.py` corre el video, registra entradas con un clic, sigue cada auto con un marcador visual propio (`carcounter/visual_follower.py`, sin datos del sistema) y pide confirmar la salida. Mismo CSV y sello que el anotador.
 - [ ] En **conteo ciego**, mostrar solo video y geometría neutra. Un botón o tecla registra cada entrada con clave propia y cuadro. Permitir deshacer, cambiar grupo, marcar controles, destino o último avistamiento y continuar una sesión. Ocultar predicciones, recuentos automáticos y la otra pasada. Distinguir conteo simple de entradas y referencia de trayectorias con controles suficientes.
 - [ ] En **revisión asistida**, mostrar total original, revisados, pendientes y total corregido por separado. Abrir un total para recorrer sus casos. Un clic salta al video antes del cruce, con accesos directos a entrada, controles, huecos y cierre. Permitir ocultar trazos y ver el clip continuo, incluidos intervalos sin detecciones.
 - [ ] Confirmar, descartar un falso positivo, señalar duplicado o cambio de identidad, corregir clase o destino y **agregar un omitido desde un cuadro cualquiera**. Guardar motivo, autor, fecha, cuadro y valor anterior y nuevo. Permitir deshacer y reanudar sin duplicar cambios. Conservar intactos las predicciones, la evidencia y las pasadas ciegas.
@@ -73,6 +76,9 @@ Las dos pasadas de TODO-028 pueden avanzar con el anotador existente. Reutilizar
 
 - [ ] Aplicar al verificar las mismas dimensiones, cuadros y corte de admisión que al evaluar. Rechazar en modo oficial el paquete incompleto, las coordenadas fuera de imagen y las sesiones pendientes. Incluir la regresión de un control con X igual o mayor al ancho.
 - [ ] Comparar A y B sin predicciones. Mostrar ambas marcas sobre el video sincronizado, diferencias en cuadros, controles, clase y destino, entradas sin pareja y empates. Sugerir correspondencias uno a uno sin usar destino ni exigir claves iguales. Permitir corregir el emparejamiento, conservar dos vehículos próximos o dejar el caso indeterminado con motivo.
+- [x] Comparar una pasada humana con la corrida base en el navegador: `scripts/compare_counts.py` (`carcounter/count_comparison.py`). Cuenta los autos visibles en el cuadro 1 que cruzaron la línea después, igual que la página de conteo.
+- [ ] Llevar esa regla al evaluador oficial, que todavía aparta los recorridos `present_at_start` y los reporta como omitidos.
+- [ ] Incluir motos y pesados: los paquetes actuales solo admiten `ligeros`.
 - [ ] Generar una tercera referencia con historial reversible y vínculo a ambas fuentes. El revisor resuelve o justifica cada discrepancia y firma alcance, fecha y huellas. Solo una acción humana puede establecer `reviewed=true`. Conservar A y B. Una referencia modificada requiere nueva versión y firma.
 - [ ] Después del cierre, abrir la comparación humano, base y recuperación con las mismas tolerancias y filtros. Mostrar aciertos, omisiones, sobrantes, errores de destino o identidad y casos sin evidencia. Abrir el video desde cualquier diferencia. Separar entradas, continuidad de identidad y aforo por ruta. Publicar numeradores, denominadores, exclusiones y criterios acordados de TODO-031.
 

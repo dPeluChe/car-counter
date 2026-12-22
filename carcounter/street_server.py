@@ -1,9 +1,6 @@
-"""Servidor local del marcador de calles: solo 127.0.0.1 y solo peticiones de su propia página."""
-import json
+"""Servidor local del marcador de calles."""
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from http.server import ThreadingHTTPServer
 
 import cv2
 
@@ -11,9 +8,7 @@ from carcounter import projects, street_flow, street_marks
 from carcounter.detection_cache import cache_start_frame
 from carcounter.flight_workspace import flight_refs, flight_video, require_flight
 from carcounter.geometry import inference_roi
-
-PAGE = Path(__file__).resolve().parent / "web" / "mark_streets.html"
-MAX_BODY = 1_000_000
+from carcounter.local_server import LocalHandler
 
 
 class Workspace:
@@ -84,73 +79,34 @@ class Workspace:
 
 
 def make_handler(workspace):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *_):
-            pass
-
-        def _send(self, body, kind="application/json", status=200):
-            if not isinstance(body, bytes):
-                body = json.dumps(body, ensure_ascii=False).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _run(self, action):
-            port = self.server.server_address[1]
-            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-                return self._send({"error": "origen no permitido"}, status=403)
-            try:
-                action()
-            except (ValueError, OSError, KeyError) as error:
-                self._send({"error": str(error)}, status=400)
-
-        def do_GET(self):
-            self._run(self._get)
-
-        def do_POST(self):
-            self._run(self._post)
-
-        def _get(self):
-            url = urlparse(self.path)
-            query = {key: values[0] for key, values in parse_qs(url.query).items()}
-            if url.path == "/":
-                return self._send(PAGE.read_bytes(), "text/html; charset=utf-8")
-            if url.path == "/api/flights":
-                return self._send(flight_refs(workspace.root))
+    class Handler(LocalHandler):
+        def get(self, path, query):
+            if path == "/":
+                return self.send_web("mark_streets.html")
+            if path == "/api/flights":
+                return self.send(flight_refs(workspace.root))
             ref = require_flight(query.get("ref", ""))
-            if url.path == "/api/flight":
-                return self._send(workspace.describe(ref))
-            if url.path == "/api/frame":
-                return self._send(workspace.frame(ref, int(query.get("n", "1"))), "image/jpeg")
-            if url.path == "/api/flow":
+            if path == "/api/flight":
+                return self.send(workspace.describe(ref))
+            if path == "/api/frame":
+                return self.send(workspace.frame(ref, int(query.get("n", "1"))), "image/jpeg")
+            if path == "/api/flow":
                 samples = workspace.flow(ref)
-                return self._send([] if samples is None else street_flow.flow_arrows(samples))
-            self._send({"error": "no existe"}, status=404)
+                return self.send([] if samples is None else street_flow.flow_arrows(samples))
+            self.not_found()
 
-        def _post(self):
-            # Exigir JSON obliga a otras páginas a pedir permiso CORS, que aquí nunca se da
-            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-                return self._send({"error": "se espera JSON"}, status=415)
-            size = int(self.headers.get("Content-Length") or 0)
-            if not 0 < size <= MAX_BODY:
-                return self._send({"error": "tamaño inválido"}, status=413)
-            body = json.loads(self.rfile.read(size))
-            if not isinstance(body, dict):
-                raise ValueError("se espera un objeto JSON")
+        def post(self, path, body):
             ref, data = require_flight(body.get("ref", "")), body.get("marks")
-            if self.path == "/api/check":
-                return self._send(workspace.check(ref, data))
-            if self.path == "/api/save":
-                return self._send(workspace.save(ref, data))
-            if self.path == "/api/draft":
+            if path == "/api/check":
+                return self.send(workspace.check(ref, data))
+            if path == "/api/save":
+                return self.send(workspace.save(ref, data))
+            if path == "/api/draft":
                 if not isinstance(data, dict):
                     raise ValueError("marcas inválidas")
                 street_marks.save_draft(ref, data, workspace.root)
-                return self._send({"ok": True})
-            self._send({"error": "no existe"}, status=404)
+                return self.send({"ok": True})
+            self.not_found()
 
     return Handler
 

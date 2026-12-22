@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Mi conteo contra el sistema</title>
+<style>
+:root{--bg:#15181b;--panel:#1e2226;--line:#343a40;--text:#eef1f3;--dim:#a3adb5;--human:#ffd75e;--sys:#5ec8ff;--ok:#54d66b;--bad:#ff8f8f;--focus:#7cc4ff}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+aside{width:360px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+header{padding:14px 16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair b{display:block;font-size:32px;line-height:1.1;font-variant-numeric:tabular-nums}.pair .h{color:var(--human)}.pair .s{color:var(--sys)}
+#summary{margin:10px 0 0;color:var(--dim)}
+#list{flex:1;overflow:auto;border-top:1px solid var(--line);padding:4px 8px 12px}
+#list h3{font-size:13px;margin:12px 8px 4px;font-weight:600}
+.item{display:flex;width:100%;gap:8px;text-align:left;background:none;border:0;padding:6px 8px;border-radius:5px}
+.item.sel{background:#2b3137}.item b{min-width:58px}.item span{color:var(--dim);flex:1}.item i{font-style:normal;color:var(--ok)}
+button,select{background:#2b3137;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--dim)}:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+#case{padding:12px 16px;background:#2b3137;border-bottom:1px solid var(--line)}
+#case h2{font-size:17px;margin:0 0 4px}
+.rows{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0 10px}.rows .h{color:var(--human)}.rows .s{color:var(--sys)}
+.act{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.act .on{background:var(--text);color:#111}.act label{margin-left:auto;color:var(--dim)}
+#view{flex:1;min-height:0;position:relative;overflow:hidden;background:#0b0d0e;cursor:grab;touch-action:none}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage video,#stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+svg{user-select:none;-webkit-user-select:none}svg text{font:700 13px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+#bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+#bar input{flex:1;min-width:80px}#time{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim)}
+#play{min-width:96px;background:var(--ok);color:#0c1a0f;border:0;font-weight:700}
+#error{color:var(--bad)}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <div class="pair"><div class="h"><b id="human"></b>tú contaste</div><div class="s"><b id="system"></b>contó el sistema</div></div>
+    <p id="summary"></p>
+  </header>
+  <div id="list"></div>
+</aside>
+<main>
+  <section id="case">
+    <h2 id="title"></h2><div id="why"></div>
+    <div class="rows"><span class="h">Tú</span><span id="mine"></span><span class="s">Sistema</span><span id="theirs"></span></div>
+    <div class="act">
+      <button data-go="entry">Ver entrada</button><button data-go="exit">Ver salida</button><button data-go="lost">Ver dónde se perdió</button>
+      <span id="judge"><button data-v="humano">Yo tengo razón</button> <button data-v="sistema">El sistema tiene razón</button> <button data-v="duda">No sé</button></span>
+      <label id="kind">Es <select id="group"><option value="ligeros">ligero</option><option value="pesados">pesado</option><option value="dos_ruedas">moto o bici</option></select></label>
+    </div>
+    <div id="error" role="status"></div>
+  </section>
+  <div id="view"><div id="stage"><video id="video" src="/video" muted playsinline preload="auto"></video><svg id="marks"></svg></div></div>
+  <div id="bar">
+    <button id="play">Correr</button><button id="back">◀ cuadro</button><button id="next">cuadro ▶</button>
+    <input id="seek" type="range" min="1" value="1" aria-label="Momento del video"><span id="time"></span>
+    <select id="speed" aria-label="Velocidad"><option value="0.5">½x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select>
+    <button id="fit">Ver todo</button>
+  </div>
+</main>
+<script src="/player.js"></script>
+<script>
+const $ = id => document.getElementById(id), video = $("video");
+const SECTIONS = [["otra_salida", "Salieron por otro lado"], ["no_contado", "El sistema no lo contó"], ["de_mas", "El sistema contó de más"], ["rastro_perdido", "El sistema perdió el rastro"],
+  ["dudoso", "Sin certeza"], ["coincide", "Coinciden"], ["aparte", "Fuera de esta comparación"]];
+const WHY = {otra_salida: "Los dos lo contaron, pero con salidas distintas.", no_contado: "Tú lo contaste y el sistema no tiene un recorrido para él.", de_mas: "El sistema tiene un recorrido que tú no contaste.",
+  rastro_perdido: "El sistema contó su entrada, pero lo perdió antes de su salida.", dudoso: "No hay evidencia suficiente para emparejarlo.", coincide: "Misma entrada y misma salida.",
+  aparte: "Esta corrida del sistema solo contó ligeros."};
+const VERDICT = {humano: "tú", sistema: "sistema", duda: "no sé"};
+let s, id, frame = 1, zoom = 1, ox = 0, oy = 0, drag = null, follow = true;
+
+const cur = () => s.cases.find(c => c.id === id);
+const label = c => c.human ? "Auto " + c.id.slice(1) : "Sistema " + c.id.slice(1);
+const at = n => frameClock(n, s.fps);
+const node = (tag, text, cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
+const el = (tag, attrs, text) => svgNode($("marks"), tag, attrs, text);
+const lost = c => c.result === "rastro_perdido";
+const route = (x, end) => `entró ${at(x.entry)} · ` + (x.destination ? `salió por ${x.destination} ${at(x.exit)}` : end);
+
+async function note(body) {
+  try {
+    s = await sendJson("/api/note", {id, ...body}); $("error").textContent = ""; list(); show();
+  } catch (e) { $("error").textContent = "No se guardó: " + e.message; }
+}
+function list() {
+  const t = s.totals; $("human").textContent = t.human; $("system").textContent = t.system;
+  const bad = [[t.otra_salida, "con otra salida"], [t.no_contado, "sin contar"], [t.de_mas, "de más"], [t.rastro_perdido, "con rastro perdido"], [t.dudoso, "sin certeza"]].filter(x => x[0]).map(x => x.join(" "));
+  $("summary").textContent = `Vehículos ligeros. ${t.coincide} coinciden en entrada y salida` + (bad.length ? `; ${bad.join(", ")}.` : ".") + (t.aparte ? ` Aparte: ${t.aparte} que esta corrida no cuenta (motos y pesados).` : "");
+  $("list").replaceChildren(...SECTIONS.flatMap(([code, title]) => {
+    const cases = s.cases.filter(c => c.result === code); if (!cases.length) return [];
+    return [node("h3", `${title} (${cases.length})`), ...cases.map(c => {
+      const b = node("button", "", "item" + (c.id === id ? " sel" : "")), x = c.human || c.system;
+      b.append(node("b", label(c)), node("span", x.destination ? "salió por " + x.destination : "sin salida"));
+      if (c.note.verdict) b.append(node("i", VERDICT[c.note.verdict])); else if (c.note.group) b.append(node("i", "corregido"));
+      b.onclick = () => open(c.id); return b;
+    })];
+  }));
+}
+function show() {
+  const c = cur(), h = c.human, y = c.system, gap = h?.exit && y?.exit ? Math.abs(h.exit - y.exit) / s.fps : 0;
+  $("title").textContent = label(c);
+  $("why").textContent = WHY[c.result] + (c.result === "coincide" && gap > .5 ? ` El momento del cruce difiere ${gap.toFixed(1)} s: suele pasar si el auto se detiene sobre la línea.` : "");
+  $("mine").textContent = h ? route(h, "no se vio salir") : "no lo contaste";
+  $("theirs").textContent = y ? route(y, lost(c) ? `lo perdió en ${at(y.end)}` : "seguía dentro al terminar") : "sin recorrido";
+  document.querySelector('[data-go="lost"]').hidden = !lost(c);
+  document.querySelector('[data-go="exit"]').hidden = !(h?.exit || y?.exit);
+  $("judge").hidden = c.result === "coincide" || c.result === "aparte";
+  document.querySelectorAll("[data-v]").forEach(b => b.className = b.dataset.v === c.note.verdict ? "on" : "");
+  $("kind").hidden = !h; $("group").value = c.group;
+}
+function open(key) {
+  id = key; follow = true; zoom = Math.max(zoom, 2.2); const c = cur();
+  list(); show(); $("list").querySelector(".sel")?.scrollIntoView({block: "nearest"});
+  jump(lost(c) ? c.system.end : (c.human || c.system).entry);
+}
+function jump(n) { video.pause(); follow = true; go(n); }
+function go(n) { frame = Math.max(1, Math.min(s.frames, n)); video.currentTime = frameTime(frame, s.fps); aim(1); draw(); }
+
+const last = (path, n) => { let a = 0, b = path.length; while (a < b) { const m = (a + b) >> 1; path[m][0] <= n ? a = m + 1 : b = m; } return a; };
+function humanAt(n) {
+  const p = cur().human?.points || [], i = last(p, n);
+  return i && Math.abs(p[i - 1][0] - n) <= 5 ? p[i - 1] : p[i] && p[i][0] - n <= 5 ? p[i] : null;
+}
+function systemAt(n) { const p = cur().system?.path || [], i = last(p, n); return i && n - p[i - 1][0] <= 5 ? p[i - 1] : null; }
+function aim(pull) {
+  if (!follow || !id) return;
+  const c = cur(), path = c.system?.path || [], points = c.human?.points || [];
+  let p = systemAt(frame) || humanAt(frame);
+  if (!p) { const near = [path[last(path, frame) - 1], ...points].filter(Boolean).sort((a, b) => Math.abs(a[0] - frame) - Math.abs(b[0] - frame)); p = near[0]; }
+  if (!p) return;
+  const r = $("view").getBoundingClientRect();
+  ox += (r.width / 2 - p[1] * zoom - ox) * pull; oy += (r.height / 2 - p[2] * zoom - oy) * pull; place();
+}
+const place = () => $("stage").style.transform = `translate(${ox}px,${oy}px) scale(${zoom})`;
+function draw() {
+  $("marks").replaceChildren(); $("time").textContent = `${at(frame)} · cuadro ${frame}`; $("play").textContent = video.paused ? "Correr" : "Pausa";
+  if (document.activeElement !== $("seek") || !video.paused) $("seek").value = frame;
+  const u = 1 / zoom;
+  for (const m of [s.entry, ...s.exits]) {
+    const [a, b] = m.line, color = m.kind === "O" ? "#54d66b" : "#ff8a3d", len = Math.hypot(b[0] - a[0], b[1] - a[1]), q = [0, 1].map(i => b[i] + (b[i] - a[i]) / len * 20 * u);
+    el("line", {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, "stroke-width": 3 * u});
+    el("circle", {cx: q[0], cy: q[1], r: 14 * u, fill: color}); el("text", {x: q[0], y: q[1], fill: "#111", style: `font-size:${12 * u}px`}, m.code);
+  }
+  const c = id && cur(); if (!c) return;
+  if (c.system) {
+    const path = c.system.path; el("polyline", {points: traced(path.slice(0, last(path, frame)).map(p => [p[1], p[2]])), fill: "none", stroke: "#5ec8ff", "stroke-width": 2 * u, "stroke-opacity": .8});
+    const p = systemAt(frame); if (p) el("circle", {cx: p[1], cy: p[2], r: 17 * u, fill: "none", stroke: "#5ec8ff", "stroke-width": 2.5 * u});
+    if (lost(c) && frame >= c.system.end) { const e = path[path.length - 1], r = 9 * u; el("path", {d: `M${e[1] - r} ${e[2] - r}L${e[1] + r} ${e[2] + r}M${e[1] + r} ${e[2] - r}L${e[1] - r} ${e[2] + r}`, stroke: "#ff6b6b", "stroke-width": 3 * u}); }
+  }
+  for (const p of c.human?.points || []) el("circle", {cx: p[1], cy: p[2], r: 5 * u, fill: "#ffd75e", stroke: "#111", "stroke-width": u});
+  const h = humanAt(frame); if (h) el("circle", {cx: h[1], cy: h[2], r: 23 * u, fill: "none", stroke: "#ffd75e", "stroke-width": 2.5 * u});
+}
+function fit() { const r = $("view").getBoundingClientRect(); zoom = Math.min(r.width / video.videoWidth, r.height / video.videoHeight); ox = (r.width - video.videoWidth * zoom) / 2; oy = (r.height - video.videoHeight * zoom) / 2; place(); }
+function onFrame(_n, meta) { frame = frameAt(meta.mediaTime, s.fps, s.frames); aim(video.paused ? 1 : .2); draw(); video.requestVideoFrameCallback(onFrame); }
+const toggle = () => { if (video.paused) { follow = true; video.play(); } else video.pause(); };
+
+$("play").onclick = toggle; $("back").onclick = () => { video.pause(); go(frame - 1); }; $("next").onclick = () => { video.pause(); go(frame + 1); };
+$("seek").oninput = e => { video.pause(); go(+e.target.value); };
+$("speed").onchange = e => { video.playbackRate = +e.target.value; e.target.blur(); };
+$("fit").onclick = () => { follow = false; fit(); draw(); };
+$("group").onchange = e => { note({group: e.target.value}); e.target.blur(); };
+document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => note({verdict: cur().note.verdict === b.dataset.v ? null : b.dataset.v}));
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const c = cur(); jump(b.dataset.go === "lost" ? c.system.end : (c.human || c.system)[b.dataset.go] || c.system[b.dataset.go]); });
+$("view").onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, ox, oy}; $("view").setPointerCapture(e.pointerId); };
+$("view").onpointermove = e => { if (!drag) return; follow = false; ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; place(); };
+$("view").onpointerup = $("view").onpointercancel = () => drag = null;
+$("view").addEventListener("wheel", e => {
+  e.preventDefault(); const r = $("view").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, z = Math.max(.3, Math.min(10, zoom * Math.exp(-e.deltaY * .002)));
+  ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; place(); draw();
+}, {passive: false});
+document.addEventListener("keydown", e => {
+  if (!s || e.target.matches("select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); video.pause(); go(frame + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)); }
+});
+video.onpause = video.onplay = () => s && draw();
+(async () => {
+  s = await sendJson("/api/state");
+  if (video.readyState < 1) await new Promise(ok => video.onloadedmetadata = ok);
+  $("seek").max = s.frames; $("stage").style.width = video.videoWidth + "px"; $("stage").style.height = video.videoHeight + "px"; $("marks").setAttribute("viewBox", `0 0 ${video.videoWidth} ${video.videoHeight}`);
+  fit(); video.requestVideoFrameCallback(onFrame); open(s.cases[0].id);
+})();
+</script>
+</body>
+</html>
