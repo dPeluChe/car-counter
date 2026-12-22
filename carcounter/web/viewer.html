@@ -51,6 +51,7 @@ th i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:
 td button{width:100%;border:0;border-radius:0;background:none;padding:6px 0}td button.on{background:var(--act);color:#0b1a26;font-weight:700}
 td.none{color:#59636c}
 .modes{margin-bottom:12px}.modes button{margin:0;flex:1}.modes .on{border-color:var(--act);color:var(--act);font-weight:600}input[type=range]{padding:0}
+.path{display:block;overflow-wrap:anywhere}#exported{margin:10px 0}#exported a{color:var(--act)}#newZone.on{border-color:var(--act);color:var(--act)}
 .names{columns:2;font-size:13px;margin:8px 0 0}.names div{break-inside:avoid}
 </style>
 </head>
@@ -78,6 +79,7 @@ td.none{color:#59636c}
     <label>Tamaño del mapa<input type="range" id="size" min="-100" max="100" step="0.5"></label></div>
     <div id="byPoints"><div id="points"></div><p class="dim" id="fit"></p></div>
     <label>Qué tanto se ve el mapa<input type="range" id="over" min="0" max="100" value="55"></label>
+    <h2>Zonas que no se muestran</h2><p class="dim">Oculta estacionamientos en la vista. No cambia el conteo.</p><div id="zones"></div><button id="newZone">Dibujar zona</button>
     <h2>Calles</h2><p class="dim">O es la entrada y D la salida de cada calle.</p><div id="streets"></div><datalist id="known"></datalist>
     <p></p><button class="main" id="savePlace">Guardar y ver</button>
   </section>
@@ -91,6 +93,10 @@ td.none{color:#59636c}
     <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label>
     <label class="check"><input type="checkbox" id="live">Contar solo hasta este momento</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
+    <label class="check"><input type="checkbox" id="parked">Estacionados</label>
+    <h2>Exportar video</h2><p class="dim">Sale con los colores, el fondo y el acercamiento que tienes ahora.</p>
+    <label>Velocidad<select id="exportSpeed"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
+    <button id="export">Exportar video</button><div id="exported"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
   </section>
   <div id="message" role="status"></div>
@@ -108,5 +114,6 @@ td.none{color:#59636c}
 <script src="/player.js"></script>
 <script src="/viewer_scene.js"></script>
 <script src="/viewer.js"></script>
+<script src="/viewer_export.js"></script>
 </body>
 </html>

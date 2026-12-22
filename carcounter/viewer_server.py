@@ -4,6 +4,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from carcounter import projects, viewer_data, viewer_scene
+from carcounter.viewer_export import Exporter
 from carcounter.local_server import LocalHandler
 
 
@@ -48,13 +49,16 @@ class Studies:
 
 
 def make_server(port=0, root=None):
-    studies = Studies(root)
+    studies, exporter = Studies(root), Exporter()
+
+    def folder_of(where):
+        return viewer_scene.run_folder(where.get("ref", ""), where.get("run", ""), root) / "videos"
 
     class Handler(LocalHandler):
         def get(self, path, query):
             if path == "/":
                 return self.send_web("viewer.html")
-            if path in ("/player.js", "/viewer.js", "/viewer_scene.js"):
+            if path in ("/player.js", "/viewer.js", "/viewer_scene.js", "/viewer_export.js"):
                 return self.send_web(path[1:])
             if path == "/api/catalog":
                 return self.send(viewer_data.catalog(root))
@@ -66,7 +70,18 @@ def make_server(port=0, root=None):
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.SCENE))
             if path == "/api/photo":
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.PHOTO), "image/jpeg")
+            if path == "/api/exported":
+                name = query.get("name", "")
+                if not projects.valid_name(name) or not name.startswith("simulacion-"):
+                    raise ValueError("nombre de video inválido")
+                return self.send_video(folder_of(query) / name)
             self.not_found()
+
+        def upload(self, path, query, image):
+            if path != "/api/export-frame":
+                return self.not_found()
+            exporter.add(int(query["n"][0]), image)
+            self.send({"ok": True})
 
         def post(self, path, body):
             if path == "/api/project":
@@ -75,6 +90,16 @@ def make_server(port=0, root=None):
                 return self.send({"ways": len(viewer_data.site_map(body.get("ref", ""), root)["ways"])})
             if path == "/api/prepare":
                 return self.send(studies.prepare(body.get("ref", ""), body.get("run", "")))
+            if path == "/api/export":
+                action = body.get("action")
+                if action == "start":
+                    exporter.start(folder_of(body))
+                elif action == "finish":
+                    video = exporter.finish()
+                    return self.send({"path": str(video), "name": video.name})
+                else:
+                    exporter.cancel()
+                return self.send({"ok": True})
             if path == "/api/place":
                 viewer_data.save_place(body.get("ref", ""), body, root)
                 return self.send(studies.place(body["ref"], body.get("run", "")))

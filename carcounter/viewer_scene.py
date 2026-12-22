@@ -16,12 +16,13 @@ from carcounter.flight_workspace import require_flight
 from carcounter.road_view import CameraSteady, empty_road
 from carcounter.viewer_data import JOURNEYS, POSITIONS
 
-VERSION = 1
+VERSION = 2
 SCENE, PHOTO = "escena.json", "calle.jpg"
 STEP = 3
 MOTION_EVERY, PHOTO_VIEWS = 10, 90
 SMOOTH, TURN_PX = 9, 4
 MIN_SEEN = 30
+CELL = 4
 # Largo y ancho en píxeles si las cajas no alcanzan para medirlos
 SIZES = {"ligeros": (15, 7), "pesados": (30, 9), "dos_ruedas": (7, 3)}
 
@@ -85,6 +86,23 @@ def sampled_boxes(observations):
     return boxes
 
 
+def mark_parked(found):
+    """Marca los que nunca avanzaron y están donde casi nadie circula; una fila en semáforo sí tiene tránsito."""
+    paths = [np.array(item["path"]).reshape(-1, 3)[:, :2] / 10 for item in found]
+    moving = []
+    for item, path in zip(found, paths):
+        low, high = np.percentile(path, (5, 95), axis=0)
+        moving.append(bool(item["trips"]) or math.dist(low, high) > 2 * item["length"])
+    traffic = {}
+    for path, moves in zip(paths, moving):
+        for cell in {tuple(cell) for cell in (path // CELL).astype(int).tolist()} if moves else ():
+            traffic[cell] = traffic.get(cell, 0) + 1
+    for item, path, moves in zip(found, paths, moving):
+        x, y = (np.median(path, axis=0) // CELL).astype(int).tolist()
+        busy = max(traffic.get((x + dx, y + dy), 0) for dx in range(-2, 3) for dy in range(-2, 3))
+        item["parked"] = not moves and busy < 2
+
+
 def vehicles(observations, journeys, motion, colors):
     tracks, groups = {}, {}
     for row in observations:
@@ -111,6 +129,7 @@ def vehicles(observations, journeys, motion, colors):
         found.append(item)
     if missing := set(trips) - set(tracks):
         raise ValueError(f"faltan posiciones de {len(missing)} recorridos: repite make analyze")
+    mark_parked(found)
     return found
 
 

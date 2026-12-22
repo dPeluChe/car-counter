@@ -114,7 +114,8 @@ def load_place(ref, root=None):
         saved = json.loads((folder / PLACE_FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         saved = {}
-    return {"points": saved.get("points", []), "streets": saved.get("streets", {}), "align": saved.get("align")}
+    return {"points": saved.get("points", []), "streets": saved.get("streets", {}), "align": saved.get("align"),
+            "zones": saved.get("zones", [])}
 
 
 def _checked_align(align):
@@ -134,8 +135,12 @@ def save_place(ref, body, root=None):
         raise ValueError("a un punto le falta su lugar en el mapa")
     streets = {str(int(key)): str(name).strip()[:80] for key, name in (body.get("streets") or {}).items()
                if str(name).strip()}
+    zones = [[[round(float(x), 1), round(float(y), 1)] for x, y in zone] for zone in body.get("zones") or []]
+    if any(len(zone) < 3 for zone in zones):
+        raise ValueError("una zona necesita al menos tres esquinas")
     folder, _ = projects.load(require_flight(ref), root)
-    projects.write_json(folder, PLACE_FILE, {"points": points, "streets": streets, "align": _checked_align(body.get("align"))})
+    projects.write_json(folder, PLACE_FILE, {"points": points, "streets": streets, "zones": zones,
+                                             "align": _checked_align(body.get("align"))})
 
 
 def to_meters(lat, lon, origin):

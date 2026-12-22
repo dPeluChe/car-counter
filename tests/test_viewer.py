@@ -2,12 +2,14 @@
 import csv
 import json
 import math
+import shutil
 
 import cv2
 import numpy as np
 import pytest
 
 from carcounter import projects, viewer_data, viewer_scene
+from carcounter.viewer_export import Exporter
 
 ORIGIN = (20.0, -103.0)
 FLIGHT = "acme/cruce/vuelo-1"
@@ -156,6 +158,44 @@ def test_scene_keeps_the_trip_position_size_and_color(root):
     stamp = (target / viewer_scene.SCENE).stat().st_mtime_ns
     viewer_scene.prepare(FLIGHT, run.name, root)
     assert (target / viewer_scene.SCENE).stat().st_mtime_ns == stamp
+
+
+def _still(x, y, trips=(), count=40):
+    return {"length": 18, "trips": list(trips), "path": [x * 10, y * 10, 0] * count}
+
+
+def test_parked_are_off_the_road_and_a_queue_is_not():
+    driving = [{"length": 18, "trips": [], "path": [v for x in range(0, 400, 4) for v in (x * 10, 1000 + lane, 0)]}
+               for lane in (0, 10)]
+    queue, lot, counted = _still(200, 102), _still(200, 180), _still(300, 180, trips=[{"number": 1}])
+    viewer_scene.mark_parked([*driving, queue, lot, counted])
+    assert [item["parked"] for item in (*driving, queue, lot, counted)] == [False, False, False, True, False]
+
+
+def test_hidden_zones_are_saved_and_need_an_area(root):
+    zone = [[0, 0], [10, 0], [10, 10]]
+    viewer_data.save_place(FLIGHT, {"zones": [zone]}, root)
+    assert viewer_data.load_place(FLIGHT, root)["zones"] == [zone]
+    with pytest.raises(ValueError):
+        viewer_data.save_place(FLIGHT, {"zones": [zone[:2]]}, root)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="requiere ffmpeg")
+def test_export_writes_every_frame_in_order_and_cancel_leaves_nothing(tmp_path):
+    exporter, shades = Exporter(), range(40, 220, 12)
+    images = [cv2.imencode(".jpg", np.full((120, 160, 3), shade, np.uint8))[1].tobytes() for shade in shades]
+    exporter.start(tmp_path)
+    exporter.add(0, images[0])
+    with pytest.raises(ValueError):
+        exporter.add(2, images[2])
+    for number, image in enumerate(images[1:], 1):
+        exporter.add(number, image)
+    capture = cv2.VideoCapture(str(exporter.finish()))
+    assert [int(capture.read()[1].mean()) for _ in images] == pytest.approx(list(shades), abs=4)
+    assert not capture.read()[0] and capture.get(cv2.CAP_PROP_FPS) == 30
+    exporter.start(tmp_path)
+    exporter.cancel()
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_catalog_offers_only_runs_with_positions(root):

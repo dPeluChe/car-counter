@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 1_000_000
+MAX_IMAGE = 12_000_000
 CHUNK = 1 << 20
 WEB = Path(__file__).resolve().parent / "web"
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
@@ -56,12 +57,17 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.get(url.path, {key: values[0] for key, values in parse_qs(url.query).items()})
 
     def _post(self):
-        # Exigir JSON obliga a otras páginas a pedir permiso CORS, que aquí nunca se da
-        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+        # Exigir JSON (o JPEG donde se admite) obliga a otras páginas a pedir permiso CORS, que aquí nunca se da
+        kind = self.headers.get("Content-Type", "").split(";")[0]
+        image = kind == "image/jpeg" and hasattr(self, "upload")
+        if kind != "application/json" and not image:
             return self.send({"error": "se espera JSON"}, status=415)
         size = int(self.headers.get("Content-Length") or 0)
-        if not 0 < size <= MAX_BODY:
+        if not 0 < size <= (MAX_IMAGE if image else MAX_BODY):
             return self.send({"error": "tamaño inválido"}, status=413)
+        if image:
+            url = urlparse(self.path)
+            return self.upload(url.path, parse_qs(url.query), self.rfile.read(size))
         body = json.loads(self.rfile.read(size))
         if not isinstance(body, dict):
             raise ValueError("se espera un objeto JSON")

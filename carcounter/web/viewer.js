@@ -6,6 +6,7 @@ const projectOf = r => catalog.flatMap(c => c.projects).find(p => p.ref === r);
 const guard = task => async (...args) => { try { say(""); await task(...args); } catch (e) { say(e instanceof TypeError ? "Se perdió la conexión: revisa que el comando siga abierto en la terminal." : e.message, true); } };
 
 function go(step) {
+  if (V.exporting) return say("Espera a que termine el video o cancélalo.", true);
   if (step > 1 && !V.scene) return say("Primero abre un análisis del proyecto.", true);
   V.step = step; V.playing = false; V.pending = null;
   document.querySelectorAll("nav button").forEach(b => b.className = +b.dataset.step === step ? "on" : "");
@@ -85,6 +86,9 @@ async function openRun(f, a) {
 // 2. Calles y puntos en común
 function placeHint() {
   const n = V.place.points.length, ask = !!V.pending;
+  if (V.mode === "zones") {
+    $("hint").textContent = "Haz clic en cada esquina de la zona y presiona Enter para cerrarla. Escape: cancelar."; $("hint").className = "ask"; $("board").className = "pick"; return;
+  }
   if (V.mode === "hand" && V.place.location.lat != null) {
     $("hint").textContent = !V.paths ? "Este proyecto no tiene su mapa descargado: guárdalo otra vez en el paso 1." : "Gira el mapa y arrástralo hasta que sus calles queden sobre las de la foto. Rueda: acercar. Mayúsculas y arrastrar: mover la foto.";
     $("hint").className = $("board").className = ""; return;
@@ -106,6 +110,7 @@ function showPlace() {
     const row = node("div", {className: "row"}, b, field), s = suggested[n];
     if (s && s !== field.value) row.append(node("button", {className: "hintName", textContent: "Usar " + s, title: "Nombre en OpenStreetMap", onclick: guard(async () => { field.value = s; await keep(V.place.points); })}));
     field.onchange = guard(() => keep(V.place.points)); return row; }));
+  $("zones").replaceChildren(...V.place.zones.map((z, i) => node("div", {className: "row"}, node("span", {textContent: `Zona ${i + 1}`}), node("button", {textContent: "Quitar", onclick: guard(async () => { V.place.zones = V.place.zones.filter(q => q !== z); await keep(points); })}))));
   overlay?.clearLayers();
   if (map) {
     points.forEach((p, i) => L.marker([p.lat, p.lon], {icon: L.divIcon({className: "", html: `<div style="width:22px;height:22px;border-radius:11px;background:#ffd75e;border:2px solid #111;text-align:center;font:700 12px/18px system-ui;color:#111">${i + 1}</div>`, iconSize: [22, 22]})}).addTo(overlay));
@@ -116,7 +121,7 @@ function showPlace() {
   placeHint(); request();
 }
 const names = () => Object.fromEntries([...document.querySelectorAll("[data-street]")].map(i => [i.dataset.street, i.value]));
-async function keep(points) { const place = await sendJson("/api/place", {ref: flight.ref, run, points, streets: names(), align: V.touched ? V.align : V.place.align}); V.pending = null; usePlace(place); showPlace(); }
+async function keep(points) { const place = await sendJson("/api/place", {ref: flight.ref, run, points, zones: V.place.zones, streets: names(), align: V.touched ? V.align : V.place.align}); V.pending = null; usePlace(place); showPlace(); }
 const mapClick = guard(async p => { if (V.step !== 2 || !V.pending) return; await keep([...V.place.points, {...V.pending, lat: p.lat, lon: p.lng}]); });
 $("over").oninput = e => { V.over = e.target.value / 100; request(); };
 
@@ -132,17 +137,24 @@ function usePlace(place) {
   setPlace(place);
 }
 function setMode(mode) {
-  V.mode = mode; V.pending = null;
+  const single = mode !== "points";
+  V.mode = mode; V.pending = null; V.draft = mode === "zones" ? [] : null; $("newZone").classList.toggle("on", mode === "zones");
   document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
-  $("hand").hidden = mode !== "hand"; $("byPoints").hidden = mode === "hand"; $("map").hidden = mode === "hand"; $("stage").className = mode === "hand" ? "" : "split";
+  $("hand").hidden = mode !== "hand"; $("byPoints").hidden = single; $("map").hidden = single; $("stage").className = single ? "" : "split";
 }
+const reframe = () => { resize(); fitView(); map?.invalidateSize(); showPlace(); };
+$("newZone").onclick = () => { setMode(V.mode === "zones" ? V.place.points.length ? "points" : "hand" : "zones"); reframe(); };
+const closeZone = guard(async () => {
+  if (V.draft.length < 3) return say("Marca al menos tres esquinas.", true);
+  V.place.zones = [...V.place.zones, V.draft]; setMode(V.place.points.length ? "points" : "hand"); await keep(V.place.points); reframe();
+});
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = guard(async () => {
   if (b.dataset.mode === "hand" && V.place.points.length >= 3) {
     const m = V.place.georef.matrix, home = toPixel(V.place.location.lat, V.place.location.lon);
     V.align = {x: home[0], y: home[1], turn: +(Math.atan2(m[1][0], m[0][0]) / RAD).toFixed(1), scale: V.place.georef.meters_per_pixel}; V.touched = true;
     say("Para ajustar a mano quité los puntos; el mapa quedó donde estaba."); await keep([]);
   }
-  setMode(b.dataset.mode); resize(); fitView(); map?.invalidateSize(); showPlace();
+  setMode(b.dataset.mode); reframe();
 }));
 function adjust(change) { V.align = {...V.align, ...change}; V.touched = true; $("turnText").textContent = `${V.align.turn}°`; usePlace(V.place); }
 $("turn").oninput = e => adjust({turn: +e.target.value});
@@ -159,7 +171,7 @@ const counted = v => { const t = trip(v); return t && inGroup(v) && (!V.live || 
 const result = t => V.live && (t.out || t.end) > V.frame ? "open" : outcome(t);
 function showResults() {
   $("title3").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = V.back !== "map" || !V.paths;
-  V.shown = V.scene.vehicles.filter(v => inGroup(v) && (V.others || trip(v)));
+  V.shown = V.scene.vehicles.filter(v => inGroup(v) && (trip(v) || ((v.parked ? V.parked : V.others) && !inZone(v))));
   $("back").options[1].disabled = !V.paths; $("back").options[1].textContent = V.paths ? "Mapa de calles" : "Mapa de calles (falta relacionarlo en el paso 2)";
   const streets = Object.keys(V.scene.streets).sort((a, b) => a - b);
   $("names").replaceChildren(...streets.map(n => { const i = node("span", {textContent: n + " "}); i.style.cssText = `color:${color(n)};font-weight:700`; return node("div", {}, i, streetName(n)); }));
@@ -191,7 +203,7 @@ function tick() {
 }
 window.onTick = tick;
 window.onBoardClick = (x, y) => {
-  if (V.step === 2) { if (V.mode === "hand") return; if (V.place.location.lat == null) return; V.pending = {x, y}; placeHint(); return request(); }
+  if (V.step === 2) { if (V.mode === "zones") { V.draft.push([x, y]); return request(); } if (V.mode === "hand") return; if (V.place.location.lat == null) return; V.pending = {x, y}; placeHint(); return request(); }
   const near = V.shown.map(v => [spot(v, V.frame), v]).filter(([p]) => p).map(([p, v]) => [Math.hypot(p[0] - x, p[1] - y), v]).sort((a, b) => a[0] - b[0])[0];
   V.chosen = near && near[0] < 12 && near[1].id !== V.chosen ? near[1].id : null;
   const t = V.chosen && trip(near[1]);
@@ -206,11 +218,13 @@ $("paint").onchange = e => { V.paint = e.target.value; request(); };
 $("group").onchange = e => { V.group = e.target.value; V.cell = V.chosen = null; showResults(); request(); };
 $("back").onchange = e => { V.back = e.target.value; showResults(); request(); };
 $("live").onchange = e => { V.live = e.target.checked; tally(); };
+$("parked").onchange = e => { V.parked = e.target.checked; showResults(); request(); };
 $("others").onchange = e => { V.others = e.target.checked; showResults(); request(); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(+b.dataset.step));
 document.addEventListener("click", e => { if (e.target.closest("button")) e.target.closest("button").blur(); });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && V.step === 2) { V.pending = null; placeHint(); request(); }
+  if (e.key === "Enter" && V.step === 2 && V.mode === "zones" && !e.target.matches("input,button")) return closeZone();
+  if (e.key === "Escape" && V.step === 2) { if (V.mode === "zones") return $("newZone").onclick(); V.pending = null; placeHint(); request(); }
   if (e.code === "Space" && V.step === 3 && !e.target.matches("input:not([type=range]):not([type=checkbox]),select")) { e.preventDefault(); toggle(); }
 });
 startMap(); go(1); guard(() => loadCatalog())();

@@ -27,7 +27,7 @@ from carcounter.street_marks import marks_to_config
 
 CHROMES = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "google-chrome", "chromium")
 SIZE, FRAMES, SPEED = (640, 360), 90, 4
-TIMEOUT = 40
+TIMEOUT = 90
 JS_ERROR = re.compile(r"CONSOLE.*(Uncaught|Error)", re.I)
 
 

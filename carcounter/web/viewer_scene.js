@@ -5,9 +5,9 @@ const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#f0e442"};
 const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", group: "", back: "photo", live: false, others: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
-const canvas = $("canvas"), ctx = canvas.getContext("2d");
-let dirty = false, last = 0;
+  paint: "origin", group: "", back: "photo", live: false, others: true, parked: false, draft: null, exporting: false, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
+const canvas = $("canvas");
+let ctx = canvas.getContext("2d"), dirty = false, last = 0;
 
 const color = number => PALETTE[(number - 1) % PALETTE.length];
 const streetName = number => V.place?.streets[number] || V.scene.streets[number] || "Calle " + number;
@@ -163,6 +163,22 @@ function drawVehicles() {
   }
   ctx.globalAlpha = 1;
 }
+function drawZones() {
+  const u = 1 / V.z;
+  for (const zone of [...V.place.zones, ...(V.draft ? [V.draft] : [])]) {
+    ctx.beginPath(); zone.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p));
+    if (zone !== V.draft) ctx.closePath();
+    ctx.fillStyle = "#ff7b7b44"; ctx.fill(); ctx.strokeStyle = "#ff7b7b"; ctx.lineWidth = 2 * u; ctx.stroke();
+    if (zone === V.draft) for (const p of zone) { ctx.beginPath(); ctx.arc(...p, 5 * u, 0, 7); ctx.fillStyle = "#ff7b7b"; ctx.fill(); }
+  }
+}
+function inZone(v) {
+  const k = Math.floor(v.path.length / 6) * 3, x = v.path[k] / 10, y = v.path[k + 1] / 10;
+  return V.place.zones.some(z => z.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = z[(i || z.length) - 1];
+    return (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax ? !inside : inside;
+  }, false));
+}
 function drawPoints() {
   const u = 1 / V.z, all = [...V.place.points, ...(V.pending ? [V.pending] : [])];
   ctx.font = `700 ${12 * u}px system-ui`;
@@ -181,13 +197,16 @@ function paintAll(now) {
     window.onTick(); request();
   }
   last = V.playing ? now : 0;
-  const d = devicePixelRatio || 1;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  render(canvas.width, canvas.height, devicePixelRatio || 1);
+}
+function render(w, h, d) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, w, h);
   const c = Math.cos(V.tilt) * V.z * d, s = Math.sin(V.tilt) * V.z * d;
   ctx.setTransform(c, s, -s, c, V.ox * d, V.oy * d);
   const map = V.step === 3 && V.back === "map" && V.paths;
   if (map) drawMap(1); else ctx.drawImage(V.photo, 0, 0);
-  if (V.step === 2 && V.over) drawMap(V.over);
+  if (V.step === 2 && V.over && V.mode !== "zones") drawMap(V.over);
+  if (V.step === 2) drawZones();
   drawLines(false);
   if (V.step === 3) drawVehicles();
   drawLines(true);

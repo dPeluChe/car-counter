@@ -121,6 +121,8 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 2. **Calles.** El mapa aparece encima de la foto: se gira, se mueve y se cambia de tamaño hasta empatar (`align`). Si hace falta más precisión, se marcan puntos que se vean en ambos, con la foto ya girada al norte; con 3 o más, los puntos reemplazan al empate a mano. Al final se confirma el nombre de cada calle. Queda en `ubicacion.json` del vuelo, porque cada captura tiene otro encuadre. Con 3 puntos se relaciona; con 4 o más se mide el error de cada uno sin usarlo en el ajuste; con 6 o más se corrige también la perspectiva.
 3. **Ver.** Vehículos en movimiento sobre la foto sin autos o sobre el mapa, con filtros y matriz origen-destino en la que cada número abre sus vehículos.
 
+- Los estacionados se ocultan solos (casilla **Estacionados**): vehículos sin entrada que nunca avanzaron y están donde casi nadie circula. Para el resto se dibujan zonas en el paso 2 (`zones`). Ambas cosas afectan solo la vista; las exclusiones que cambian la detección siguen en el perfil.
+- **Exportar video** guarda la vista actual en `runs/<corrida>/videos/` (1920×1080, 30 cuadros por segundo). Requiere ffmpeg.
 - Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.
 - La primera vez se lee el video para preparar `runs/<corrida>/visor/` (escena, foto y color de cada vehículo). Después no hace falta el video.
 - Las posiciones se compensan por el movimiento de la cámara y se suavizan solo para dibujar. Origen, destino y cierre salen de `recorridos.json`. Un rastro perdido se muestra como perdido.
