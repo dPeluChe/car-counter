@@ -256,3 +256,16 @@ def test_a_long_queue_does_not_become_the_empty_road():
         passing = not queue and index % 4 == 0
         views.append(np.full((8, 8, 3), 200 if queue else 150 if passing else 70, np.uint8))
     assert np.abs(empty_road(views).astype(int) - 70).max() <= 8
+
+
+def test_dim_motorcycle_wins_over_the_bright_car_beside_it():
+    class Street(_Road):
+        def frame(self, number):
+            image = super().frame(number)
+            if number == 30:
+                image[92:106, 300:326] = 250
+                image[112:116, 319:326] = 45
+            return image
+
+    now = RoadView(Street(), [EXIT]).at(30)
+    assert np.allclose(now.original(find_vehicle(now, (322, 109))[0]), (322, 114), atol=2)

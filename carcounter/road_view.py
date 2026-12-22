@@ -7,6 +7,7 @@ import numpy as np
 
 SAMPLES, MARGIN = 300, 130
 STEADY, RUN_CREDIT, BINS = 12, 3, 32
+CONTRAST = 25
 
 
 def empty_road(views):
@@ -114,7 +115,8 @@ def find_vehicle(frame, point, reach=22, spread=7.0):
     center = frame.fixed(point)
     difference, corner = frame.around(center)
     energy = np.abs(difference).max(axis=2)
-    smooth = cv2.GaussianBlur(np.minimum(energy, 60), (0, 0), 2.0)
+    # Tope bajo: un auto blanco vecino no debe ganarle a una moto oscura más cercana al clic
+    smooth = cv2.GaussianBlur(np.minimum(energy, CONTRAST), (0, 0), 2.0)
     ys, xs = np.mgrid[:energy.shape[0], :energy.shape[1]]
     local = center - corner
     away = np.hypot(xs - local[0], ys - local[1])
