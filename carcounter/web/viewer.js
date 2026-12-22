@@ -1,17 +1,25 @@
 // Pasos del visor: proyecto y ubicación, calles y puntos en común, y resultados.
 let catalog = [], ref = "", flight = null, run = "", pin = null, map = null, pinMark = null, overlay = null, turn = 0;
-const say = (text, bad) => { $("message").textContent = text || ""; $("message").className = bad ? "bad" : ""; };
+const say = (text, bad) => { if (bad) showSide(true); $("message").textContent = text || ""; $("message").className = bad ? "bad" : ""; };
 const node = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const projectOf = r => catalog.flatMap(c => c.projects).find(p => p.ref === r);
 const guard = task => async (...args) => { try { say(""); await task(...args); } catch (e) { say(e instanceof TypeError ? "Se perdió la conexión: revisa que el comando siga abierto en la terminal." : e.message, true); } };
+
+function showSide(on) {
+  const aside = document.querySelector("aside"); if (aside.hidden !== on) return;
+  aside.hidden = !on; $("showSide").hidden = on;
+  if (V.step > 1) { resize(); fitView(); } map?.invalidateSize();
+}
+$("hideSide").onclick = () => { showSide(false); $("showSide").focus(); };
+$("showSide").onclick = () => { showSide(true); $("hideSide").focus(); };
 
 function go(step) {
   if (V.exporting) return say("Espera a que termine el video o cancélalo.", true);
   if (step > 1 && !V.scene) return say("Primero abre un análisis del proyecto.", true);
   say(""); V.step = step; V.playing = false; V.pending = null;
-  document.querySelectorAll("nav button").forEach(b => b.className = +b.dataset.step === step ? "on" : "");
+  document.querySelectorAll("[data-step]").forEach(b => b.className = +b.dataset.step === step ? "on" : "");
   [1, 2, 3, 4].forEach(n => $("pane" + n).hidden = n !== step);
-  $("map").hidden = step >= 3; $("board").hidden = step === 1; $("bar").hidden = step < 3; document.querySelector("aside").classList.toggle("wide", step === 4);
+  $("map").hidden = step >= 3; $("board").hidden = step === 1; $("bar").hidden = step < 3;
   if (step === 3) V.cell = V.chosen = null;
   $("stage").className = step === 2 ? "split" : ""; if (step === 2) setMode(V.place.points.length ? "points" : "hand"); $("hint").hidden = step !== 2;
   if (step > 1) { resize(); fitView(); }
@@ -202,14 +210,22 @@ function showResults() {
   document.querySelectorAll("[data-live]").forEach(b => b.classList.toggle("on", !!b.dataset.live === V.live));
   tallied = ""; tally(); tick();
 }
-// Entradas de cada calle hasta el momento, contra las de todo el análisis
+// Entradas de cada calle hasta el momento, contra las de todo el análisis; cada tipo es otro tono de su color
+const KINDS = [["ligeros", "Ligeros", "ligero"], ["pesados", "Pesados", "pesado"], ["dos_ruedas", "Dos ruedas", "de dos ruedas"]];
+const shade = (tone, kind) => kind === "pesados" ? `color-mix(in oklab, ${tone} 52%, #000)` : kind === "dos_ruedas" ? `color-mix(in oklab, ${tone} 38%, #fff)` : tone;
 function drawProgress(all, streets) {
   const whole = V.scene.vehicles.filter(v => trip(v) && inGroup(v)), from = (list, n) => list.filter(v => streetOf(trip(v).origin) === n).length;
   const most = Math.max(1, ...streets.map(n => from(whole, n)));
-  $("progress").replaceChildren(...streets.map(n => {
-    const now = from(all, n), total = from(whole, n), fill = node("i"), dot = node("b", {textContent: n});
-    fill.style.cssText = `display:block;width:${100 * now / most}%;background:${color(n)}`; dot.style.color = color(n);
-    return node("div", {className: "flow"}, node("div", {}, dot, node("span", {textContent: streetName(n)}), node("b", {textContent: V.live ? `${now} de ${total}` : total})), node("div", {className: "bar"}, fill));
+  const key = node("div", {className: "kindKey"}, ...KINDS.map(([kind, text]) => { const i = node("i"); i.style.background = shade("#8b98a3", kind); return node("span", {}, i, text); }));
+  $("progress").replaceChildren(key, ...streets.map(n => {
+    const now = from(all, n), total = from(whole, n), dot = node("b", {textContent: n}), bar = node("div", {className: "bar"}), told = [];
+    dot.style.color = color(n);
+    for (const [kind, , one] of KINDS) {
+      const count = all.filter(v => v.group === kind && streetOf(trip(v).origin) === n).length; if (!count) continue;
+      const part = node("i"); part.style.cssText = `width:${100 * count / most}%;background:${shade(color(n), kind)}`; bar.append(part);
+      told.push(`${count} ${one}${count > 1 && kind !== "dos_ruedas" ? "s" : ""}`);
+    }
+    return node("div", {className: "flow"}, node("div", {}, dot, node("span", {textContent: streetName(n)}), node("b", {textContent: V.live ? `${now} de ${total}` : total})), bar, node("small", {textContent: told.join(" · ") || "Sin entradas todavía"}));
   }));
 }
 let tallied = "";
@@ -277,7 +293,7 @@ $("back").onchange = e => { V.back = e.target.value; showResults(); request(); }
 document.querySelectorAll("[data-live]").forEach(b => b.onclick = () => { V.live = !!b.dataset.live; showResults(); });
 $("parked").onchange = e => { V.parked = e.target.checked; showResults(); request(); };
 $("others").onchange = e => { V.others = e.target.checked; showResults(); request(); };
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(+b.dataset.step));
+document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => go(+b.dataset.step));
 document.addEventListener("click", e => { if (e.target.closest("button")) e.target.closest("button").blur(); });
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && V.step === 2 && V.mode === "zones" && !e.target.matches("input,button")) return closeZone();
