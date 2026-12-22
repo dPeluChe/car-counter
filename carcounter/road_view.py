@@ -12,6 +12,11 @@ CONTRAST = 25
 OPAQUE = (12, 35)
 
 
+def road_cache(video):
+    """Subir la versión al cambiar ``empty_road``, el muestreo o el lector del video."""
+    return Path(video).with_suffix(".calle-v2.png")
+
+
 def empty_road(views):
     """Calle vacía por píxel: el tono que más veces reaparece, no el que más dura.
 
@@ -108,26 +113,30 @@ class RoadFrame:
     def original(self, point):
         return np.linalg.solve(self.motion[:, :2], np.asarray(point, float) - self.motion[:, 2]) + self.view.offset
 
+    def _patches(self, center, radius=70):
+        """(imagen, diferencia con la calle vacía, esquina) alrededor de un punto fijo."""
+        x, y = int(center[0]) - radius, int(center[1]) - radius
+        motion, side = self.motion.copy(), 2 * radius
+        motion[:, 2] -= (x, y)
+        now = cv2.warpAffine(self.image, motion, (side, side), borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+        height, width = self.view.road.shape[:2]
+        if 0 <= x <= width - side and 0 <= y <= height - side:
+            road = self.view.road[y:y + side, x:x + side]
+        else:
+            road = cv2.warpAffine(self.view.road, np.float32([[1, 0, -x], [0, 1, -y]]), (side, side),
+                                  borderMode=cv2.BORDER_REPLICATE)
+        return now, now - road, np.array((x, y), float)
+
     def around(self, center, radius=70):
         """(diferencia con la calle vacía, esquina) alrededor de un punto fijo."""
-        x, y = int(center[0]) - radius, int(center[1]) - radius
-        motion, size = self.motion.copy(), (2 * radius, 2 * radius)
-        motion[:, 2] -= (x, y)
-        now = cv2.warpAffine(self.image, motion, size, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
-        road = cv2.warpAffine(self.view.road, np.float32([[1, 0, -x], [0, 1, -y]]), size,
-                              borderMode=cv2.BORDER_REPLICATE)
-        return now - road, np.array((x, y), float)
+        return self._patches(center, radius)[1:]
 
     def vehicles(self, center):
         """(solo los vehículos, sin restarles lo pintado en el piso; diferencia con la calle vacía; esquina)."""
-        difference, corner = self.around(center)
-        x, y = corner.astype(int)
-        height, width = difference.shape[:2]
-        road = cv2.warpAffine(self.view.road, np.float32([[1, 0, -x], [0, 1, -y]]), (width, height),
-                              borderMode=cv2.BORDER_REPLICATE)
+        now, difference, corner = self._patches(center)
         low, high = OPAQUE
         solid = np.clip((np.abs(difference).max(axis=2, keepdims=True) - low) / (high - low), 0, 1)
-        return (solid * (difference + road - self.view.pavement)).astype(np.float32), difference, corner
+        return (solid * (now - self.view.pavement)).astype(np.float32), difference, corner
 
 
 def find_vehicle(frame, point, reach=22, spread=7.0):

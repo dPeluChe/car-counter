@@ -1,5 +1,6 @@
 import http.client
 import json
+import shutil
 import threading
 
 import cv2
@@ -316,3 +317,11 @@ def test_marker_stays_put_while_the_vehicle_is_stopped(monkeypatch):
     assert follower.stopped and np.ptp(np.array(path[-40:]), axis=0).max() < 1
     assert np.allclose(path[-1], (190, 100), atol=4)
     assert np.allclose(follower.advance(40)[-1], (100 + 3 * 66, 100), atol=5) and not follower.stopped
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_playback_copy_has_an_exact_frame_rate(tmp_path, clip):
+    copy = cv2.VideoCapture(str(count_server.playback_copy(clip, tmp_path, "a" * 64)))
+    copy.read()
+    for number in range(2, 101):
+        assert copy.read()[0] and copy.get(cv2.CAP_PROP_POS_MSEC) == pytest.approx((number - 1) * 1000 / 30, abs=0.1)

@@ -10,6 +10,7 @@ import time
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -26,6 +27,8 @@ from carcounter.runtime import load_detector, load_sahi, resolve_runtime_config
 from carcounter.street_marks import base_config
 
 END_SLACK = 30
+# El barrido no cambia modelo ni resolución: manda el perfil del vuelo
+MODEL_ARGS = SimpleNamespace(detector="yolo", video=None, model=None, imgsz=None, no_sahi=False)
 
 
 def _open_at(path, position):
@@ -49,16 +52,13 @@ def parse_args(argv=None):
     parser.add_argument("--start-frame", type=int, default=1)
     parser.add_argument("--max-frames", type=int, help="por defecto, hasta el final del video")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
-    args = parser.parse_args(argv)
-    args.video = args.model = args.imgsz = None
-    args.no_sahi, args.detector, args.rfdetr_variant = False, "yolo", "base"
-    return args
+    return parser.parse_args(argv)
 
 
 def plan(args, root=None):
     """Tramo, configuración y destino, comprobados antes de cargar el modelo."""
     folder, flight = projects.load(require_flight(args.project), root)
-    cfg = resolve_runtime_config(base_config(args.project, root), args)
+    cfg = resolve_runtime_config(base_config(args.project, root), MODEL_ARGS)
     cfg["video_path"] = flight_video(args.project, root=root)
     capture = cv2.VideoCapture(cfg["video_path"])
     total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if capture.isOpened() else 0
@@ -113,8 +113,8 @@ def main(argv=None):
     try:
         cfg, frames, name, partial = plan(args)
         device, description = detect_device(args.device)
-        model, _, backend = load_detector(args, cfg, device)
-        sahi_model, sahi_predict, use_sahi = load_sahi(args, cfg, backend, device)
+        model, _, backend = load_detector(MODEL_ARGS, cfg, device)
+        sahi_model, sahi_predict, use_sahi = load_sahi(MODEL_ARGS, cfg, backend, device)
         signature = cache_signature(cfg, backend, use_sahi, start_frame=args.start_frame)
         writer = DetectionCacheWriter(partial, signature, resume=partial.is_file(),
                                       notes={"frames": frames, "device": description, "started": datetime.now(timezone.utc).isoformat(timespec="seconds")})

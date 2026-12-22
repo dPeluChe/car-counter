@@ -11,7 +11,7 @@ import numpy as np
 
 from carcounter.frame_source import PlaybackSource
 from carcounter.local_server import LocalHandler
-from carcounter.road_view import RoadView, find_vehicle
+from carcounter.road_view import RoadView, find_vehicle, road_cache
 from carcounter.visual_follower import Follower, crossed_exit, starting_angle
 
 FPS = 30
@@ -35,7 +35,7 @@ def playback_copy(clip, folder, clip_sha):
         raise ValueError("falta ffmpeg para preparar el video (brew install ffmpeg)")
     partial = target.with_name(f".{target.name}")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-an",
-                    "-vf", f"setpts=N/({FPS}*TB)", "-fps_mode", "passthrough", "-c:v", "libx264",
+                    "-vf", f"settb=1/{FPS},setpts=N", "-fps_mode", "passthrough", "-enc_time_base", f"1:{FPS}", "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "20", "-g", "15", "-bf", "0", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", str(partial)], check=True)
     if frame_count(partial) != frame_count(clip):
@@ -43,10 +43,6 @@ def playback_copy(clip, folder, clip_sha):
         raise ValueError("la copia del video no conserva todos los cuadros")
     partial.replace(target)
     return target
-
-
-def road_cache(video):
-    return Path(video).with_suffix(".calle-v2.png")
 
 
 class FollowDesk:

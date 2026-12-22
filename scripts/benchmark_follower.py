@@ -15,12 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 
 from carcounter.count_pass import pass_lines
-from carcounter.count_server import FPS, playback_copy, road_cache
+from carcounter.count_server import FPS, playback_copy
 from carcounter.evaluation_clip import expected_clip_sha
 from carcounter.flight_workspace import annotation_inputs
 from carcounter.frame_source import PlaybackSource
 from carcounter.journey_render import load_journey_package
-from carcounter.road_view import RoadView
+from carcounter.road_view import RoadView, road_cache
 from carcounter.visual_follower import Follower, starting_angle
 
 CLICK_ERROR_PX = 4
