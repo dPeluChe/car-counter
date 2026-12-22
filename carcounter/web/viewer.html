@@ -51,6 +51,7 @@ th i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:
 td button{width:100%;border:0;border-radius:0;background:none;padding:6px 0}td button.on{background:var(--act);color:#0b1a26;font-weight:700}
 td.none{color:#59636c}
 .modes{margin-bottom:12px}.modes button{margin:0;flex:1}.modes .on{border-color:var(--act);color:var(--act);font-weight:600}input[type=range]{padding:0}
+.switch{display:flex}.switch button{border-radius:0}.switch .on,#follow.on{background:var(--act);color:#0b1a26;font-weight:700}#cameras{white-space:nowrap}
 .path{display:block;overflow-wrap:anywhere}#exported{margin:10px 0}#exported a{color:var(--act)}#newZone.on{border-color:var(--act);color:var(--act)}
 .names{columns:2;font-size:13px;margin:8px 0 0}.names div{break-inside:avoid}
 </style>
@@ -91,6 +92,7 @@ td.none{color:#59636c}
     <div class="pair"><label>Color según<select id="paint"><option value="origin">Origen</option><option value="destination">Destino</option><option value="group">Tipo</option><option value="color">Color del vehículo</option></select></label>
     <label>Vehículos<select id="group"><option value="">Todos</option><option value="ligeros">Ligeros</option><option value="pesados">Pesados</option><option value="dos_ruedas">Dos ruedas</option></select></label></div>
     <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label>
+    <label class="check" id="buildBox" hidden><input type="checkbox" id="buildings" checked>Edificios</label>
     <label class="check"><input type="checkbox" id="live">Contar solo hasta este momento</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
     <label class="check"><input type="checkbox" id="parked">Estacionados</label>
@@ -104,13 +106,14 @@ td.none{color:#59636c}
 <main>
   <div id="hint" hidden></div>
   <div id="stage">
-    <div id="board" hidden><canvas id="canvas"></canvas><div id="credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div></div>
+    <div id="board" hidden><canvas id="canvas"></canvas><canvas id="solid" hidden></canvas><div id="credit" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div></div>
     <div id="map"></div>
   </div>
-  <div id="bar" hidden><button id="play">Correr</button><input id="seek" type="range" min="1" value="1" aria-label="Momento del análisis"><span id="time"></span>
-    <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="fitView">Ver todo</button></div>
+  <div id="bar" hidden><div class="switch"><button data-view="2" class="on">2D</button><button data-view="3">3D</button></div><button id="play">Correr</button><input id="seek" type="range" min="1" value="1" aria-label="Momento del análisis"><span id="time"></span>
+    <select id="speed" aria-label="Velocidad"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select><button id="fitView">Ver todo</button><span id="cameras" hidden><button data-look="drone">Dron</button> <button data-look="top">Desde arriba</button> <button id="follow">Seguir</button></span></div>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script src="/player.js"></script>
 <script src="/viewer_scene.js"></script>
 <script src="/viewer.js"></script>

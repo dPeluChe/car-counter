@@ -5,7 +5,7 @@ const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#f0e442"};
 const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", group: "", back: "photo", live: false, others: true, parked: false, draft: null, exporting: false, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
+  paint: "origin", group: "", back: "photo", live: false, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas");
 let ctx = canvas.getContext("2d"), dirty = false, last = 0;
 
@@ -197,7 +197,7 @@ function paintAll(now) {
     window.onTick(); request();
   }
   last = V.playing ? now : 0;
-  render(canvas.width, canvas.height, devicePixelRatio || 1);
+  if (V.solid && V.step === 3) V.solid.paint3d(); else render(canvas.width, canvas.height, devicePixelRatio || 1);
 }
 function render(w, h, d) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0b0d0e"; ctx.fillRect(0, 0, w, h);

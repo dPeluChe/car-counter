@@ -199,10 +199,15 @@ def _trim(payload):
     return ways
 
 
+def _monuments(payload):
+    return [{"lat": item["lat"], "lon": item["lon"]} for item in payload.get("elements", []) if item.get("type") == "node"]
+
+
 def _download(lat, lon):
     around = f"(around:{MAP_RADIUS},{lat},{lon})"
     wanted = "".join(f"way{kind}{around};" for kind in (
         '["highway"]', '["building"]', '["leisure"~"park|garden"]', '["landuse"="grass"]', '["natural"="water"]'))
+    wanted += f'node["historic"="monument"](around:100,{lat},{lon});'
     query = f"[out:json][timeout:25];({wanted});out tags geom;"
     request = urllib.request.Request(OVERPASS, urllib.parse.urlencode({"data": query}).encode(),
                                      {"User-Agent": "car-counter-viewer"})
@@ -226,12 +231,13 @@ def site_map(ref, root=None, download=None):
     if (folder / MAP_FILE).is_file():
         return json.loads((folder / MAP_FILE).read_text(encoding="utf-8"))
     try:
-        ways = _trim((download or _download)(location["lat"], location["lon"]))
+        payload = (download or _download)(location["lat"], location["lon"])
     except OSError as error:
         raise ValueError(f"OpenStreetMap no respondió; intenta de nuevo en un momento ({error})") from None
+    ways = _trim(payload)
     if not ways:
         raise ValueError("OpenStreetMap no tiene calles en ese lugar: revisa la ubicación")
-    saved = {"attribution": "© OpenStreetMap contributors", "ways": ways}
+    saved = {"attribution": "© OpenStreetMap contributors", "ways": ways, "monuments": _monuments(payload)}
     projects.write_json(folder, MAP_FILE, saved)
     return saved
 

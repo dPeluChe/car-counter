@@ -35,7 +35,8 @@ class Studies:
         folder, _ = projects.project_of(ref, self.root)
         found = {**place, "location": location, "georef": None, "suggested": {}, "problem": "", "ways": []}
         if (folder / viewer_data.MAP_FILE).is_file():
-            found["ways"] = viewer_data.site_map(ref, self.root)["ways"]
+            saved = viewer_data.site_map(ref, self.root)
+            found.update(ways=saved["ways"], monuments=saved.get("monuments", []))
         try:
             found["georef"] = viewer_data.georeference(place["points"], origin)
         except ValueError as error:
@@ -58,7 +59,7 @@ def make_server(port=0, root=None):
         def get(self, path, query):
             if path == "/":
                 return self.send_web("viewer.html")
-            if path in ("/player.js", "/viewer.js", "/viewer_scene.js", "/viewer_export.js"):
+            if path in ("/player.js", "/viewer.js", "/viewer_scene.js", "/viewer_export.js", "/viewer_3d.js", "/viewer_models.js"):
                 return self.send_web(path[1:])
             if path == "/api/catalog":
                 return self.send(viewer_data.catalog(root))

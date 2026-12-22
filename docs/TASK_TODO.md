@@ -43,7 +43,8 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P2 · Diferenciador, después de TODO-067.** Escena three.js sobre la base OSM con los recorridos detectados reproducidos en el tiempo, conteos por acceso y filtros por origen, destino y grupo. Datos solo desde los paquetes exportados; marcar qué está verificado por humano.
 
-- [ ] Modelos low poly de auto, camioneta, camión y moto, con el color medido del vehículo (`color` en la escena del visor).
+- [x] Vista 3D en el visor con modelos low poly (auto, camioneta, camión, autobús y moto) y el color medido del vehículo.
+- [ ] Alturas reales de edificios donde OpenStreetMap no las tiene.
 
 ## TODO-069 · Reportes de resultados por estudio `added: 2026-12-21`
 

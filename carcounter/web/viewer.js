@@ -170,7 +170,7 @@ const inGroup = v => !V.group || v.group === V.group;
 const counted = v => { const t = trip(v); return t && inGroup(v) && (!V.live || t.in <= V.frame); };
 const result = t => V.live && (t.out || t.end) > V.frame ? "open" : outcome(t);
 function showResults() {
-  $("title3").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = V.back !== "map" || !V.paths;
+  $("title3").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = !V.paths || (V.back !== "map" && !V.solid);
   V.shown = V.scene.vehicles.filter(v => inGroup(v) && (trip(v) || ((v.parked ? V.parked : V.others) && !inZone(v))));
   $("back").options[1].disabled = !V.paths; $("back").options[1].textContent = V.paths ? "Mapa de calles" : "Mapa de calles (falta relacionarlo en el paso 2)";
   const streets = Object.keys(V.scene.streets).sort((a, b) => a - b);
@@ -211,6 +211,25 @@ window.onBoardClick = (x, y) => {
   tally(); request();
 };
 const toggle = () => { if (V.frame >= V.scene.frames) V.frame = 1; V.playing = !V.playing; tick(); request(); };
+let solidView = null;
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = guard(async () => {
+  const deep = b.dataset.view === "3";
+  if (deep && !solidView) {
+    say("Abriendo la vista 3D...");
+    try { solidView = await import("/viewer_3d.js"); } catch (e) { console.warn(e); throw new Error("No se pudo abrir la vista 3D: necesita internet y aceleración gráfica en el navegador."); }
+    V.paint = $("paint").value = "color"; say("Arrastra para girar, rueda para acercar y botón derecho para mover.");
+  }
+  V.solid = deep ? solidView : null; V.follow = false;
+  document.querySelectorAll("[data-view]").forEach(q => q.classList.toggle("on", q === b));
+  canvas.hidden = deep; $("solid").hidden = !deep; $("fitView").hidden = deep; $("cameras").hidden = !deep; $("buildBox").hidden = !deep || !V.paths; $("follow").classList.remove("on");
+  showResults(); request();
+}));
+document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { $("follow").classList.remove("on"); V.solid.look(b.dataset.look); });
+$("follow").onclick = () => {
+  if (!V.chosen) return say("Primero haz clic en un vehículo y luego presiona Seguir.", true);
+  V.follow = !V.follow; $("follow").classList.toggle("on", V.follow); request();
+};
+$("buildings").onchange = e => { V.buildings = e.target.checked; request(); };
 $("play").onclick = toggle; $("fitView").onclick = fitView;
 $("seek").oninput = e => { V.playing = false; V.frame = +e.target.value; tick(); request(); };
 $("speed").onchange = e => V.speed = +e.target.value;
