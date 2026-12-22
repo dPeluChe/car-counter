@@ -92,6 +92,10 @@ Solo muestra tus propias marcas, nunca resultados del sistema.
    con Enter o con un clic en el auto. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
    en el correcto. También puedes elegir la salida por su número, «No se ve salir»
    o «No estoy seguro».
+   Si el marcador no puede con un vehículo (motos oscuras o pegadas a un auto),
+   presiona «Marcar a mano» o `M`: haz clic en él, el video avanza medio segundo y
+   repites. Tus clics se unen en línea recta y, al cruzar una salida, la página
+   pregunta igual. Con clics previos continúa desde el último.
    No hay límite de tiempo: si hay tráfico, espera a que salga. Usa «No se ve
    salir» solo cuando el video termine con el auto todavía dentro.
 3. **Terminar y revisar** cierra la pasada y dice qué autos faltan.

@@ -55,7 +55,7 @@ svg{user-select:none;-webkit-user-select:none}
     <div class="exits" id="exits"></div>
     <div class="more">
       <button id="noExit">No se ve salir</button><button id="unsure">No estoy seguro</button>
-      <button id="again">Volver a su entrada</button><button id="undoPoint">Quitar último clic</button>
+      <button id="byHand" title="Tecla M">Marcar a mano</button><button id="again">Volver a su entrada</button><button id="undoPoint">Quitar último clic</button>
       <button id="fixEntry">Entró en este momento</button><button id="remove">Borrar auto</button>
       <select id="group" aria-label="Tipo de vehículo"></select>
     </div>
@@ -81,7 +81,8 @@ svg{user-select:none;-webkit-user-select:none}
 const $ = id => document.getElementById(id), video = $("video");
 const GROUP = {ligeros: "Ligero", pesados: "Pesado", dos_ruedas: "Dos ruedas"};
 let s = null, mode = "count", key = null, frame = 1, zoom = 1, ox = 0, oy = 0, drag = null, armed = false, busy = false;
-let trail = null, waiting = false, turn = 0, guess = null;
+let trail = null, waiting = false, turn = 0, guess = null, hand = false;
+const HAND_STEP = 15;
 
 const car = () => s.vehicles.find(v => v.key === key);
 const name = v => "Auto " + v.key.slice(1);
@@ -109,7 +110,7 @@ function dropTrail() { trail = null; guess = null; waiting = false; turn++; }
 
 async function pump() {
   const mine = turn;
-  if (!trail || trail.busy || trail.outcome || trailEnd() > frame + 240) return;
+  if (!trail || trail.busy || trail.hand || trail.outcome || trailEnd() > frame + 240) return;
   trail.busy = true;
   try {
     const more = await sendJson("/api/follow", {id: trail.id});
@@ -129,6 +130,32 @@ async function followFrom(p, restart) {
   trail = {start: {frame: at.frame, x, y}, id: first.id, length: first.length, path: first.path, outcome: first.outcome};
   zoom = Math.max(zoom, 2.2); center(x, y, 1); run(); pump();
 }
+// A mano: el recorrido son los clics de la persona unidos en línea recta
+function handTrail(extra) {
+  const pts = [...car().control_points, ...(extra ? [extra] : [])].sort((a, b) => a.frame - b.frame), path = [];
+  pts.slice(1).forEach((q, i) => { const p = pts[i], n = q.frame - p.frame;
+    for (let k = 1; k <= n; k++) path.push([p.x + (q.x - p.x) * k / n, p.y + (q.y - p.y) * k / n]); });
+  dropTrail(); if (pts.length) trail = {start: pts[0], path, outcome: null, hand: true};
+}
+function toHand() {
+  const v = car(); if (!open_(v) || v.indeterminate) return;
+  video.pause(); hand = true; handTrail();
+  const last = v.control_points[v.control_points.length - 1];
+  if (last) center(last.x, last.y, 1);
+  go(last ? last.frame + HAND_STEP : v.entry_frame);
+}
+async function handClick(p) {
+  const v = car(), at = {frame, x: p.x, y: p.y}, asked = crossing(); video.pause();
+  const before = v.control_points.filter(q => q.frame < at.frame).pop();
+  if (before && !asked) {
+    const mine = turn; let outcome;
+    try { ({outcome} = await sendJson("/api/hand", {from: before, to: at})); } catch (e) { return say(e.message, true); }
+    if (mine !== turn) return;
+    if (outcome) { handTrail(at); trail.outcome = outcome; const [x, y] = spotAt(outcome.frame); center(x, y, 1); return go(outcome.frame); }
+  }
+  if (!await act("point", at)) return;
+  handTrail(); center(p.x, p.y, 1); go(at.frame + HAND_STEP);
+}
 async function lookFor(v) {
   const mine = turn, at = {frame: v.entry_frame, x: v.spot[0], y: v.spot[1]};
   try { const {found} = await sendJson("/api/find", at); if (mine === turn && found) { guess = {frame: at.frame, x: found[0], y: found[1]}; draw(); } } catch { /* sin sugerencia: queda el clic */ }
@@ -141,7 +168,7 @@ function center(x, y, pull) {
 function go(n) { frame = Math.max(1, Math.min(s.frames, n)); video.currentTime = frameTime(frame, s.fps); draw(); }
 function run() {
   if (frame >= limit()) return;
-  if (mode === "follow" && !trail && open_(car())) {
+  if (mode === "follow" && !hand && !trail && open_(car())) {
     if (!guess) return say("Haz clic sobre el auto para que el marcador lo siga.", true);
     const g = guess; if (frame !== g.frame) go(g.frame);
     return followFrom(g, true);
@@ -155,7 +182,7 @@ function onFrame(_now, meta) {
   if (!video.paused && frame >= limit()) video.pause();
   if (trail) {
     // A alta velocidad la pausa llega uno o más cuadros tarde: volver al último con marcador
-    if (!video.paused && frame >= trailEnd()) { video.pause(); waiting = !trail.outcome; if (frame > trailEnd()) go(trailEnd()); }
+    if (!trail.hand && !video.paused && frame >= trailEnd()) { video.pause(); waiting = !trail.outcome; if (frame > trailEnd()) go(trailEnd()); }
     const p = spotAt(frame);
     if (p && !drag) center(...p, video.paused ? 1 : 0.2);
     pump();
@@ -171,9 +198,11 @@ function hint() {
     : `Corre el video y haz clic en cada auto justo cuando cruza la línea verde ${s.entry.code}.`;
   else if (!v) text = s.vehicles.length ? "Elige un auto de la lista." : "Primero cuenta los autos en el paso 1.";
   else if (!open_(v) || v.indeterminate) text = `${name(v)}: ${status(v)}. Para corregirlo, vuelve a su entrada y haz clic en él.`;
+  else if (hand && !atExit()) { text = frame >= s.frames ? "Terminó el video: si no salió, presiona «No se ve salir»."
+    : `A mano: haz clic en el ${name(v).toLowerCase()} y el video avanza medio segundo. Repite hasta que salga; si va despacio, usa Correr.`; ask = true; }
   else if (!trail) { text = guess ? `¿El ${name(v).toLowerCase()} es el del círculo? Presiona Correr y el marcador lo sigue. Si es otro, haz clic en él.` : `Haz clic en el ${name(v).toLowerCase()}. Si no lo ves, muévete con las flechas ← →.`; ask = true; }
   else if (atExit()) { text = `¿Salió por ${exitName(trail.outcome.street)}? Confírmalo con el botón o con un clic en el auto.`; ask = true; }
-  else if (trail.outcome?.kind === "lost" && frame >= trail.outcome.frame) { text = `Perdí al ${name(v).toLowerCase()}. Regresa un poco si hace falta y haz clic en él.`; ask = true; }
+  else if (trail.outcome?.kind === "lost" && frame >= trail.outcome.frame) { text = `Perdí al ${name(v).toLowerCase()}. Regresa un poco y haz clic en él, o presiona «Marcar a mano» (M).`; ask = true; }
   else if (trail.outcome?.kind === "end" && frame >= trail.outcome.frame) { text = "Terminó el video y no salió: haz clic en el auto y luego presiona «No se ve salir»."; ask = true; }
   else text = "El marcador va siguiendo al auto. Si se pasa a otro, pausa, regresa y haz clic en el correcto.";
   $("hint").textContent = text; $("ask").className = ask ? "ask" : ""; $("confirm").hidden = !crossing();
@@ -227,6 +256,7 @@ function draw() {
     $("carName").textContent = `${name(v)}: ¿por dónde salió?`;
     [...$("exits").children].forEach(b => b.className = v.exit_frame && b.dataset.name === v.destination ? "on" : "");
     if (document.activeElement !== $("group")) $("group").value = v.group;
+    $("byHand").disabled = !open_(v) || v.indeterminate; $("byHand").textContent = hand ? "Volver al marcador" : "Marcar a mano";
     $("undoPoint").disabled = !v.control_points.length;
     $("remove").textContent = armed ? "¿Seguro? Borrar" : "Borrar auto";
   }
@@ -243,7 +273,7 @@ function draw() {
   hint(); drawMarks();
 }
 
-function open(k) { video.pause(); if (mode !== "follow") { mode = "follow"; fit(); } key = k; armed = false; dropTrail(); $("why").hidden = true;
+function open(k) { video.pause(); if (mode !== "follow") { mode = "follow"; fit(); } key = k; armed = hand = false; dropTrail(); $("why").hidden = true;
   const v = car(); if (v?.spot) { zoom = Math.max(zoom, 2.2); center(...v.spot, 1); } go(v?.entry_frame || 1); if (v?.spot && open_(v)) lookFor(v); }
 function nextCar() {
   const order = [...s.vehicles].sort((a, b) => a.entry_frame - b.entry_frame), from = order.findIndex(v => v.key === key);
@@ -273,6 +303,8 @@ async function click(p) {
   const v = car(); if (!v) return;
   const hit = s.exits.find(m => Math.hypot(badge(m)[0] - p.x, badge(m)[1] - p.y) < 18 / zoom);
   if (hit) return exit(hit.street);
+  if (hand && open_(v)) { const now = crossing() && spotAt(trail.outcome.frame);
+    return now && Math.hypot(now[0] - p.x, now[1] - p.y) < 25 ? confirmExit() : handClick(p); }
   if (!video.paused) { video.pause(); return say("Pausado. Haz clic en el auto correcto."); }
   const seen = crossing() && (spotAt(frame) || spotAt(trail.outcome.frame));
   if (seen && Math.hypot(seen[0] - p.x, seen[1] - p.y) < Math.max(25, (trail.length || 0) * .8)) return confirmExit();
@@ -309,7 +341,8 @@ $("stepFollow").onclick = () => { mode = "follow"; key = null; fit(); if (video.
 $("noExit").onclick = () => settle("no_exit");
 $("unsure").onclick = () => { video.pause(); $("why").hidden = false; $("note").value = car().notes || ""; $("note").focus(); };
 $("why").onsubmit = async e => { e.preventDefault(); if (await act("unsure", {note: $("note").value})) { $("why").hidden = true; $("note").blur(); nextCar(); } };
-$("confirm").onclick = confirmExit; $("again").onclick = () => open(key); $("undoPoint").onclick = async () => { if (await act("undo_point")) dropTrail(), draw(); }; $("fixEntry").onclick = () => act("move_entry");
+$("confirm").onclick = confirmExit; $("again").onclick = () => open(key); $("undoPoint").onclick = async () => { if (!await act("undo_point")) return; if (hand) toHand(); else dropTrail(), draw(); };
+$("byHand").onclick = () => { if (!hand) return toHand(); hand = false; dropTrail(); draw(); }; $("fixEntry").onclick = () => act("move_entry");
 $("remove").onclick = async () => { if (!armed) { armed = true; return draw(); } armed = false; if (await act("delete")) { key = null; nextCar(); } };
 $("group").onchange = e => { act("group", {group: e.target.value}); e.target.blur(); };
 $("finish").onclick = async () => {
@@ -324,6 +357,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && crossing()) { e.preventDefault(); confirmExit(); }
   else if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); video.pause(); go(frame + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)); }
+  else if (e.key.toLowerCase() === "m" && mode === "follow" && car()) $("byHand").click();
   else if (mode === "follow" && car() && s.exits.some(m => m.street === e.key)) exit(e.key);
 });
 addEventListener("resize", () => s && fit());

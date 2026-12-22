@@ -15,8 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 
 from carcounter.count_pass import pass_lines
+from carcounter.count_server import FPS, playback_copy, road_cache
+from carcounter.evaluation_clip import expected_clip_sha
 from carcounter.flight_workspace import annotation_inputs
-from carcounter.frame_source import FrameSource
+from carcounter.frame_source import PlaybackSource
 from carcounter.journey_render import load_journey_package
 from carcounter.road_view import RoadView
 from carcounter.visual_follower import Follower, starting_angle
@@ -26,7 +28,7 @@ _state = {}
 
 
 def _open(clip, entry, exits, cache):
-    _state.update(view=RoadView(FrameSource(clip), [entry, *exits], cache), entry=entry, exits=exits)
+    _state.update(view=RoadView(PlaybackSource(clip, FPS), [entry, *exits], cache), entry=entry, exits=exits)
 
 
 def _follow(case):
@@ -66,7 +68,8 @@ def main(argv=None):
         with open(journeys.with_name("observaciones.csv"), newline="", encoding="utf-8") as stream:
             work = cases(package, csv.DictReader(stream))
         target.parent.mkdir(parents=True, exist_ok=True)
-        cache = target.parent / "marcador.calle.png"
+        clip = playback_copy(clip, target.parent, expected_clip_sha(str(journeys)))
+        cache = road_cache(clip)
         _open(clip, entry, exits, cache)
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)

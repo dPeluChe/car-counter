@@ -61,13 +61,13 @@ def test_profiler_start_clears_previous_start_time():
     """Segundo start() sin end() sobrescribe el start_time, previniendo leak."""
     p = Profiler()
     p.start("detection")
-    time.sleep(0.02)
+    time.sleep(0.3)
     p.start("detection")
     time.sleep(0.005)
     p.end("detection")
     avgs = p.get_averages()
     # Debe reflejar solo el segundo start, no la suma
-    assert avgs["detection"] < 0.015
+    assert avgs["detection"] < 0.25
 
 
 def test_benchmark_uses_latest_cumulative_average_and_frame_count(tmp_path):

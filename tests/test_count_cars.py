@@ -240,6 +240,11 @@ def test_follow_desk_continues_and_a_new_click_replaces_it(tmp_path):
         desk.follow({"id": first["id"]})
     with pytest.raises(ValueError, match="fuera"):
         desk.find({"frame": 1, "x": 900, "y": 100})
+    # A mano: la recta entre dos clics propone la salida en el cuadro del cruce
+    by_hand = {"from": {"frame": 60, "x": 379, "y": 100}, "to": {"frame": 80, "x": 419, "y": 100}}
+    assert desk.hand(by_hand)["outcome"] == {"kind": "exit", "street": "2", "frame": 71}
+    by_hand["to"]["x"] = 290
+    assert desk.hand(by_hand) == {"outcome": None}
 
 
 def test_restart_replaces_the_earlier_clicks(target):

@@ -83,7 +83,7 @@ class Follower:
         now = view.at(frame)
         found = find_vehicle(now, point)
         if found is None:
-            raise ValueError("ahí no veo un vehículo: haz clic justo encima de él")
+            raise ValueError("ahí no veo un vehículo: haz clic justo encima de él o usa «Marcar a mano»")
         self.view, self.frame, self.exits = view, frame, exits
         self._center, length, width, seen_angle = found
         self.box, self.angle, self.length = _box(length, width), angle, length

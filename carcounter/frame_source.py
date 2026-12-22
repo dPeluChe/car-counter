@@ -8,6 +8,7 @@ nada: el video es solo lectura para la anotación ciega.
 
 from __future__ import annotations
 
+import sys
 from collections import OrderedDict
 
 import cv2
@@ -16,7 +17,7 @@ import cv2
 class FrameSource:
     def __init__(self, video_path, cache_size=120):
         self.video_path = str(video_path)
-        self.capture = cv2.VideoCapture(self.video_path)
+        self.capture = self._open()
         if not self.capture.isOpened():
             raise ValueError(f"no se pudo abrir el video: {video_path}")
         self.total_frames = int(self.capture.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -28,6 +29,12 @@ class FrameSource:
         self._cache = OrderedDict()
         self._position = 0  # último cuadro decodificado, basado en 1
 
+    def _open(self):
+        return cv2.VideoCapture(self.video_path)
+
+    def _seek(self, number):
+        self.capture.set(cv2.CAP_PROP_POS_FRAMES, number - 1)
+
     def frame(self, number):
         number = max(1, min(self.total_frames, int(number)))
         cached = self._cache.get(number)
@@ -35,7 +42,7 @@ class FrameSource:
             self._cache.move_to_end(number)
             return cached.copy()
         if number <= self._position or number - self._position > 240:
-            self.capture.set(cv2.CAP_PROP_POS_FRAMES, number - 1)
+            self._seek(number)
             self._position = number - 1
         frame = None
         while self._position < number:
@@ -62,3 +69,25 @@ class FrameSource:
 
     def __exit__(self, *_exc):
         self.close()
+
+
+class PlaybackSource(FrameSource):
+    """La copia para el navegador, de FPS fijo: en Mac la decodifica el chip, con una fracción del procesador."""
+
+    def __init__(self, video_path, fps, cache_size=1):
+        self.fps, self.hardware = fps, False
+        super().__init__(video_path, cache_size)
+
+    def _open(self):
+        if sys.platform == "darwin":
+            capture = cv2.VideoCapture(self.video_path, cv2.CAP_AVFOUNDATION)
+            if capture.isOpened():
+                self.hardware = True
+                return capture
+        return super()._open()
+
+    def _seek(self, number):
+        if not self.hardware:
+            return super()._seek(number)
+        # AVFoundation cae un cuadro atrás si se le pide por número; a mitad del cuadro es exacto
+        self.capture.set(cv2.CAP_PROP_POS_MSEC, (number - 0.5) * 1000 / self.fps)
