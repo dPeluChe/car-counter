@@ -45,7 +45,7 @@ def spoken(seconds):
 
 
 def share(part, whole):
-    return f"{100 * part / whole:.0f} %" if whole else "0 %"
+    return f"{100 * part / whole if whole else 0:.0f}\N{NO-BREAK SPACE}%"
 
 
 def badge(street, kind=""):
@@ -93,7 +93,7 @@ def matrix_rows(data, names):
     ends, cells = [*data["streets"], "lost", "open"], data["matrix"]
     most = max([1, *(cells[a, b] for a in data["streets"] for b in data["streets"])])
     head = "".join(f'<th>{badge(street, "D")}</th>' for street in data["streets"])
-    rows = [f'<tr><th>Entrada \\ Salida</th>{head}<th>Rastro perdido</th><th>Sin salir</th><th>Total</th></tr>']
+    rows = [f'<tr><th>Entrada \\ Salida</th>{head}<th>Revisión<br>manual</th><th>Sin salir</th><th>Total</th></tr>']
     for start in data["streets"]:
         line = ""
         for end in ends:
@@ -133,6 +133,7 @@ def fields(data, names, project, client, today):
         "move": f"de {names[move[0]]} (O{move[0]}) a {names[move[1]]} (D{move[1]})" if move else "sin movimientos completos",
         "move_count": move[2] if move else 0, "move_time": spoken(move[3]) if move else "sin dato",
         "top_count": len(top), "top_share": share(sum(row[2] for row in top), data["exited"]),
+        "two_wheels": data["groups"]["dos_ruedas"],
         "light_share": share(data["groups"]["ligeros"], data["entered"]), "step": spoken(data["step"]),
         "entries_rows": entries_rows(data, names), "rhythm_rows": rhythm_rows(data, names),
         "matrix_rows": matrix_rows(data, names), "move_rows": move_rows(data, names),

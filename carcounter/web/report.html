@@ -68,7 +68,7 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
   <p class="label">Resumen</p>
   <h2 data-edit>{{entered}} vehículos entraron en {{duration}}</h2>
   <p data-edit>La entrada con más vehículos fue {{busiest}}, con {{busiest_count}} ({{busiest_share}}). El movimiento más frecuente fue {{move}}, con {{move_count}} vehículos y un tiempo típico de {{move_time}}.</p>
-  <div class="numbers"><div><strong>{{exited}}</strong>salieron por una calle identificada ({{exited_share}})</div><div><strong>{{open}}</strong>seguían en el sitio al terminar el tramo ({{open_share}})</div><div><strong>{{lost}}</strong>perdieron el rastro antes de salir ({{lost_share}})</div></div>
+  <div class="numbers"><div><strong>{{exited}}</strong>salieron por una calle identificada ({{exited_share}})</div><div><strong>{{open}}</strong>seguían en el sitio al terminar el tramo ({{open_share}})</div><div><strong>{{lost}}</strong>requieren revisión manual para confirmar su salida ({{lost_share}})</div></div>
   <figure><img src="{{image_recorridos}}" alt="Recorridos sobre la foto aérea, con el color de su entrada"><figcaption data-edit>Recorridos de todos los vehículos que entraron, con el color de su calle de entrada. O marca una entrada y D una salida.</figcaption></figure>
   <ul class="streets">{{street_list}}</ul>
   <footer><span>{{brand_name}}</span><span>{{site}}</span><span>2</span></footer>
@@ -77,7 +77,7 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 <section class="page">
   <p class="label">Entradas</p>
   <h2 data-edit>Por dónde entran y qué tipo de vehículo son</h2>
-  <p data-edit>El {{light_share}} de los vehículos que entraron son ligeros.</p>
+  <p data-edit>El {{light_share}} de los vehículos que entraron son ligeros. El sistema también identifica motos y bicicletas, pero por su tamaño suele verlas solo a ratos: su conteo requiere revisión manual y puede ser mayor. Entradas registradas de dos ruedas: {{two_wheels}}.</p>
   <div class="key">{{group_key}}</div>
   <table><tr><th>Calle</th><th></th><th>Ligeros</th><th>Pesados</th><th>Dos ruedas</th><th>Total</th><th>Parte</th></tr>{{entries_rows}}</table>
   <h3>Ritmo de entradas</h3>
@@ -112,9 +112,9 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
     <dt>Entrada</dt><dd data-edit>El vehículo cruzó la línea de entrada de su calle durante el tramo.</dd>
     <dt>Salida identificada</dt><dd data-edit>Se le siguió hasta cruzar la línea de salida de una calle.</dd>
     <dt>Sin salir</dt><dd data-edit>Seguía en el sitio cuando terminó el tramo. No se le asigna destino.</dd>
-    <dt>Rastro perdido</dt><dd data-edit>El sistema dejó de verlo antes de que saliera. Requiere revisión de una persona y no se le asigna destino.</dd>
+    <dt>Revisión manual</dt><dd data-edit>El vehículo entró, pero el sistema dejó de verlo antes de que saliera. Puede deberse a la calidad del video, a árboles y sombras o a tráfico muy junto. Una persona confirma su salida en el video; mientras tanto no se le asigna destino.</dd>
     <dt>Tiempo típico</dt><dd data-edit>Solo considera vehículos con salida identificada. Los que seguían en el sitio al terminar no cuentan, así que los tiempos largos pueden estar subestimados.</dd>
-    <dt>Tipos</dt><dd data-edit>Ligeros son autos y camionetas; pesados, camiones y autobuses; dos ruedas, motos y bicicletas. Las motos son las más difíciles de detectar desde el aire.</dd>
+    <dt>Tipos</dt><dd data-edit>Ligeros son autos y camionetas; pesados, camiones y autobuses; dos ruedas, motos y bicicletas. Las motos se ven con pocos píxeles desde el aire, así que algunas pueden faltar en el conteo hasta la revisión manual.</dd>
   </dl>
   <p class="legal" data-edit>Mapa y edificios: © colaboradores de OpenStreetMap. La vista 3D es una representación; los modelos y las alturas son aproximados. {{brand_legal}}</p>
   <footer><span>{{brand_name}}</span><span>{{site}}</span><span>5</span></footer>
