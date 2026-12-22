@@ -167,7 +167,7 @@ const crossing = () => mode === "follow" && open_(car()) && !car().indeterminate
 const atExit = () => trail?.outcome?.kind === "exit" && Math.abs(frame - trail.outcome.frame) <= 20;
 function hint() {
   const v = car(); let text, ask = false;
-  if (mode === "count") text = frame >= limit() ? "Terminó el minuto de conteo. Sigue con «2. Salidas»."
+  if (mode === "count") text = frame >= limit() ? "Terminó el tiempo de conteo. Sigue con «2. Salidas»."
     : `Corre el video y haz clic en cada auto justo cuando cruza la línea verde ${s.entry.code}.`;
   else if (!v) text = s.vehicles.length ? "Elige un auto de la lista." : "Primero cuenta los autos en el paso 1.";
   else if (!open_(v) || v.indeterminate) text = `${name(v)}: ${status(v)}. Para corregirlo, vuelve a su entrada y haz clic en él.`;

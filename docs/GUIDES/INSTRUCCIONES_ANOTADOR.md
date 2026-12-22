@@ -63,10 +63,11 @@ mide es la coincidencia entre anotadores y luego contra el sistema.
 - **Ya visible en el cuadro 1**: el vehículo está dentro del encuadre cuando
   empieza el clip. Anótalo completo (controles, salida) y márcalo
   **limítrofe** con la tecla `m`.
-- **Entra después del cuadro 1799**: la ventana de conteo es el primer minuto
-  (cuadros 1 a 1799); el resto del clip existe para ver las salidas. Un
-  vehículo que entra del cuadro 1800 en adelante se anota igualmente y se
-  marca **limítrofe** con `m`.
+- **Entra después de la ventana de conteo**: la ventana es el primer minuto
+  (cuadros 1 a 1799) o la que declare el paquete en `admision_relativa` de
+  `criterios-congelados.json`; el resto del clip existe para ver las salidas.
+  Un vehículo que entra después se anota igualmente y se marca **limítrofe**
+  con `m`.
 - **Indeterminado** (tecla `i`): no alcanzas a decidir la entrada, la salida
   o la identidad del vehículo con certeza (por ejemplo, quedó oculto en un
   grupo compacto). Anota lo que tengas y márcalo indeterminado con una nota.
@@ -84,7 +85,7 @@ Se abre una página con el video. Todo se guarda solo y al reabrir continúa.
 Solo muestra tus propias marcas, nunca resultados del sistema.
 
 1. **Contar.** Corre el video y haz clic en cada auto cuando cruza la línea
-   verde. Se detiene al terminar el minuto. Barra espaciadora: correr o pausar;
+   verde. Se detiene al terminar la ventana de conteo. Barra espaciadora: correr o pausar;
    flechas: un cuadro; con Mayúsculas, diez.
 2. **Salidas.** La página encierra cada auto en un círculo. Presiona Correr y un
    marcador lo sigue; si el círculo está en otro, haz clic en el correcto. Al cruzar una salida, el video se detiene: confirma con el botón,
