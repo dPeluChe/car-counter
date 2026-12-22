@@ -44,6 +44,19 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P1.** Informe compartible por proyecto y análisis: calles, entradas, salidas, matriz origen-destino, ventana efectiva, cobertura, pendientes y nivel de verificación (automático, corregido, referencia humana). HTML/PDF más CSV/JSON. Base: exportaciones de TODO-063.
 
+## TODO-070 · Detección en un equipo remoto con GPU `added: 2026-12-22`
+
+**P1 · Retomar al cerrar el segundo acceso.** El equipo remoto detecta y devuelve la caché; el conteo, la revisión y la comparación siguen en la máquina local. Medido el 2026-12-22 en Apple Silicon (MPS): unos 2.4 cuadros por segundo al detectar y unos 250 al leer el video. El límite es la GPU, no el disco.
+
+- [ ] Elegir el equipo (propio, de la oficina o rentado por hora) y acordar con el cliente si el video puede salir de la máquina local.
+- [ ] Medir con el mismo tramo de 300 cuadros antes de contratar: cuadros por segundo, memoria y costo por hora de video.
+- [ ] Comparar las detecciones de CUDA con las de MPS en el tramo de calibración: cajas, clases, entradas y salidas. No mezclar equipos dentro de una misma validación hasta conocer la diferencia.
+- [ ] Registrar el dispositivo en la firma de la caché; hoy no se guarda.
+- [ ] Un comando que envíe el tramo y el modelo, muestre el avance, permita reanudar, compruebe huellas y registre la caché en el vuelo.
+- [ ] Acceso por SSH con llave, sin servicios abiertos a internet. Borrar el video del equipo remoto al terminar.
+
+**Cierre:** un video completo se detecta en el equipo remoto y se cuenta en la máquina local sin pasos manuales intermedios, con las diferencias entre equipos medidas.
+
 ## Ciclo de validación visual del aforo · 2026-12-21
 
 **Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
