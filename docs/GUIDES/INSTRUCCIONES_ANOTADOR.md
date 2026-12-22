@@ -153,3 +153,17 @@ actual si te equivocaste de objeto.
 Si el clip se ve borroso en la ventana, recuerda que las coordenadas se
 guardan a resolución completa aunque la ventana esté escalada; amplía la
 ventana si necesitas más detalle.
+
+## Comparar con el sistema
+
+Con la pasada cerrada:
+
+```
+env/bin/python scripts/compare_counts.py --project <cliente>/<proyecto>/<vuelo> \
+  --review <paquete> --pass 1
+```
+
+Amarillo es tu conteo y azul el recorrido del sistema. Primero aparecen las
+diferencias. Puedes corregir el tipo de un vehículo o decir quién tiene razón; se
+guarda en `referencia-pasada-1.comparacion.json` y tu pasada no cambia. Quien
+vaya a hacer otra pasada del mismo tramo no debe abrir esta página antes.

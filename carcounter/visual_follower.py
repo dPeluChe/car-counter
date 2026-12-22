@@ -15,6 +15,8 @@ CAR_BOX = (56, 30)
 REACH = 5
 TURNS = (-6, -3, 0, 3, 6)
 MIN_SCORE, LOST_AFTER = 0.45, 20
+# Detenido: sin salir de HOLD_PX en HOLD_AFTER cuadros. Ahí aprende sin moverse, para no derivar
+HOLD_PX, HOLD_AFTER = 1.5, 10
 LEARNING, DISTANCE_COST, TURN_COST = 0.02, 0.006, 0.004
 LINE_MARGIN = 6
 
@@ -85,6 +87,7 @@ class Follower:
                              key=lambda option: abs(option - angle))
         self.point = self.start = now.original(self._center)
         self.velocity, self.misses, self.outcome = np.zeros(2), 0, None
+        self._anchor, self._quiet = self._center, 0
         difference, corner = now.around(self._center)
         self.template = _warp(difference, self._center - corner, self.angle, *self.box)
         margin = SCALE * REACH
@@ -104,6 +107,10 @@ class Follower:
                 best = (score, left, top, angle, window)
         return best
 
+    @property
+    def stopped(self):
+        return self._quiet >= HOLD_AFTER
+
     def step(self):
         now = self.view.at(self.frame + 1)
         self.frame += 1
@@ -114,12 +121,20 @@ class Follower:
             dx, dy = (left - self._margin) / SCALE, (top - self._margin) / SCALE
             c, s = math.cos(angle), math.sin(angle)
             found = guess + (c * dx - s * dy, s * dx + c * dy)
-            seen = window[top:top + self.box[1], left:left + self.box[0]]
-            self.template = (1 - LEARNING) * self.template + LEARNING * seen
-            self.angle, self.misses = angle, 0
+            self.misses = 0
+            if math.dist(found, self._anchor) >= HOLD_PX:
+                self._anchor, self._quiet = found, 0
+            else:
+                self._quiet += 1
+            if self.stopped:
+                found, left, top = self._anchor, self._margin, self._margin
+            if not self.stopped or angle == self.angle:
+                seen = window[top:top + self.box[1], left:left + self.box[0]]
+                self.template = (1 - LEARNING) * self.template + LEARNING * seen
+                self.angle = angle
         else:
             self.misses += 1
-        self.velocity = 0.75 * self.velocity + 0.25 * (found - self._center)
+        self.velocity = np.zeros(2) if self.stopped else 0.75 * self.velocity + 0.25 * (found - self._center)
         self._center = found
         before, self.point = self.point, now.original(found)
         street = crossed_exit(before, self.point, self.exits)

@@ -1,5 +1,4 @@
 """Servidor local de la página de conteo: página, video por rangos y acciones."""
-import re
 import shutil
 import subprocess
 import threading
@@ -14,7 +13,7 @@ from carcounter.road_view import RoadView, find_vehicle
 from carcounter.visual_follower import Follower, starting_angle
 
 PAGE = Path(__file__).resolve().parent / "web" / "count_cars.html"
-FPS, CHUNK = 30, 1 << 20
+FPS = 30
 FOLLOW_FRAMES = 60
 
 
@@ -93,7 +92,7 @@ def make_server(counting, video, port=0, desk=None):
             if path == "/api/state":
                 return self.send({**counting.state(), "fps": FPS})
             if path == "/video":
-                return self._video()
+                return self.send_video(video)
             self.not_found()
 
         def post(self, path, body):
@@ -106,26 +105,5 @@ def make_server(counting, video, port=0, desk=None):
             if path == "/api/finish":
                 return self.send({"pending": counting.finish()})
             self.not_found()
-
-        def _video(self):
-            size = Path(video).stat().st_size
-            wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-            start = int(wanted[1]) if wanted else 0
-            end = min(int(wanted[2]), size - 1) if wanted and wanted[2] else size - 1
-            if start > end:
-                return self.send(b"", "video/mp4", 416, [("Content-Range", f"bytes */{size}")])
-            self.send_response(206 if wanted else 200)
-            self.send_header("Content-Type", "video/mp4")
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(end - start + 1))
-            if wanted:
-                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            self.end_headers()
-            with open(video, "rb") as stream:
-                stream.seek(start)
-                left = end - start + 1
-                while left > 0 and (chunk := stream.read(min(CHUNK, left))):
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)

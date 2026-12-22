@@ -269,3 +269,19 @@ def test_dim_motorcycle_wins_over_the_bright_car_beside_it():
 
     now = RoadView(Street(), [EXIT]).at(30)
     assert np.allclose(now.original(find_vehicle(now, (322, 109))[0]), (322, 114), atol=2)
+
+
+def test_marker_stays_put_while_the_vehicle_is_stopped():
+    class Queue(_Road):
+        total_frames = 260
+
+        def frame(self, number):
+            image = super().frame(number if number <= 30 else max(30, number - 60))
+            noise = np.random.default_rng(number).integers(0, 7, image.shape, np.uint8)
+            return cv2.add(image, noise)
+
+    follower = _follow(Queue(), (103, 100), [])
+    path = follower.advance(85)
+    assert follower.stopped and np.ptp(np.array(path[-40:]), axis=0).max() < 1
+    assert np.allclose(path[-1], (190, 100), atol=4)
+    assert np.allclose(follower.advance(40)[-1], (100 + 3 * 66, 100), atol=5) and not follower.stopped

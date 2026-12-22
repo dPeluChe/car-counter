@@ -1,9 +1,12 @@
 """Base de las páginas locales: solo 127.0.0.1 y solo peticiones de su propia página."""
 import json
+import re
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 MAX_BODY = 1_000_000
+CHUNK = 1 << 20
 
 
 class LocalHandler(BaseHTTPRequestHandler):
@@ -59,3 +62,25 @@ class LocalHandler(BaseHTTPRequestHandler):
 
     def not_found(self):
         self.send({"error": "no existe"}, status=404)
+
+    def send_video(self, video):
+        """MP4 por rangos: sin ellos el navegador no puede saltar de cuadro."""
+        size = Path(video).stat().st_size
+        wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        start = int(wanted[1]) if wanted else 0
+        end = min(int(wanted[2]), size - 1) if wanted and wanted[2] else size - 1
+        if start > end:
+            return self.send(b"", "video/mp4", 416, [("Content-Range", f"bytes */{size}")])
+        self.send_response(206 if wanted else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if wanted:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        with open(video, "rb") as stream:
+            stream.seek(start)
+            left = end - start + 1
+            while left > 0 and (chunk := stream.read(min(CHUNK, left))):
+                self.wfile.write(chunk)
+                left -= len(chunk)
