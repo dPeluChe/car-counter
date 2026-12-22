@@ -87,8 +87,8 @@ Solo muestra tus propias marcas, nunca resultados del sistema.
    verde. Se detiene al terminar el minuto. Barra espaciadora: correr o pausar;
    flechas: un cuadro; con Mayúsculas, diez.
 2. **Salidas.** La página encierra cada auto en un círculo. Presiona Correr y un
-   marcador lo sigue; si el círculo está en otro, haz clic en el correcto. Al cruzar una salida, el video se detiene: haz clic en el auto para
-   confirmar. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
+   marcador lo sigue; si el círculo está en otro, haz clic en el correcto. Al cruzar una salida, el video se detiene: confirma con el botón,
+   con Enter o con un clic en el auto. Si el marcador lo pierde o se pasa a otro, pausa, regresa y haz clic
    en el correcto. También puedes elegir la salida por su número, «No se ve salir»
    o «No estoy seguro».
    No hay límite de tiempo: si hay tráfico, espera a que salga. Usa «No se ve

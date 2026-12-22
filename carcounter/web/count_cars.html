@@ -33,7 +33,7 @@ button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
 #finish{width:100%}
 #message{margin-top:8px;font-size:13px;min-height:20px}#message.bad{color:var(--bad)}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
-#hint{padding:10px 14px;font-size:16px;background:#2b3137}#hint.ask{background:var(--now);color:#111;font-weight:600}
+#ask{display:flex;gap:12px;align-items:center;min-height:42px;padding:4px 14px;font-size:16px;background:#2b3137}#ask.ask{background:var(--now);color:#111;font-weight:600}#confirm{background:#111;color:#fff;font-weight:600;white-space:nowrap}#confirm[hidden]{display:none}
 #view{flex:1;min-height:0;position:relative;overflow:hidden;background:#0b0d0e;cursor:crosshair;touch-action:none}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0}
 #stage video,#stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -65,7 +65,7 @@ svg{user-select:none;-webkit-user-select:none}
   <footer><button id="finish">Terminar y revisar</button><div id="message" role="status"></div></footer>
 </aside>
 <main>
-  <div id="hint"></div>
+  <div id="ask"><span id="hint"></span><button id="confirm" hidden>Sí, confirmar (Enter)</button></div>
   <div id="view"><div id="stage"><video id="video" src="/video" muted playsinline preload="auto"></video><svg id="marks"></svg></div></div>
   <div id="bar">
     <button id="play">Correr</button>
@@ -131,7 +131,7 @@ async function followFrom(p, restart) {
   try { first = await send("/api/follow", at); } catch (e) { if (mine === turn) say(e.message, true); return; }
   const [x, y] = first.start;
   if (mine !== turn || !await act("point", {frame: at.frame, x, y, restart}) || mine !== turn) return;
-  trail = {start: {frame: at.frame, x, y}, id: first.id, path: first.path, outcome: first.outcome};
+  trail = {start: {frame: at.frame, x, y}, id: first.id, length: first.length, path: first.path, outcome: first.outcome};
   zoom = Math.max(zoom, 2.2); center(x, y, 1); run(); pump();
 }
 async function lookFor(v) {
@@ -159,7 +159,8 @@ function onFrame(_now, meta) {
   frame = Math.max(1, Math.min(s.frames, Math.round(meta.mediaTime * s.fps) + 1));
   if (!video.paused && frame >= limit()) video.pause();
   if (trail) {
-    if (!video.paused && frame >= trailEnd()) { video.pause(); waiting = !trail.outcome; }
+    // A alta velocidad la pausa llega uno o más cuadros tarde: volver al último con marcador
+    if (!video.paused && frame >= trailEnd()) { video.pause(); waiting = !trail.outcome; if (frame > trailEnd()) go(trailEnd()); }
     const p = spotAt(frame);
     if (p && !drag) center(...p, video.paused ? 1 : 0.2);
     pump();
@@ -167,6 +168,7 @@ function onFrame(_now, meta) {
   draw(); video.requestVideoFrameCallback(onFrame);
 }
 
+const crossing = () => mode === "follow" && open_(car()) && !car().indeterminate && video.paused && atExit();
 const atExit = () => trail?.outcome?.kind === "exit" && Math.abs(frame - trail.outcome.frame) <= 20;
 function hint() {
   const v = car(); let text, ask = false;
@@ -175,11 +177,11 @@ function hint() {
   else if (!v) text = s.vehicles.length ? "Elige un auto de la lista." : "Primero cuenta los autos en el paso 1.";
   else if (!open_(v) || v.indeterminate) text = `${name(v)}: ${status(v)}. Para corregirlo, vuelve a su entrada y haz clic en él.`;
   else if (!trail) { text = guess ? `¿El ${name(v).toLowerCase()} es el del círculo? Presiona Correr y el marcador lo sigue. Si es otro, haz clic en él.` : `Haz clic en el ${name(v).toLowerCase()}. Si no lo ves, muévete con las flechas ← →.`; ask = true; }
-  else if (atExit()) { text = `¿Salió por ${exitName(trail.outcome.street)}? Haz clic en el auto para confirmar.`; ask = true; }
+  else if (atExit()) { text = `¿Salió por ${exitName(trail.outcome.street)}? Confírmalo con el botón o con un clic en el auto.`; ask = true; }
   else if (trail.outcome?.kind === "lost" && frame >= trail.outcome.frame) { text = `Perdí al ${name(v).toLowerCase()}. Regresa un poco si hace falta y haz clic en él.`; ask = true; }
   else if (trail.outcome?.kind === "end" && frame >= trail.outcome.frame) { text = "Terminó el video y no salió: haz clic en el auto y luego presiona «No se ve salir»."; ask = true; }
   else text = "El marcador va siguiendo al auto. Si se pasa a otro, pausa, regresa y haz clic en el correcto.";
-  $("hint").textContent = text; $("hint").className = ask ? "ask" : "";
+  $("hint").textContent = text; $("ask").className = ask ? "ask" : ""; $("confirm").hidden = !crossing();
 }
 // En la punta de la línea más alejada de las demás: sobre los carriles taparía autos
 function badge(m) {
@@ -277,10 +279,15 @@ async function click(p) {
   const hit = s.exits.find(m => Math.hypot(badge(m)[0] - p.x, badge(m)[1] - p.y) < 18 / zoom);
   if (hit) return exit(hit.street);
   if (!video.paused) { video.pause(); return say("Pausado. Haz clic en el auto correcto."); }
-  const seen = spotAt(frame), leaving = open_(v) && atExit() && seen && Math.hypot(seen[0] - p.x, seen[1] - p.y) < 25 && trail.outcome.street;
-  if (!leaving) return followFrom(p, !trail && open_(v));
-  const {found} = await send("/api/find", {frame, ...p}).catch(() => ({}));
-  if (await act("point", found ? {x: found[0], y: found[1]} : p)) exit(leaving);
+  const seen = crossing() && (spotAt(frame) || spotAt(trail.outcome.frame));
+  if (seen && Math.hypot(seen[0] - p.x, seen[1] - p.y) < Math.max(25, (trail.length || 0) * .8)) return confirmExit();
+  followFrom(p, !trail && open_(v));
+}
+async function confirmExit() {
+  if (!crossing()) return;
+  const {frame: at, street} = trail.outcome, [x, y] = spotAt(at);
+  if (frame !== at) go(at);
+  if (await act("point", {frame: at, x, y})) exit(street);
 }
 $("view").onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, ox, oy, moved: false}; $("view").setPointerCapture(e.pointerId); };
 $("view").onpointermove = e => {
@@ -307,7 +314,7 @@ $("stepFollow").onclick = () => { mode = "follow"; key = null; fit(); if (video.
 $("noExit").onclick = () => settle("no_exit");
 $("unsure").onclick = () => { video.pause(); $("why").hidden = false; $("note").value = car().notes || ""; $("note").focus(); };
 $("why").onsubmit = async e => { e.preventDefault(); if (await act("unsure", {note: $("note").value})) { $("why").hidden = true; $("note").blur(); nextCar(); } };
-$("again").onclick = () => open(key); $("undoPoint").onclick = async () => { if (await act("undo_point")) dropTrail(), draw(); }; $("fixEntry").onclick = () => act("move_entry");
+$("confirm").onclick = confirmExit; $("again").onclick = () => open(key); $("undoPoint").onclick = async () => { if (await act("undo_point")) dropTrail(), draw(); }; $("fixEntry").onclick = () => act("move_entry");
 $("remove").onclick = async () => { if (!armed) { armed = true; return draw(); } armed = false; if (await act("delete")) { key = null; nextCar(); } };
 $("group").onchange = e => { act("group", {group: e.target.value}); e.target.blur(); };
 $("finish").onclick = async () => {
@@ -320,7 +327,8 @@ $("finish").onclick = async () => {
 document.addEventListener("click", e => { if (e.target.closest("button")) e.target.closest("button").blur(); });
 document.addEventListener("keydown", e => {
   if (!s || e.target.matches("#note") || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  if (e.key === "Enter" && crossing()) { e.preventDefault(); confirmExit(); }
+  else if (e.code === "Space") { e.preventDefault(); toggle(); }
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); video.pause(); go(frame + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)); }
   else if (mode === "follow" && car() && s.exits.some(m => m.street === e.key)) exit(e.key);
 });

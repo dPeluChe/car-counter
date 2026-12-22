@@ -231,7 +231,7 @@ def test_follow_desk_continues_and_a_new_click_replaces_it(tmp_path):
     desk = count_server.FollowDesk(video, *pass_lines(_package(), "Poniente"))
     assert desk.find({"frame": 30, "x": 190, "y": 96})["found"][1] == pytest.approx(100, abs=2)
     first = desk.follow({"frame": 1, "x": 103, "y": 100})
-    assert len(first["path"]) == count_server.FOLLOW_FRAMES
+    assert len(first["path"]) == count_server.FOLLOW_FRAMES and 18 < first["length"] < 34
     assert desk.follow({"id": first["id"]})["outcome"]["kind"] == "end"
     desk.follow({"frame": 5, "x": 115, "y": 100})
     with pytest.raises(ValueError, match="ya terminó"):

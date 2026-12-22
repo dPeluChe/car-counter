@@ -79,7 +79,7 @@ class Follower:
             raise ValueError("ahí no veo un vehículo: haz clic justo encima de él")
         self.view, self.frame, self.exits = view, frame, exits
         self._center, length, width, seen_angle = found
-        self.box, self.angle = _box(length, width), angle
+        self.box, self.angle, self.length = _box(length, width), angle, length
         if seen_angle is not None and 1.5 * width < length <= 60:
             self.angle = min((seen_angle + turn for turn in (-math.pi, 0, math.pi)),
                              key=lambda option: abs(option - angle))

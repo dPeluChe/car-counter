@@ -80,7 +80,7 @@ class FollowDesk:
                 raise ValueError("ese seguimiento ya terminó")
             path = self._active.advance(FOLLOW_FRAMES)
             return {"id": self._id, "start": [round(float(v), 1) for v in self._active.start],
-                    "path": path, "outcome": self._active.outcome}
+                    "path": path, "length": round(float(self._active.length), 1), "outcome": self._active.outcome}
 
 
 def make_server(counting, video, port=0, desk=None):
