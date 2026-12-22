@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Abre las páginas de conteo y comparación en Chrome con datos inventados y reporta errores de JavaScript."""
 import argparse
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -23,6 +25,7 @@ from carcounter.street_marks import marks_to_config
 
 CHROMES = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "google-chrome", "chromium")
 SIZE, FRAMES, SPEED = (640, 360), 90, 4
+TIMEOUT = 40
 JS_ERROR = re.compile(r"CONSOLE.*(Uncaught|Error)", re.I)
 
 
@@ -62,10 +65,17 @@ def _servers(folder):
 
 
 def visit(chrome, url, profile):
-    result = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--enable-logging=stderr",
-                             f"--user-data-dir={profile}", "--virtual-time-budget=6000", "--dump-dom", url],
-                            capture_output=True, text=True, timeout=40)
-    return result.stdout, [line for line in result.stderr.splitlines() if JS_ERROR.search(line)]
+    process = subprocess.Popen([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--enable-logging=stderr",
+                                f"--user-data-dir={profile}", "--virtual-time-budget=6000", "--dump-dom", url],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        page, log = process.communicate(timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # Chrome abre procesos auxiliares: se cierra solo el grupo que lanzó esta prueba
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        return "", [f"Chrome no respondió en {TIMEOUT} s: repite con la máquina menos cargada"]
+    return page, [line for line in log.splitlines() if JS_ERROR.search(line)]
 
 
 def main(argv=None):
@@ -82,8 +92,6 @@ def main(argv=None):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 page, errors = visit(chrome, f"http://127.0.0.1:{server.server_address[1]}/", Path(folder) / "perfil")
-            except subprocess.TimeoutExpired:
-                page, errors = "", ["Chrome no respondió en 40 s: repite con la máquina menos cargada"]
             finally:
                 server.shutdown()
                 server.server_close()
