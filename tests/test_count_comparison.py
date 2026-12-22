@@ -81,3 +81,10 @@ def test_apart_cases_say_why(comparison):
     comparison.package["journeys"][3].update(admission_frame=1, present_at_start=True)
     reasons = {case["id"]: case["reason"] for case in comparison.state()["cases"] if case["result"] == "aparte"}
     assert reasons["H5"] == "otro_tipo" and reasons["H1"] == "limitrofe" and reasons["S4"] == "al_inicio"
+
+
+def test_unsure_vehicle_without_entry_does_not_break_the_list(comparison):
+    comparison.rows[0].update(indeterminate=True, entry_frame=None, notes="tapado")
+    comparison.rows[1].update(indeterminate=True, notes="tapado")
+    results = {case["id"]: case["result"] for case in comparison.state()["cases"]}
+    assert results["H1"] == results["H2"] == "dudoso"

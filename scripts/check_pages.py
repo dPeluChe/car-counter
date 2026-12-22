@@ -82,6 +82,8 @@ def main(argv=None):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 page, errors = visit(chrome, f"http://127.0.0.1:{server.server_address[1]}/", Path(folder) / "perfil")
+            except subprocess.TimeoutExpired:
+                page, errors = "", ["Chrome no respondió en 40 s: repite con la máquina menos cargada"]
             finally:
                 server.shutdown()
                 server.server_close()

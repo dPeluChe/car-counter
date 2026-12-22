@@ -45,6 +45,13 @@ def cache_metadata(path):
     return json.loads(metadata.get("signature", "{}")), int(metadata.get("complete", 0))
 
 
+def cache_notes(path):
+    """Equipo, fecha y avisos del barrido; vacío en cachés anteriores."""
+    with _open_readonly(path) as db:
+        row = db.execute("SELECT value FROM metadata WHERE key = 'notes'").fetchone()
+    return json.loads(row[0]) if row else {}
+
+
 def cache_start_frame(path):
     return cache_metadata(path)[0].get("start_frame", 1)
 
@@ -64,20 +71,23 @@ class DetectionCacheWriter:
             with path.open("xb"):
                 pass
         self.connection = sqlite3.connect(path)
+        self.notes, self.last_mark = dict(notes or {}), None
         try:
-            self.frames = self._resume(signature) if resume else self._create(signature, notes)
+            self.frames = self._resume(signature) if resume else self._create(signature)
         except Exception:
             self.connection.close()
             raise
 
-    def _create(self, signature, notes):
+    def _create(self, signature):
         self.connection.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.connection.execute("CREATE TABLE frames (number INTEGER PRIMARY KEY, detections TEXT NOT NULL)")
         self.connection.execute("INSERT INTO metadata VALUES ('signature', ?)", (json.dumps(signature),))
-        if notes:
-            self.connection.execute("INSERT INTO metadata VALUES ('notes', ?)", (json.dumps(notes),))
+        self._put("notes", self.notes)
         self.connection.commit()
         return 0
+
+    def _put(self, key, value):
+        self.connection.execute("INSERT OR REPLACE INTO metadata VALUES (?, ?)", (key, json.dumps(value)))
 
     def _resume(self, signature):
         metadata = dict(self.connection.execute("SELECT key, value FROM metadata"))
@@ -86,19 +96,28 @@ class DetectionCacheWriter:
         count, last = self.connection.execute("SELECT count(*), coalesce(max(number), 0) FROM frames").fetchone()
         if count != last:
             raise ValueError("El avance guardado tiene cuadros faltantes")
+        stored = json.loads(metadata.get("notes", "{}"))
+        if stored.get("frames") != self.notes.get("frames"):
+            raise ValueError(f"El avance guardado es de un tramo de {stored.get('frames')} cuadros: usa otro nombre")
+        self.notes, self.last_mark = stored, json.loads(metadata.get("last_mark", "null"))
         return last
 
-    def write(self, number, detections):
+    def write(self, number, detections, mark=None):
+        """mark identifica la imagen del cuadro, para comprobar al reanudar que se retoma en el mismo."""
         if number != self.frames + 1:
             raise ValueError("La caché requiere frames consecutivos desde 1")
         self.connection.execute("INSERT INTO frames VALUES (?, ?)",
                                 (number, json.dumps(detections, allow_nan=False)))
+        if mark is not None:
+            self.last_mark = mark
+            self._put("last_mark", mark)
         self.frames = number
         if number % 60 == 0:
             self.connection.commit()
 
     def close(self, complete=False):
         if complete:
+            self._put("notes", self.notes)
             self.connection.execute("INSERT INTO metadata VALUES ('complete', ?)", (str(self.frames),))
         self.connection.commit()
         self.connection.close()

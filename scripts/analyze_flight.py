@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter import projects
-from carcounter.detection_cache import cache_metadata
+from carcounter.detection_cache import cache_metadata, cache_notes
 from carcounter.flight_workspace import flight_profile, require_flight
 from carcounter.paths import PROJECT_ROOT
 
@@ -37,6 +37,8 @@ def command(args, root=None):
     signature, frames = cache_metadata(cache)
     if not frames:
         raise ValueError(f"el barrido {name} está incompleto")
+    if missing := cache_notes(cache).get("missing_at_end"):
+        print(f"aviso: el video terminó {missing} cuadros antes de lo que declara", file=sys.stderr)
     return [sys.executable, "main.py", "--project", args.project, "--run-label", args.label or name,
             "--replay-detections", str(cache), "--start-frame", str(signature.get("start_frame", 1)),
             "--headless", "--no-save", "--output-json", "results.json",

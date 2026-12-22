@@ -81,7 +81,7 @@ const at = n => frameClock(n, s.fps);
 const node = (tag, text, cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
 const el = (tag, attrs, text) => svgNode($("marks"), tag, attrs, text);
 const lost = c => c.result === "rastro_perdido";
-const route = (x, end) => `entró ${at(x.entry)} · ` + (x.destination ? `salió por ${x.destination} ${at(x.exit)}` : end);
+const route = (x, end) => (x.entry ? `entró ${at(x.entry)} · ` : "sin entrada marcada · ") + (x.destination ? `salió por ${x.destination} ${at(x.exit)}` : end);
 
 async function note(body) {
   try {
@@ -117,7 +117,7 @@ function show() {
 function open(key) {
   id = key; follow = true; zoom = Math.max(zoom, 2.2); const c = cur();
   list(); show(); $("list").querySelector(".sel")?.scrollIntoView({block: "nearest"});
-  jump(lost(c) ? c.system.end : (c.human || c.system).entry);
+  const x = c.human || c.system; jump(lost(c) ? c.system.end : x.entry || x.points?.[0]?.[0] || 1);
 }
 function jump(n) { video.pause(); follow = true; go(n); }
 function go(n) { frame = Math.max(1, Math.min(s.frames, n)); video.currentTime = frameTime(frame, s.fps); aim(1); draw(); }

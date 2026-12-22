@@ -4,8 +4,10 @@
 No necesita calles marcadas. Si se interrumpe, el mismo comando continúa donde iba.
 """
 import argparse
+import sqlite3
 import sys
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +26,20 @@ from carcounter.runtime import load_detector, load_sahi, resolve_runtime_config
 from carcounter.street_marks import base_config
 
 END_SLACK = 30
+
+
+def _open_at(path, position):
+    """Video listo para leer el cuadro siguiente a position; con position > 0 también devuelve ese cuadro."""
+    capture = cv2.VideoCapture(path)
+    if position < 1:
+        return capture, None
+    capture.set(cv2.CAP_PROP_POS_FRAMES, position - 1)
+    ok, image = capture.read()
+    return capture, image if ok else None
+
+
+def _mark(image):
+    return zlib.crc32(image)
 
 
 def parse_args(argv=None):
@@ -63,21 +79,25 @@ def plan(args, root=None):
 
 def sweep(cfg, frames, start, writer, detect, report=print):
     """Graba desde el primer cuadro pendiente; devuelve cuántos cuadros tiene la caché."""
-    capture = cv2.VideoCapture(cfg["video_path"])
+    done, began, shown = writer.frames, time.time(), time.time()
+    first = done
+    capture, last = _open_at(cfg["video_path"], start + done - 1)
     try:
-        done, began, shown = writer.frames, time.time(), time.time()
-        first = done
-        if start + done > 1:
-            capture.set(cv2.CAP_PROP_POS_FRAMES, start + done - 1)
+        if done and (last is None or _mark(last) != writer.last_mark):
+            raise ValueError("el video no se pudo retomar en el mismo cuadro; repite el barrido con otro --name")
         while done < frames:
             ok, image = capture.read()
             if not ok or image is None:
-                if frames - done <= END_SLACK:
+                again, previous = _open_at(cfg["video_path"], start + done - 1)
+                ended = previous is not None and not again.read()[0]
+                again.release()
+                if ended and frames - done <= END_SLACK:
+                    writer.notes["missing_at_end"] = frames - done
                     report(f"el video termina {frames - done} cuadros antes de lo que declara")
                     break
                 raise ValueError(f"el video se interrumpió en el cuadro {start + done}")
             done += 1
-            writer.write(done, detect(image))
+            writer.write(done, detect(image), _mark(image))
             if time.time() - shown > 10:
                 shown = time.time()
                 speed = (done - first) / (shown - began)
@@ -97,8 +117,8 @@ def main(argv=None):
         sahi_model, sahi_predict, use_sahi = load_sahi(args, cfg, backend, device)
         signature = cache_signature(cfg, backend, use_sahi, start_frame=args.start_frame)
         writer = DetectionCacheWriter(partial, signature, resume=partial.is_file(),
-                                      notes={"device": description, "started": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-    except (OSError, ValueError) as error:
+                                      notes={"frames": frames, "device": description, "started": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    except (OSError, ValueError, sqlite3.Error) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     area = inference_roi(cfg["raw_config"])
@@ -119,7 +139,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("\nPausado: el mismo comando continúa donde iba")
         return 130
-    except ValueError as error:
+    except (OSError, ValueError, sqlite3.Error) as error:
         print(f"error: {error}; el avance se conserva", file=sys.stderr)
         return 1
     finally:

@@ -44,6 +44,8 @@ El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el r
 
 El barrido solo busca vehículos: no necesita calles marcadas. Se pausa con Ctrl+C y el mismo comando continúa. Sin perfil en el vuelo cubre todo el cuadro; con perfil usa su `inference_roi`, y una calle fuera de esa área no tiene detecciones. `START=10800` empieza en ese cuadro y `ARGS="--max-frames 300"` hace una prueba corta. La caché guarda en qué equipo se grabó.
 
+Un valor con espacios va entre comillas: `ACCESS="Derecha superior"`.
+
 Antes de un PR: `make check`.
 
 ## Comandos

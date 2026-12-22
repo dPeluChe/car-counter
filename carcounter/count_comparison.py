@@ -12,6 +12,7 @@ from carcounter.count_pass import pass_lines
 from carcounter.evaluation_variant import evaluate_variant
 from carcounter.output_guard import publish_texts
 
+# La misma que proponen los paquetes nuevos en criterios-congelados.json
 ENTRY_TOLERANCE = 15
 VERDICTS = ("humano", "sistema", "duda")
 AGREE, OTHER_EXIT, LOST, MISSED, EXTRA, UNSURE, APART = (
@@ -86,7 +87,7 @@ def compare(rows, package, observations):
                           "system_group": journey["group"],
                           "reason": "al_inicio" if journey.get("present_at_start") else None,
                           "result": APART if journey.get("present_at_start") else EXTRA})
-    cases.sort(key=lambda case: (ORDER[case["result"]], (case["human"] or case["system"])["entry"]))
+    cases.sort(key=lambda case: (ORDER[case["result"]], (case["human"] or case["system"])["entry"] or 0))
     main = [case for case in cases if case["result"] != APART]
     totals = {code: sum(case["result"] == code for case in cases) for code in ORDER}
     totals.update(human=sum(case["human"] is not None for case in main),

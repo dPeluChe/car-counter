@@ -33,7 +33,7 @@ def test_paused_sweep_continues_with_the_next_frame(root):  # noqa: F811
         return [{"bbox": [len(seen), 0, 1, 1]}]
 
     for upto in (2, frames):
-        writer = DetectionCacheWriter(partial, signature, resume=partial.is_file())
+        writer = DetectionCacheWriter(partial, signature, resume=partial.is_file(), notes={"frames": frames})
         sweep_video.sweep(cfg, upto, 1, writer, detect)
         writer.close(complete=upto == frames)
     assert seen == [0, 1, 2, 3, 4] and cache_metadata(partial) == (signature, 5)
@@ -49,6 +49,19 @@ def test_progress_of_another_sweep_is_not_continued(tmp_path):
         DetectionCacheWriter(path, {"video": "b"}, resume=True)
 
 
+def test_resume_stops_if_the_video_lands_on_another_frame(root):  # noqa: F811
+    cfg, frames, _, partial = sweep_video.plan(_sweep_args(), root)
+    writer = DetectionCacheWriter(partial, {}, notes={"frames": frames})
+    sweep_video.sweep(cfg, 2, 1, writer, lambda _: [])
+    writer.last_mark += 1
+    with pytest.raises(ValueError, match="mismo cuadro"):
+        sweep_video.sweep(cfg, frames, 1, writer, lambda _: [])
+    assert writer.frames == 2
+    writer.close()
+    with pytest.raises(ValueError, match="tramo de 5"):
+        DetectionCacheWriter(partial, {}, resume=True, notes={"frames": 4})
+
+
 def test_a_disconnected_disk_is_not_the_end_of_the_video(root, tmp_path, monkeypatch):  # noqa: F811
     cfg = sweep_video.plan(_sweep_args(), root)[0]
     monkeypatch.setattr(sweep_video, "END_SLACK", 1)
@@ -59,6 +72,7 @@ def test_a_disconnected_disk_is_not_the_end_of_the_video(root, tmp_path, monkeyp
                 sweep_video.sweep(cfg, declared, 1, writer, lambda _: [], lambda _: None)
         else:
             assert sweep_video.sweep(cfg, declared, 1, writer, lambda _: [], lambda _: None) == 5
+            assert writer.notes["missing_at_end"] == 1
         writer.close()
 
 
@@ -105,3 +119,23 @@ def test_make_says_which_value_is_missing():
     folder = Path(__file__).resolve().parents[1]
     result = subprocess.run(["make", "-n", "count", "FLIGHT=a/b/c"], cwd=folder, capture_output=True, text=True)
     assert result.returncode and "falta REVIEW" in result.stderr
+
+
+def test_a_disk_lost_near_the_end_is_an_error(root, tmp_path, monkeypatch):  # noqa: F811
+    cfg = sweep_video.plan(_sweep_args(), root)[0]
+    real = sweep_video._open_at
+    calls = []
+
+    def unplugged(path, position):
+        calls.append(position)
+        return real(path if len(calls) == 1 else "desconectado.avi", position)
+
+    monkeypatch.setattr(sweep_video, "_open_at", unplugged)
+    writer = DetectionCacheWriter(tmp_path / "corte.sqlite", {})
+    with pytest.raises(ValueError, match="interrumpió"):
+        sweep_video.sweep(cfg, 6, 1, writer, lambda _: [], lambda _: None)
+    writer.close()
+
+
+def test_names_made_of_dots_are_rejected():
+    assert not projects.valid_name("..") and not projects.valid_name(".") and projects.valid_name("v1.2")
