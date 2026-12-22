@@ -164,10 +164,13 @@ class CountPass:
                     and math.dist((point["x"], point["y"]), spot) <= SAME_CAR_PX
                     for point in other["control_points"]):
                 raise ValueError(f"ese parece ser el auto {other['key'][1:]}: si lo contaste dos veces, borra uno")
+        restart = body.get("restart") is True and vehicle["exit_frame"] is None and vehicle["end_frame"] is None
         early = (vehicle["entry_frame"] or 0) - session.frame
+        if early > 0 and (early > EARLY_CLICK or (vehicle["control_points"] and not restart)):
+            raise ValueError("ese momento es anterior a la entrada del auto")
+        if restart:
+            vehicle["control_points"] = []
         if early > 0:
-            if early > EARLY_CLICK or vehicle["control_points"]:
-                raise ValueError("ese momento es anterior a la entrada del auto")
             self._do_move_entry(body, vehicle)
         self.session.set_pending_position(*spot)
         self.session.add_control_point()

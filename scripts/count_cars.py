@@ -20,7 +20,7 @@ def open_pass(ref, review, number, root=None):
     package = json.loads(journeys.read_text(encoding="utf-8"))
     pass_lines(package, (package.get("selection") or {}).get("access"))
     identity = record_annotation_clip(target, clip, expected_sha=expected_clip_sha(str(journeys)))
-    print("Preparando el video (la primera vez tarda unos segundos)...", flush=True)
+    print("Preparando el video (la primera vez tarda cerca de un minuto)...", flush=True)
     video = playback_copy(clip, target.parent, identity["sha256"])
     counting = CountPass(target, package, identity["frames"], (identity["width"], identity["height"]))
     return counting, video

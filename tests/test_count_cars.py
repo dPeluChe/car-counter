@@ -11,7 +11,8 @@ from carcounter.annotation_seal import check_closed, read_record
 from carcounter.annotation_store import empty_vehicle, load_annotations, save_annotations
 from carcounter.count_pass import CountPass, pass_lines
 from carcounter.evaluation_clip import record_annotation_clip
-from carcounter.visual_follower import Follower, crossed_exit
+from carcounter.road_view import RoadView, empty_road, find_vehicle
+from carcounter.visual_follower import CAR_BOX, Follower, _box, crossed_exit
 from tests.test_street_marks import marks
 
 
@@ -123,7 +124,7 @@ def test_package_without_marks_is_refused(target):
 def test_server_serves_ranges_and_only_its_own_page(target, tmp_path):
     video = tmp_path / "v.mp4"
     video.write_bytes(bytes(range(100)))
-    server = count_server.make_server(_open(target), video)
+    server = count_server.make_server(_open(target), video, desk=object())
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def ask(method, path, body=None, headers=None):
@@ -182,19 +183,23 @@ class _Road:
 EXIT = {"street": "2", "line": [[300, 80], [300, 130]], "direction": (1.0, 0.0)}
 
 
+def _follow(road, point, exits):
+    return Follower(RoadView(road, [{"line": [[60, 60], [60, 140]]}, EXIT]), 1, point, 0.0, exits)
+
+
 def test_follower_keeps_its_car_and_stops_at_the_exit():
-    follower = Follower(_Road(), 1, (104, 101), 0.0, [EXIT])
+    follower = _follow(_Road(), (108, 95), [EXIT])
     path = follower.advance(500)
     assert follower.outcome["kind"] == "exit" and follower.outcome["street"] == "2"
     assert abs(follower.outcome["frame"] - 67) <= 2
-    assert all(abs(y - 101) < 3 for _x, y in path)
+    assert all(abs(y - 100) < 3 for _x, y in path)
 
 
 def test_follower_reports_lost_and_end():
-    lost = Follower(_Road(vanish=20), 1, (103, 100), 0.0, [])
+    lost = _follow(_Road(vanish=20), (103, 100), [])
     lost.advance(500)
     assert lost.outcome["kind"] == "lost" and lost.outcome["frame"] < 60
-    ends = Follower(_Road(), 1, (103, 100), 0.0, [])
+    ends = _follow(_Road(), (103, 100), [])
     assert len(ends.advance(500)) == 89 and ends.outcome == {"kind": "end", "frame": 90}
 
 
@@ -204,12 +209,50 @@ def test_exit_only_counts_in_its_direction_and_width():
     assert crossed_exit((298, 160), (302, 160), [EXIT]) is None
 
 
-def test_follow_continues_and_a_new_click_replaces_it(target, clip):
-    desk = count_server.FollowDesk(clip, *pass_lines(_package(), "Poniente"))
-    first = desk.follow({"frame": 1, "x": 100, "y": 100})
-    assert first["first"] == 2
-    desk.follow({"frame": 5, "x": 100, "y": 100})
+def test_click_finds_the_vehicle_and_refuses_empty_road():
+    view = RoadView(_Road(), [EXIT])
+    now = view.at(30)
+    assert np.allclose(now.original(find_vehicle(now, (198, 88))[0]), (190, 100), atol=2)
+    assert find_vehicle(now, (400, 250)) is None
+    with pytest.raises(ValueError, match="no veo un vehículo"):
+        Follower(view, 30, (400, 250), 0.0, [])
+
+
+def test_small_vehicle_gets_a_small_box():
+    assert _box(9, 5)[0] < CAR_BOX[0] == _box(25, 13)[0] < _box(50, 15)[0]
+
+
+def test_follow_desk_continues_and_a_new_click_replaces_it(tmp_path):
+    video, road = tmp_path / "calle.avi", _Road()
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 30, (640, 360))
+    for number in range(1, 91):
+        writer.write(road.frame(number))
+    writer.release()
+    desk = count_server.FollowDesk(video, *pass_lines(_package(), "Poniente"))
+    assert desk.find({"frame": 30, "x": 190, "y": 96})["found"][1] == pytest.approx(100, abs=2)
+    first = desk.follow({"frame": 1, "x": 103, "y": 100})
+    assert len(first["path"]) == count_server.FOLLOW_FRAMES
+    assert desk.follow({"id": first["id"]})["outcome"]["kind"] == "end"
+    desk.follow({"frame": 5, "x": 115, "y": 100})
     with pytest.raises(ValueError, match="ya terminó"):
         desk.follow({"id": first["id"]})
     with pytest.raises(ValueError, match="fuera"):
-        desk.follow({"frame": 1, "x": 900, "y": 100})
+        desk.find({"frame": 1, "x": 900, "y": 100})
+
+
+def test_restart_replaces_the_earlier_clicks(target):
+    counting = _open(target)
+    key = _entry(counting, frame=20)
+    for body in ({"frame": 22, "x": 110}, {"frame": 30, "x": 150}, {"frame": 15, "x": 95, "restart": True}):
+        counting.act({"action": "point", "key": key, "y": 100, **body})
+    row = load_annotations(target)[0]
+    assert row["entry_frame"] == 15 and [point["frame"] for point in row["control_points"]] == [15]
+
+
+def test_a_long_queue_does_not_become_the_empty_road():
+    views = []
+    for index in range(100):
+        queue = 20 <= index < 80
+        passing = not queue and index % 4 == 0
+        views.append(np.full((8, 8, 3), 200 if queue else 150 if passing else 70, np.uint8))
+    assert np.abs(empty_road(views).astype(int) - 70).max() <= 8
