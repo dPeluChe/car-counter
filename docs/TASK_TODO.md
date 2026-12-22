@@ -48,11 +48,11 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P1 · Retomar al cerrar el segundo acceso.** El equipo remoto detecta y devuelve la caché; el conteo, la revisión y la comparación siguen en la máquina local. Medido el 2026-12-22 en Apple Silicon (MPS): unos 2.4 cuadros por segundo al detectar y unos 250 al leer el video. El límite es la GPU, no el disco.
 
-- [ ] Hay un equipo con GPU disponible: identificar tarjeta, memoria, sistema operativo y espacio, y acordar con el cliente si el video puede salir de la máquina local. Instalar ahí un clon del repo, los pesos y `requirements.txt`.
-- [ ] Barrer el video completo una sola vez, antes de marcar calles. La caché no depende de las líneas, pero sí del área (`inference_roi`) y de la resolución (`imgsz`): decidir si se barre todo el cuadro a mayor resolución o un rectángulo elegido antes, y medir qué autos pequeños se pierden.
+- [ ] Hay un equipo con GPU disponible: identificar tarjeta, memoria, sistema operativo y espacio. El cliente autorizó procesar el video fuera de la máquina local (2026-12-22). Instalar ahí un clon del repo, los pesos y `requirements.txt`.
+- [x] Barrido único del video sin calles marcadas, con pausa y reanudación: `make sweep` (`scripts/sweep_video.py`). Guarda el dispositivo en la caché.
+- [ ] Elegir el área del barrido. La caché no depende de las líneas, pero sí del área (`inference_roi`) y de la resolución (`imgsz`): decidir si se barre todo el cuadro a mayor resolución o un rectángulo elegido antes, y medir qué autos pequeños se pierden.
 - [ ] Medir con el mismo tramo de 300 cuadros antes de contratar: cuadros por segundo, memoria y costo por hora de video.
 - [ ] Comparar las detecciones de CUDA con las de MPS en el tramo de calibración: cajas, clases, entradas y salidas. No mezclar equipos dentro de una misma validación hasta conocer la diferencia.
-- [ ] Registrar el dispositivo en la firma de la caché; hoy no se guarda.
 - [ ] Un comando que envíe el tramo y el modelo, muestre el avance, permita reanudar, compruebe huellas y registre la caché en el vuelo.
 - [ ] Acceso por SSH con llave, sin servicios abiertos a internet. Borrar el video del equipo remoto al terminar.
 

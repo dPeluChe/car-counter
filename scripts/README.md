@@ -7,6 +7,8 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 | Script | Uso |
 |---|---|
 | `project.py` | Crear clientes, proyectos y vuelos en `clients/`; registrar videos, perfiles, cachés y revisiones ([PROJECTS.md](../docs/GUIDES/PROJECTS.md)) |
+| `sweep_video.py` | Barrido: detectar los vehículos de todo el video una sola vez; se pausa y continúa (`make sweep`) |
+| `analyze_flight.py` | Recorridos y matriz origen-destino desde el barrido (`make analyze`) |
 | `mark_streets.py` | Página local (servidor en `carcounter/street_server.py`) para trazar entradas (O) y salidas (D) de cada calle y generar el perfil del vuelo ([guía](../docs/GUIDES/PROJECTS.md#marcador-de-calles)) |
 
 ## Recorridos por acceso
@@ -25,10 +27,10 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 
 | Script | Uso |
 |---|---|
-| `build_validation_package.py` | Armar el paquete congelado de una entrada desde las líneas marcadas ([guía](../docs/GUIDES/INDEPENDENT_VALIDATION.md)) |
+| `build_validation_package.py` | Armar el paquete congelado de una entrada desde las líneas marcadas (`make package`, [guía](../docs/GUIDES/INDEPENDENT_VALIDATION.md)) |
 | `render_annotator_map.py` | Plano neutral del anotador: línea, sentido y código de cada entrada y salida (`--project`, `--review`) |
-| `count_cars.py` | Contar autos en el navegador: clic al entrar y número al salir ([instrucciones](../docs/GUIDES/INSTRUCCIONES_ANOTADOR.md)) |
-| `compare_counts.py` | Comparar una pasada cerrada con el sistema, auto por auto sobre el video; guarda veredictos y correcciones aparte |
+| `count_cars.py` | Contar autos en el navegador: clic al entrar y número al salir (`make count`, [instrucciones](../docs/GUIDES/INSTRUCCIONES_ANOTADOR.md)) |
+| `compare_counts.py` | Comparar una pasada cerrada con el sistema, auto por auto sobre el video; guarda veredictos y correcciones aparte (`make compare`) |
 | `annotate_minute.py` | Anotación ciega cuadro a cuadro del minuto reservado ([instrucciones](../docs/GUIDES/INSTRUCCIONES_ANOTADOR.md)) |
 | `verify_annotation_passes.py` | Comprobar que las dos pasadas están cerradas y son del clip oficial |
 | `verify_validation_package.py` | Verificar la integridad del paquete congelado |
@@ -51,6 +53,9 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 
 | Script | Uso |
 |---|---|
+| `run_tests.py` | Suite completa repartida en procesos (`make test-fast`) |
+| `check_pages.py` | Páginas de conteo y comparación en Chrome, con datos inventados (`make check-pages`) |
+| `benchmark_follower.py` | Marcador del conteo contra el sistema en un paquete de calibración (`make benchmark-follower`) |
 | `benchmark_pipeline.py` | ms por cuadro y por etapa (`make benchmark`) |
 | `export_model.py` | Exportar el modelo a ONNX |
 | `recurring_review.py` | Revisión periódica de código con Codex; inactiva ([TODO-034](../docs/TASK_TODO.md)). Usa `recurring_review_prompt.md` |

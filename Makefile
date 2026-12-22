@@ -14,14 +14,59 @@ RESULTS ?= $(OUTDIR)/results.json
 TRACKS  ?= $(OUTDIR)/tracks.csv
 ARGS    ?=
 
+# Estudio: make sweep FLIGHT=<cliente>/<proyecto>/<vuelo>
+FLIGHT  ?=
+REVIEW  ?=
+ACCESS  ?=
+CACHE   ?=
+NAME    ?=
+START   ?=
+PASS    ?= 1
+need = $(foreach v,$(1),$(if $(strip $($(v))),,$(error falta $(v)=...; ejemplo en docs/GUIDES/PROJECTS.md)))
+
 .DEFAULT_GOAL := help
 
-.PHONY: help install setup run run-full run-aerial replay-aerial segment-video review-tracks test benchmark \
+.PHONY: flights sweep mark analyze package count compare benchmark-follower test-fast check-pages check \
+        help install setup run run-full run-aerial replay-aerial segment-video review-tracks test benchmark \
         validate-routes val-extract val-prelabel val-evaluate clean
 
 help: ## Muestra esta ayuda
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+# --- Estudio de un vuelo, en orden ---
+flights: ## Lista clientes, proyectos y vuelos
+	$(PYTHON) scripts/project.py list
+
+sweep: ## 1. Detecta los vehiculos de todo el video una sola vez (FLIGHT); se puede pausar y continuar
+	$(call need,FLIGHT)$(PYTHON) scripts/sweep_video.py --project "$(FLIGHT)" $(if $(START),--start-frame $(START)) $(if $(NAME),--name "$(NAME)") $(ARGS)
+
+mark: ## 2. Marca entradas y salidas en el navegador (FLIGHT)
+	$(call need,FLIGHT)$(PYTHON) scripts/mark_streets.py --project "$(FLIGHT)" $(ARGS)
+
+analyze: ## 3. Recorridos y matriz origen-destino desde el barrido (FLIGHT, CACHE si hay varios)
+	$(call need,FLIGHT)$(PYTHON) scripts/analyze_flight.py --project "$(FLIGHT)" $(if $(CACHE),--cache "$(CACHE)") $(if $(NAME),--label "$(NAME)") $(ARGS)
+
+package: ## 4. Prepara el conteo humano de una entrada (FLIGHT ACCESS CACHE NAME)
+	$(call need,FLIGHT ACCESS CACHE NAME)$(PYTHON) scripts/build_validation_package.py --project "$(FLIGHT)" --access "$(ACCESS)" --cache "$(CACHE)" --name "$(NAME)" $(ARGS)
+
+count: ## 5. Cuenta autos en el navegador (FLIGHT REVIEW, PASS=1)
+	$(call need,FLIGHT REVIEW)$(PYTHON) scripts/count_cars.py --project "$(FLIGHT)" --review "$(REVIEW)" --pass $(PASS) $(ARGS)
+
+compare: ## 6. Compara tu conteo con el del sistema (FLIGHT REVIEW, PASS=1)
+	$(call need,FLIGHT REVIEW)$(PYTHON) scripts/compare_counts.py --project "$(FLIGHT)" --review "$(REVIEW)" --pass $(PASS) $(ARGS)
+
+# --- Mantenimiento ---
+test-fast: ## Toda la suite en paralelo
+	$(PYTHON) scripts/run_tests.py $(ARGS)
+
+check-pages: ## Abre las paginas de conteo y comparacion en Chrome y busca errores
+	$(PYTHON) scripts/check_pages.py $(ARGS)
+
+check: test-fast check-pages ## Pruebas y paginas, antes de un PR
+
+benchmark-follower: ## Mide el marcador del conteo contra el sistema (FLIGHT, REVIEW de calibracion)
+	$(call need,FLIGHT REVIEW)$(PYTHON) scripts/benchmark_follower.py --project "$(FLIGHT)" --review "$(REVIEW)" $(ARGS)
 
 install: ## Instala dependencias en el entorno env/
 	$(PYTHON) -m pip install -r requirements.txt

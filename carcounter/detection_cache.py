@@ -57,17 +57,36 @@ def iter_raw_detections(path):
 
 
 class DetectionCacheWriter:
-    def __init__(self, path, signature):
+    def __init__(self, path, signature, *, resume=False, notes=None):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb"):
-            pass
+        if not resume:
+            with path.open("xb"):
+                pass
         self.connection = sqlite3.connect(path)
+        try:
+            self.frames = self._resume(signature) if resume else self._create(signature, notes)
+        except Exception:
+            self.connection.close()
+            raise
+
+    def _create(self, signature, notes):
         self.connection.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.connection.execute("CREATE TABLE frames (number INTEGER PRIMARY KEY, detections TEXT NOT NULL)")
         self.connection.execute("INSERT INTO metadata VALUES ('signature', ?)", (json.dumps(signature),))
+        if notes:
+            self.connection.execute("INSERT INTO metadata VALUES ('notes', ?)", (json.dumps(notes),))
         self.connection.commit()
-        self.frames = 0
+        return 0
+
+    def _resume(self, signature):
+        metadata = dict(self.connection.execute("SELECT key, value FROM metadata"))
+        if "complete" in metadata or json.loads(metadata["signature"]) != json.loads(json.dumps(signature)):
+            raise ValueError("El avance guardado es de otro tramo, video, modelo o perfil")
+        count, last = self.connection.execute("SELECT count(*), coalesce(max(number), 0) FROM frames").fetchone()
+        if count != last:
+            raise ValueError("El avance guardado tiene cuadros faltantes")
+        return last
 
     def write(self, number, detections):
         if number != self.frames + 1:
