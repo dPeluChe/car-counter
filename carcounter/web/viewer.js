@@ -211,7 +211,7 @@ function showResults() {
   V.shown = V.scene.vehicles.filter(v => inGroup(v) && (v.trip || ((v.parked ? V.parked : V.others) && !inZone(v))));
   $("back").options[1].disabled = !V.paths; $("back").options[1].textContent = V.paths ? "Mapa de calles" : "Mapa de calles (falta relacionarlo en el paso 2)";
   document.querySelectorAll("[data-live]").forEach(b => b.classList.toggle("on", !!b.dataset.live === V.live));
-  tallied = ""; tally(); tick();
+  tallied = ""; tally(); tick(); drawTimes(); loadTimes().catch(e => say(e.message, true));
 }
 // Entradas de cada calle hasta el momento, contra las de todo el análisis; cada tipo es otro tono de su color
 const KINDS = [["ligeros", "Ligeros", "ligero"], ["pesados", "Pesados", "pesado"], ["dos_ruedas", "Dos ruedas", "de dos ruedas"]];
@@ -259,14 +259,14 @@ function trace(v) {
   if (V.traced.delete(v.id)) V.chosen = [...V.traced].pop() ?? null; else { V.traced.add(v.id); V.chosen = v.id; }
   const t = v.trip; $("untrace").hidden = !V.traced.size;
   say(!V.traced.has(v.id) ? "" : !t ? "Vehículo sin entrada registrada: se dibuja todo lo que se vio." : `Vehículo ${t.number}: de ${streetName(t.from)}${fateName(t)}.`);
-  tally(); request();
+  tally(); drawCard(); request();
 }
-function clearTraced() { V.traced.clear(); V.chosen = null; $("untrace").hidden = true; }
+function clearTraced() { V.traced.clear(); V.chosen = null; $("untrace").hidden = true; $("card").replaceChildren(); }
 $("untrace").onclick = () => { clearTraced(); setFollow(false); say(""); tally(); request(); };
 window.onVehicleClick = trace;
 function tick() {
   $("seek").value = Math.round(V.frame); $("time").textContent = `${frameClock(Math.round(V.frame), V.scene.fps)} de ${frameClock(V.scene.frames, V.scene.fps)}`;
-  $("play").textContent = V.playing ? "Pausa" : "Correr"; if (V.live) tally();
+  $("play").textContent = V.playing ? "Pausa" : "Correr"; if (V.live) tally(); moveTimes();
 }
 window.onTick = tick;
 window.onBoardClick = (x, y) => {

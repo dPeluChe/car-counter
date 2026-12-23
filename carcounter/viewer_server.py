@@ -4,7 +4,7 @@ import threading
 from functools import lru_cache
 from http.server import ThreadingHTTPServer
 
-from carcounter import projects, study_report, viewer_data, viewer_fit, viewer_scene
+from carcounter import projects, study_report, viewer_data, viewer_fit, viewer_scene, viewer_times
 from carcounter.viewer_export import Exporter
 from carcounter.local_server import LocalHandler
 
@@ -59,6 +59,9 @@ class Studies:
             found["on_map"] = viewer_fit.streets_on_map(marks, found["georef"], found["ways"], origin)
         return found
 
+    def times(self, ref, run):
+        return viewer_times.measure(self.scene(ref, run), self.place(ref, run)["georef"])
+
     def align(self, ref, run, start):
         """Empate propuesto desde los recorridos; no se guarda hasta que la página lo confirma."""
         place = self.place(ref, run)
@@ -88,6 +91,8 @@ def make_server(port=0, root=None):
                 return self.send(studies.progress)
             if path == "/api/place":
                 return self.send(studies.place(query.get("ref", ""), query.get("run", "")))
+            if path == "/api/times":
+                return self.send(studies.times(query.get("ref", ""), query.get("run", "")))
             if path == "/api/scene":
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.SCENE))
             if path == "/api/photo":

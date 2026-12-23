@@ -65,7 +65,7 @@ def _servers(folder):
     yield "conteo", count_server.make_server(CountPass(target, package, FRAMES, SIZE), video), ("Entraron por Entrada", "</b>Salida</button>")
     yield "comparación", comparison_server.make_server(Comparison(done, package, seen), video), ("1 coinciden", "Auto 1")
     _study(folder / "clients", clip, package, seen)
-    yield "visor", viewer_server.make_server(root=folder / "clients"), ("Cruce de prueba", "Abrir prueba")
+    yield "visor", viewer_server.make_server(root=folder / "clients"), ("Cruce de prueba", "Abrir prueba", "Tiempos de traslado")
 
 
 def _study(root, clip, package, seen):

@@ -150,6 +150,9 @@ El reporte sale de **Resultados → Generar reporte**: un HTML con todo incluido
 - Los estacionados se ocultan solos (casilla **Estacionados**): vehículos sin entrada que nunca avanzaron y están donde casi nadie circula. Para el resto se dibujan zonas en el paso 2 (`zones`). Ambas cosas afectan solo la vista; las exclusiones que cambian la detección siguen en el perfil.
 - **Exportar video** guarda la vista actual en `runs/<corrida>/videos/` (1920×1080, 30 cuadros por segundo). Requiere ffmpeg.
 - Solo aparecen corridas con `observaciones.csv`; `make analyze` ya lo genera. Las anteriores hay que repetirlas.
+- **Tiempos de traslado** (paso Resultados): mejor, promedio y peor por ruta, por origen o por destino, de la línea O a la línea D. Un clic en el mejor o el peor lleva a ese vehículo. Solo cuentan los que salieron: los que seguían ahí al terminar el video no aparecen, así que el peor caso real puede ser mayor.
+- **Velocidad** (paso Ver, al elegir un vehículo): actual, promedio, mínima, máxima y tiempo detenido. Se mide en ventanas de un segundo y es aproximada: depende del empate con el mapa o, sin él, del tamaño típico de un auto.
+- **Semáforos estimados** (`carcounter/viewer_times.py`): se deducen de los autos, no de la luz. Rojo es fila detenida antes de la línea O sin nadie cruzando; verde, tres cruces o más seguidos; gris, sin autos suficientes. Un bloqueo largo puede verse como rojo.
 - La primera vez se lee el video para preparar `runs/<corrida>/visor/` (escena, foto y color de cada vehículo). Después no hace falta el video.
 - Las posiciones se compensan por el movimiento de la cámara y se suavizan solo para dibujar. Origen, destino y cierre salen de `recorridos.json`. Un rastro perdido se muestra como perdido.
 - Las librerías y el mapa de fondo del paso 1 y 2 necesitan internet; el paso 3 no.
