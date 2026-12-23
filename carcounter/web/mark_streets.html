@@ -25,6 +25,9 @@ select,input[type=text]{width:100%;margin-top:4px;padding:7px 8px;background:var
 button{background:#2b3137;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font:inherit;cursor:pointer}
 button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.routes{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 6px 6px;font-size:12px}.routes label{display:flex;align-items:center;gap:4px;color:var(--text)}
+.routes span{color:var(--dim);width:100%}.routes input{margin:0}
+.areas p{margin:4px 0 8px;font-size:12px;color:var(--dim)}.areas .code{color:var(--bad)}
 .row button{padding:3px 8px;font-size:12px}
 .row .code{background:none;border:0;padding:3px 0;font-size:14px}
 #save{width:100%;background:var(--o);color:#0c1a0f;border:0;font-weight:700;padding:10px}
@@ -70,6 +73,7 @@ svg text{font:700 15px system-ui,sans-serif;fill:#fff;text-anchor:middle;dominan
 const $ = id => document.getElementById(id), view = $("view"), NS = "http://www.w3.org/2000/svg";
 const HELP = "Arrastra los extremos para ajustar el ancho y la línea para moverla. Rueda: acercar. Arrastrar el fondo: mover la vista.";
 let ref = "", info = null, data = null, checks = {}, arrows = null, box = null;
+const NEAR = 12;
 let selected = null, drawing = null, drag = null, history = [], timer = null, pending = null, turn = 0;
 
 const code = m => m.kind + m.street;
@@ -85,7 +89,7 @@ async function api(path, body, keepalive = false) {
 }
 function say(text, bad) { $("message").textContent = text || ""; $("message").className = bad ? "bad" : ""; }
 function hint() {
-  $("hint").textContent = drawing ? `Trazando ${drawing.kind}${drawing.street}: arrastra de una orilla a la otra de la calle. Esc cancela.` : HELP + (info?.roi ? " Recuadro punteado: área que se analiza." : "");
+  $("hint").textContent = drawing?.area ? "Haz clic en cada esquina del área que no se cuenta. Cierra con Enter, o con clic en el primer punto. Esc cancela." : drawing ? `Trazando ${drawing.kind}${drawing.street}: arrastra de una orilla a la otra de la calle. Esc cancela.` : HELP + (info?.roi ? " Recuadro punteado: área que se analiza." : "");
   $("hint").className = drawing ? "draw" : ""; view.classList.toggle("draw", !!drawing);
 }
 
@@ -115,6 +119,11 @@ function drawMarks() {
     const [x1, y1, x2, y2] = info.roi;
     el("rect", {x: x1, y: y1, width: x2 - x1, height: y2 - y1, fill: "none", stroke: "#fff", "stroke-opacity": .5, "stroke-width": u, "stroke-dasharray": `${6 * u} ${5 * u}`}, layer);
   }
+  data.exclusions.forEach((points, i) => drawArea(layer, u, points, i));
+  if (drawing?.area && drawing.points.length) {
+    el("path", {d: "M" + drawing.points.join("L"), fill: "none", stroke: "#ff6b6b", "stroke-width": 2.5 * u}, layer);
+    drawing.points.forEach((p, i) => el("circle", {cx: p[0], cy: p[1], r: (i ? 4 : 7) * u, fill: i ? "#ff6b6b" : "#fff", stroke: "#000", "stroke-width": u}, layer));
+  }
   for (const m of data.marks) {
     const [a, b] = m.line, [dx, dy] = direction(m), c = color(m.kind), on = m === selected;
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -137,6 +146,62 @@ function drawMarks() {
   }
 }
 
+function drawArea(layer, u, points, i) {
+  const on = selected === points, g = el("g", {}, layer);
+  const shape = el("path", {d: "M" + points.join("L") + "Z", fill: "#ff6b6b", "fill-opacity": on ? .4 : .25, stroke: "#ff6b6b", "stroke-width": (on ? 3 : 1.5) * u, class: "grab"}, g);
+  shape.addEventListener("pointerdown", e => startArea(e, points, null));
+  const t = el("text", {x: points.reduce((s, p) => s + p[0], 0) / points.length, y: points.reduce((s, p) => s + p[1], 0) / points.length}, g);
+  t.style.fontSize = 13 * u + "px"; t.textContent = `Área ${i + 1}`;
+  if (on) points.forEach((p, k) => el("circle", {cx: p[0], cy: p[1], r: 6 * u, fill: "#fff", stroke: "#000", "stroke-width": 1.5 * u, class: "end"}, g)
+    .addEventListener("pointerdown", e => startArea(e, points, k)));
+}
+function startArea(e, points, index) {
+  if (drawing) return;
+  e.stopPropagation(); e.preventDefault(); selected = points;
+  drag = {part: "area", points, index, from: point(e), was: points.map(p => [...p]), before: JSON.stringify(data)};
+  view.setPointerCapture(e.pointerId); panel(); drawMarks();
+}
+function addCorner(p) {
+  const points = drawing.points;
+  if (points.length > 2 && Math.hypot(p[0] - points[0][0], p[1] - points[0][1]) < NEAR * unit()) return closeArea();
+  points.push(p); drawMarks();
+}
+function closeArea() {
+  const points = drawing.points;
+  if (points.length < 3) return say("El área necesita al menos tres puntos.", true);
+  remember(); data.exclusions.push(points); selected = points; drawing = null; hint(); changed();
+}
+function routesOf(origin) {
+  const exits = data.marks.filter(m => m.kind === "D").map(code).sort((a, b) => a.slice(1) - b.slice(1));
+  const box = node("div", {className: "routes"}, node("span", {textContent: `Desde ${origin} se puede salir por:`}));
+  for (const exit of exits) {
+    const input = node("input", {type: "checkbox", checked: (data.routes[origin] || exits).includes(exit), onchange: () => {
+      const next = exits.filter(d => d === exit ? input.checked : (data.routes[origin] || exits).includes(d));
+      if (!next.length) { input.checked = true; return say(`${origin} necesita al menos una salida.`, true); }
+      remember(); if (next.length === exits.length) delete data.routes[origin]; else data.routes[origin] = next;
+      changed();
+    }});
+    box.append(node("label", {}, input, exit));
+  }
+  return box;
+}
+function dropMark(m) {
+  const gone = code(m); data.marks = data.marks.filter(x => x !== m); delete data.routes[gone];
+  for (const origin in data.routes) {
+    data.routes[origin] = data.routes[origin].filter(d => d !== gone);
+    if (!data.routes[origin].length) delete data.routes[origin];
+  }
+}
+function areasPanel() {
+  const box = node("div", {className: "street areas"}, node("b", {textContent: "Áreas que no se cuentan"}),
+    node("p", {textContent: "Lo que esté dentro se ignora: estacionamientos, el fondo u otro nivel."}));
+  data.exclusions.forEach((points, i) => box.append(node("div", {className: "row" + (points === selected ? " sel" : "")},
+    node("button", {className: "code", textContent: `Área ${i + 1}`, onclick: () => { selected = points; panel(); drawMarks(); }}), node("span", {className: "info"}),
+    node("button", {textContent: "Quitar", ariaLabel: `Quitar el área ${i + 1}`, onclick: () => { remember(); data.exclusions.splice(i, 1); selected = null; changed(); }}))));
+  box.append(node("button", {id: "addArea", textContent: "Trazar área", onclick: () => { drawing = {area: true, points: []}; selected = null; hint(); drawMarks(); }}));
+  return box;
+}
+
 function remember(before) { history.push(before || JSON.stringify(data)); if (history.length > 60) history.shift(); $("undo").disabled = false; }
 function start(e, m, part) {
   if (drawing) return;
@@ -146,6 +211,7 @@ function start(e, m, part) {
 }
 view.addEventListener("pointerdown", e => {
   if (!info || e.button) return;
+  if (drawing?.area) return addCorner(clamp(point(e)));
   if (drawing) {
     const p = clamp(point(e)), m = {kind: drawing.kind, street: drawing.street, line: [p, [...p]], side: 1};
     drag = {part: 1, m, before: JSON.stringify(data), fresh: true};
@@ -159,6 +225,11 @@ view.addEventListener("pointermove", e => {
     const u = unit(); box[0] = drag.box[0] - (e.clientX - drag.x) * u; box[1] = drag.box[1] - (e.clientY - drag.y) * u; return setBox();
   }
   const p = point(e), m = drag.m;
+  if (drag.part === "area") {
+    if (drag.index !== null) drag.points[drag.index] = clamp(p);
+    else drag.was.forEach((q, i) => { drag.points[i] = clamp([q[0] + p[0] - drag.from[0], q[1] + p[1] - drag.from[1]]); });
+    return drawMarks();
+  }
   if (drag.part === "move") {
     const xs = drag.line.map(q => q[0]), ys = drag.line.map(q => q[1]);
     const dx = Math.max(-Math.min(...xs), Math.min(info.width - 1 - Math.max(...xs), p[0] - drag.from[0]));
@@ -178,6 +249,7 @@ function release() {
   if (!drag) return;
   const d = drag; drag = null;
   if (d.part === "pan") return;
+  if (d.part === "area") { if (JSON.stringify(data) !== d.before) { remember(d.before); changed(); } return; }
   const [a, b] = d.m.line;
   if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 8) {
     data = JSON.parse(d.before); selected = null; drawMarks(); panel();
@@ -217,7 +289,7 @@ function row(street, kind) {
   r.append(node("span", {className: "info" + (bad ? " bad" : ""), textContent: text}));
   if (m) r.append(
     node("button", {textContent: "Girar", title: "Invertir el sentido", onclick: () => { remember(); m.side *= -1; selected = m; changed(); }}),
-    node("button", {textContent: "Quitar", ariaLabel: `Quitar ${name}`, onclick: () => { remember(); data.marks = data.marks.filter(x => x !== m); selected = null; changed(); }}));
+    node("button", {textContent: "Quitar", ariaLabel: `Quitar ${name}`, onclick: () => { remember(); dropMark(m); selected = null; changed(); }}));
   else r.append(node("button", {textContent: kind === "O" ? "Trazar entrada" : "Trazar salida", onclick: () => { drawing = {kind, street}; hint(); }}));
   return r;
 }
@@ -230,12 +302,13 @@ function panel() {
     name.onchange = () => remember(name.before);
     const head = node("div", {className: "head"}, node("b", {textContent: street}), name);
     if (!data.marks.some(m => m.street === street)) head.append(node("button", {textContent: "Quitar", ariaLabel: `Quitar la calle ${street}`, onclick: () => { remember(); delete data.streets[street]; if (drawing?.street === street) drawing = null; hint(); changed(); }}));
-    list.append(node("div", {className: "street"}, head, row(street, "O"), row(street, "D")));
+    list.append(node("div", {className: "street"}, head, row(street, "O"),
+      ...(data.marks.some(m => m.street === street && m.kind === "O") && data.marks.filter(m => m.kind === "D").length > 1 ? [routesOf("O" + street)] : []), row(street, "D")));
   }
   list.append(node("button", {id: "add", textContent: "Agregar calle", onclick: () => {
     remember(); const n = String(Math.max(0, ...Object.keys(data.streets).map(Number)) + 1);
-    data.streets[n] = ""; changed(); list.scrollTop = list.scrollHeight; list.querySelector(".street:last-of-type input").focus();
-  }}));
+    data.streets[n] = ""; changed(); const input = list.querySelector(`[aria-label="Nombre de la calle ${n}"]`); input.scrollIntoView({block: "center"}); input.focus();
+  }}), areasPanel());
   list.scrollTop = top; $("save").disabled = !data.marks.length;
 }
 
@@ -292,7 +365,8 @@ $("save").onclick = async () => {
   $("save").disabled = false;
 };
 addEventListener("keydown", e => {
-  if (e.key === "Escape" && !drag) { drawing = null; hint(); }
+  if (e.key === "Escape" && !drag) { drawing = null; hint(); if (info) drawMarks(); }
+  if (e.key === "Enter" && drawing?.area) { e.preventDefault(); closeArea(); }
   if ((e.metaKey || e.ctrlKey) && e.key === "z" && e.target.type !== "text") { e.preventDefault(); undo(); }
 });
 addEventListener("resize", () => info && drawMarks());

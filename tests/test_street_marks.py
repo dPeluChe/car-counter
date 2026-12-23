@@ -209,6 +209,57 @@ def test_queue_jitter_at_the_back_of_the_zone_is_not_an_entry():
     assert [event["route"] for event in counter.counting_events] == ["Poniente → Calle 2"]
 
 
+def _crossing(routes=None, exclusions=()):
+    data = marks()
+    data["streets"]["3"] = "Puente"
+    data["marks"].append(mark("D", "3", ((250, 50), (250, 150))))
+    data.update(routes=routes or {}, exclusions=list(exclusions))
+    return data
+
+
+@pytest.mark.parametrize("routes, expected", [({}, "Poniente → Puente"), ({"O1": ["D2"]}, "Poniente → Calle 2")])
+def test_a_car_ignores_exits_its_street_cannot_reach(routes, expected):
+    config = street_marks.marks_to_config(_crossing(routes), {}, 1920)
+    assert AppConfig.from_dict(config).validate() == []
+    zones = {name: np.array(points, np.int32) for name, points in config["zones"].items()}
+    counter = VehicleCounter(zones, [], zone_roles=config["zone_roles"], directions=config["directions"])
+    for frame, x in enumerate(range(60, 470, 2), 1):
+        counter.set_frame(frame)
+        counter.update(1, x, 100, "car", "zones")
+    assert [event["route"] for event in counter.counting_events] == [expected]
+
+
+def test_exclusions_and_routes_survive_saving(root):
+    area = [[500, 200], [600, 200], [600, 300]]
+    data = _crossing({"O1": ["D2"]}, [area])
+    path, errors, _ = street_marks.save_marks(REF, data, 640, root)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert errors == [] and saved["exclusion_zones"] == {"Área 1": area}
+    assert saved["zone_roles"]["O1"]["exits"] == ["D2"]
+    assert street_marks.load_marks(REF, root) == (data, False)
+    data["exclusions"] = []
+    assert json.loads(street_marks.save_marks(REF, data, 640, root)[0].read_text(encoding="utf-8"))["exclusion_zones"] == {}
+
+
+def test_marks_without_areas_keep_the_ones_of_the_profile():
+    base = {"exclusion_zones": {"Patio": [[1, 1], [9, 1], [9, 9]]}}
+    assert street_marks.marks_to_config(marks(), base, 1920)["exclusion_zones"] == base["exclusion_zones"]
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"exclusions": [[[0, 0], [50, 0]]]}, "Área 1"), ({"exclusions": [[[0, 0], [50, 0], [90, 0]]]}, "Área 1"),
+    ({"exclusions": None}, "lista"), ({"routes": []}, "objeto"), ({"routes": {"O1": []}}, "al menos una"),
+    ({"routes": {"O1": ["D9"]}}, "D9"), ({"routes": {"O7": ["D2"]}}, "O7")])
+def test_bad_areas_and_routes_are_explained(change, message):
+    assert any(message in error for error in street_marks.marks_errors({**marks(), **change}))
+
+
+def test_profile_rejects_routes_to_missing_exits():
+    config = street_marks.marks_to_config(marks(), {}, 1920)
+    config["zone_roles"]["O1"]["exits"] = ["D8"]
+    assert any("O1: exits" in error for error in AppConfig.from_dict(config).validate())
+
+
 def test_entry_line_needs_direction():
     config = street_marks.marks_to_config(marks(), {}, 1920)
     del config["zone_roles"]["O1"]["direction"]

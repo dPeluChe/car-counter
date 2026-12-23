@@ -63,7 +63,10 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] Barrer solo el encuadre útil: usar `same_until` de la revisión y dividir en tramos cuando el encuadre cambia.
 - [ ] Marcador del conteo: su plantilla (`CAR_BOX`) y sus tolerancias están en píxeles del piloto; escalarlas con el tamaño medido en la revisión.
 - [ ] Lista de revisión manual para rastros perdidos por árboles, sombras y puentes (TODO-060).
-- [ ] Niveles: indicar si una línea está en puente, a nivel o abajo, y no unir recorridos entre niveles.
+- [x] Áreas que no se cuentan y salidas permitidas por entrada, desde el marcador.
+- [ ] Niveles: el seguimiento aún puede pasar el ID de un auto del puente a uno que cruza debajo; medirlo en la toma inclinada antes de agregar más reglas.
+- [ ] Nombre propio para la entrada y la salida de un mismo número: hoy O1 y D1 comparten calle, y en un cruce a desnivel pueden ser distintas.
+- [ ] Encadenar una salida intermedia con la siguiente cuando un puente corta el rastro (hoy el recorrido cierra en la primera salida permitida).
 - [ ] Conteo por calle, sentido y carril sin exigir origen y destino (TODO-066).
 - [ ] Ajustar los límites de la revisión con cada toma que sí se haya podido contar.
 

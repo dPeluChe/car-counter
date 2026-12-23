@@ -62,9 +62,9 @@ class Workspace:
         frame = marks.get("frame") or (cache_start_frame(cache) if cache else 1)
         base = street_marks.base_config(ref, self.root)
         return {"width": width, "height": height, "frames": frames, "draft": draft,
-                "marks": {**marks, "frame": min(frame, max(frames, 1))}, "has_flow": cache is not None,
+                "marks": {"exclusions": list((base.get("exclusion_zones") or {}).values()), "routes": {},
+                          **marks, "frame": min(frame, max(frames, 1))}, "has_flow": cache is not None,
                 "roi": inference_roi(base),
-                "exclusions": len(base.get("exclusion_zones") or {}),
                 "profile": projects.load(ref, self.root)[1].get("profile")}
 
     def check(self, ref, data):

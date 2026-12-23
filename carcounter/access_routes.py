@@ -30,6 +30,10 @@ def zone_role_errors(zones, roles):
         if line is not None and not (role == "entry" and spec.get("direction") and isinstance(line, (list, tuple))
                                      and len(line) == 2 and all(map(finite_point, line))):
             errors.append(f"{name}: line requiere una entrada con dos puntos y direction")
+        exits = spec.get("exits")
+        if exits is not None and not (role == "entry" and isinstance(exits, list) and exits and all(
+                isinstance(roles.get(code), dict) and roles[code].get("role") == "exit" for code in exits)):
+            errors.append(f"{name}: exits requiere una entrada y al menos una salida existente")
     if kinds != {"entry", "exit"}:
         errors.append("Se requiere al menos una entrada y una salida")
     return errors
@@ -111,7 +115,8 @@ def update_access_route(counter, track_id, zone, cls_name):
         else:
             info.update(state="new", origin=None, zone_frames=0)
             return
-    if role != "exit":
+    allowed = counter.zone_roles.get(info["origin"], {}).get("exits")
+    if role != "exit" or (allowed is not None and zone not in allowed):
         info.update(dest_zone=None, dest_frames=0)
         return
     direction_state = _direction_exit_state(counter, track_id, zone)
