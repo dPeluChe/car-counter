@@ -59,7 +59,7 @@ td button{width:100%;border:0;border-radius:0;background:none;padding:6px 0}td b
 td.none{color:#59636c}
 .modes{margin-bottom:12px}.modes button{margin:0;flex:1}.modes .on{border-color:var(--act);color:var(--act);font-weight:600}input[type=range]{padding:0}
 .switch{display:flex}.switch button{border-radius:0}.switch .on,#follow.on{background:var(--act);color:#0b1a26;font-weight:700}#cameras{white-space:nowrap}
-.path{display:block;overflow-wrap:anywhere}#exported{margin:10px 0}#exported a{color:var(--act)}#newZone.on{border-color:var(--act);color:var(--act)}
+.path{display:block;overflow-wrap:anywhere}#exported,#reported{margin:10px 0}:is(#exported,#reported) a{display:block;padding:10px;border-radius:6px;background:var(--act);color:#0b1a26;font-weight:600;text-align:center;text-decoration:none;overflow-wrap:anywhere}:is(#exported,#reported) a:hover{filter:brightness(1.1)}:is(#exported,#reported) .path{margin-top:6px}#newZone.on{border-color:var(--act);color:var(--act)}
 .flow{margin-bottom:10px;font-size:14px}.flow>div{display:flex;gap:8px}.flow span{flex:1}.flow b{font-variant-numeric:tabular-nums}
 .flow .bar{height:10px;gap:2px;margin-top:4px;background:var(--line);border-radius:4px;overflow:hidden}.flow .bar i{height:100%;min-width:3px}.flow small,.kindKey{color:var(--dim);font-size:12px}
 .kindKey{display:flex;gap:14px;margin-bottom:10px}.kindKey i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px}
@@ -117,6 +117,8 @@ td.none{color:#59636c}
     <h2>Avance por calle</h2><div id="progress"></div>
     <h2>De dónde vienen y a dónde van</h2><p class="dim">Haz clic en un número para ver esos vehículos.</p><div id="matrix"></div>
     <div id="chosen"></div>
+    <h2>Reporte</h2><p class="dim">Portada, resumen, entradas, matriz y método, con todo el análisis. Se abre en otra pestaña; ahí editas los textos y lo guardas como PDF.</p>
+    <button id="report">Generar reporte</button><div id="reported"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
   </section>
   <div id="message" role="status"></div>
@@ -138,5 +140,6 @@ td.none{color:#59636c}
 <script src="/viewer_scene.js"></script>
 <script src="/viewer.js"></script>
 <script src="/viewer_export.js"></script>
+<script src="/viewer_report.js"></script>
 </body>
 </html>

@@ -50,6 +50,11 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P1.** Informe compartible por proyecto y análisis: calles, entradas, salidas, matriz origen-destino, ventana efectiva, cobertura, pendientes y nivel de verificación (automático, corregido, referencia humana). HTML/PDF más CSV/JSON. Base: exportaciones de TODO-063.
 
+- [x] Reporte HTML editable con identidad, desde el visor (`carcounter/study_report.py`).
+- [ ] Aprobar el diseño y decidir si el PDF se genera solo.
+- [ ] Incluir la verificación humana cuando cierren las tres entradas contadas.
+- [ ] Fecha y hora del vuelo en `flight.json`.
+
 ## TODO-070 · Detección en un equipo remoto con GPU `added: 2026-12-22`
 
 **P1 · Retomar al cerrar el segundo acceso.** El equipo remoto detecta y devuelve la caché; el conteo, la revisión y la comparación siguen en la máquina local. Medido el 2026-12-22 en Apple Silicon (MPS): unos 2.4 cuadros por segundo al detectar y unos 250 al leer el video. El límite es la GPU, no el disco.

@@ -205,7 +205,7 @@ $("savePlace").onclick = guard(async () => { await keep(V.place.points); go(3); 
 // 3. Resultados
 const inGroup = v => V.kinds[v.group] !== false;
 const counted = v => v.trip && inGroup(v) && entered(v.trip);
-const fateName = t => t.destination ? streetName(t.fate) : t.fate === "lost" ? "rastro perdido" : "sin salir";
+const fateName = t => t.destination ? ` a ${streetName(t.fate)}` : t.fate === "lost" ? ", requiere revisión manual" : ", sin salir";
 function showResults() {
   $("title3").textContent = $("title4").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = !V.paths || (V.back !== "map" && !V.solid);
   V.shown = V.scene.vehicles.filter(v => inGroup(v) && (v.trip || ((v.parked ? V.parked : V.others) && !inZone(v))));
@@ -243,22 +243,22 @@ function tally() {
     return n ? node("td", {}, node("button", {className: on ? "on" : "", textContent: n, onclick: () => { V.cell = on ? null : {from, to}; tally(); request(); }})) : node("td", {className: "none", textContent: "0"}); };
   const head = n => { const i = node("i"); i.style.background = color(n); return i; };
   $("matrix").replaceChildren(node("table", {},
-    node("tr", {}, node("th", {textContent: "O \\ D"}), ...streets.map(n => node("th", {title: streetName(n)}, head(n), "D" + n)), node("th", {textContent: "Perdido", title: "Se perdió el rastro antes de salir"}), node("th", {textContent: "Sigue", title: "Sin salir todavía"}), node("th", {textContent: "Total"})),
+    node("tr", {}, node("th", {textContent: "O \\ D"}), ...streets.map(n => node("th", {title: streetName(n)}, head(n), "D" + n)), node("th", {textContent: "Revisar", title: "Requiere revisión manual: el sistema dejó de verlo antes de que saliera"}), node("th", {textContent: "Sigue", title: "Sin salir todavía"}), node("th", {textContent: "Total"})),
     ...streets.map(n => node("tr", {}, node("th", {title: streetName(n)}, head(n), "O" + n), ...tos.map(t => cell(n, t)), cell(n, null))),
     node("tr", {}, node("th", {textContent: "Total"}), ...tos.map(t => cell(null, t)), node("th", {textContent: all.length}))));
   const lost = sum(null, "lost"), open = sum(null, "open");
-  $("summary").textContent = `${all.length} vehículos entraron${V.live ? " hasta ahora" : ""}: ${all.length - lost - open} salieron, ${lost} perdieron el rastro y ${open} ${V.live ? "siguen" : "seguían"} ahí.`;
+  $("summary").textContent = `${all.length} vehículos entraron${V.live ? " hasta ahora" : ""}: ${all.length - lost - open} salieron, ${lost} requieren revisión manual y ${open} ${V.live ? "siguen" : "seguían"} ahí.`;
   drawProgress(all, streets);
   $("chosen").replaceChildren();
   if (V.cell) $("chosen").append(node("h2", {textContent: "Vehículos de esa casilla"}), ...all.filter(v => inCell(v, V.cell)).map(v => { const t = v.trip;
-    const b = node("button", {className: "item", onclick: () => { trace(v); if (V.traced.has(v.id)) { V.frame = Math.max(1, t.in); window.onTick(); } }}, `Vehículo ${t.number}: ${streetName(t.from)} a ${fateName(t)}`, node("small", {textContent: `Entró a los ${frameClock(t.in, V.scene.fps)}${t.out ? " y tardó " + Math.round((t.out - t.in) / V.scene.fps) + " s" : ""}`}));
+    const b = node("button", {className: "item", onclick: () => { trace(v); if (V.traced.has(v.id)) { V.frame = Math.max(1, t.in); window.onTick(); } }}, `Vehículo ${t.number}: ${streetName(t.from)}${fateName(t)}`, node("small", {textContent: `Entró a los ${frameClock(t.in, V.scene.fps)}${t.out ? " y tardó " + Math.round((t.out - t.in) / V.scene.fps) + " s" : ""}`}));
     if (V.traced.has(v.id)) b.style.borderColor = "var(--act)"; return b; }));
 }
 // Vehículos con su recorrido dibujado; el último es el que se puede seguir
 function trace(v) {
   if (V.traced.delete(v.id)) V.chosen = [...V.traced].pop() ?? null; else { V.traced.add(v.id); V.chosen = v.id; }
   const t = v.trip; $("untrace").hidden = !V.traced.size;
-  say(!V.traced.has(v.id) ? "" : !t ? "Vehículo sin entrada registrada: se dibuja todo lo que se vio." : `Vehículo ${t.number}: de ${streetName(t.from)} a ${fateName(t)}.`);
+  say(!V.traced.has(v.id) ? "" : !t ? "Vehículo sin entrada registrada: se dibuja todo lo que se vio." : `Vehículo ${t.number}: de ${streetName(t.from)}${fateName(t)}.`);
   tally(); request();
 }
 function clearTraced() { V.traced.clear(); V.chosen = null; $("untrace").hidden = true; }
@@ -276,11 +276,13 @@ window.onBoardClick = (x, y) => {
 };
 const toggle = () => { if (V.frame >= V.scene.frames) V.frame = 1; V.playing = !V.playing; tick(); request(); };
 let solidView = null;
+async function openSolid() {
+  try { return solidView ||= await import("/viewer_3d.js"); } catch (e) { console.warn(e); throw new Error("No se pudo abrir la vista 3D: necesita internet y aceleración gráfica en el navegador."); }
+}
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = guard(async () => {
   const deep = b.dataset.view === "3";
-  if (deep && !solidView) {
-    say("Abriendo la vista 3D...");
-    try { solidView = await import("/viewer_3d.js"); } catch (e) { console.warn(e); throw new Error("No se pudo abrir la vista 3D: necesita internet y aceleración gráfica en el navegador."); }
+  if (deep && !V.seen3d) {
+    say("Abriendo la vista 3D..."); await openSolid(); V.seen3d = true;
     V.paint = $("paint").value = "color"; say("Arrastra para girar, rueda para acercar y botón derecho para mover. Clic en un vehículo: dibujar su recorrido.");
   }
   V.solid = deep ? solidView : null; setFollow(false);

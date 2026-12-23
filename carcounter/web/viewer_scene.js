@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 // Okabe-Ito: se distinguen también con daltonismo
 const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7", "#0072b2", "#ffffff"];
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#ff4df0"};
-const GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
+const NEON = "#b6ff00", GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
   paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, traced: new Set(), step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas");
@@ -161,6 +161,11 @@ function shape(v, fill) {
 }
 // Calle de entrada si ya entró y se pidió la ficha; si no, nada
 const cameFrom = v => V.arrows && v.trip && V.frame >= v.trip.in ? v.trip.from : null;
+// El vehículo activo: el último que se eligió y al que sigue la cámara
+function halo(v) {
+  ctx.beginPath(); ctx.ellipse(0, 0, v.length / 2 + 7, v.width / 2 + 8, 0, 0, 7);
+  ctx.fillStyle = NEON + "55"; ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = NEON; ctx.lineWidth = 3; ctx.stroke();
+}
 function chip(street) {
   ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(3.4 * Math.cos(i * Math.PI / 3), 3.4 * Math.sin(i * Math.PI / 3)); ctx.closePath();
   ctx.fillStyle = color(street); ctx.fill(); ctx.strokeStyle = "#111"; ctx.lineWidth = .9; ctx.stroke();
@@ -193,7 +198,7 @@ function drawVehicles() {
     const t = v.trip, p = spot(v, V.frame), on = picked(v) || V.traced.has(v.id);
     if (p) {
       ctx.save(); ctx.globalAlpha = on ? (t && (V.frame > (t.out || Infinity)) ? .6 : 1) : .18;
-      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) chip(cameFrom(v)); ctx.restore();
+      ctx.translate(p[0], p[1]); ctx.rotate(p[2]); if (v.id === V.chosen) halo(v); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) chip(cameFrom(v)); ctx.restore();
     }
     if (t?.reason === "track_lost" && !t.destination && on && V.frame > t.end && V.frame < t.end + 90) {
       const q = v.path.slice(-3), s = 6 / V.z; ctx.globalAlpha = 1; ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 3 / V.z;

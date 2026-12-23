@@ -4,7 +4,7 @@ import threading
 from functools import lru_cache
 from http.server import ThreadingHTTPServer
 
-from carcounter import projects, viewer_data, viewer_fit, viewer_scene
+from carcounter import projects, study_report, viewer_data, viewer_fit, viewer_scene
 from carcounter.viewer_export import Exporter
 from carcounter.local_server import LocalHandler
 
@@ -71,7 +71,7 @@ class Studies:
 
 
 def make_server(port=0, root=None):
-    studies, exporter = Studies(root), Exporter()
+    studies, exporter, pictures = Studies(root), Exporter(), {}
 
     def folder_of(where):
         return viewer_scene.run_folder(where.get("ref", ""), where.get("run", ""), root) / "videos"
@@ -92,6 +92,12 @@ def make_server(port=0, root=None):
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.SCENE))
             if path == "/api/photo":
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.PHOTO), "image/jpeg")
+            if path == "/api/report":
+                name = query.get("name", "")
+                if not projects.valid_name(name) or not name.startswith("reporte-"):
+                    raise ValueError("nombre de reporte inválido")
+                page = folder_of(query).parent / "reportes" / name
+                return self.send(page.read_bytes(), "text/html; charset=utf-8")
             if path == "/api/exported":
                 name = query.get("name", "")
                 if not projects.valid_name(name) or not name.startswith("simulacion-"):
@@ -100,6 +106,9 @@ def make_server(port=0, root=None):
             self.send_script(path)
 
         def upload(self, path, query, image):
+            if path == "/api/report-image":
+                pictures[query.get("name", "")] = image
+                return self.send({"ok": True})
             if path != "/api/export-frame":
                 return self.not_found()
             exporter.add(int(query["n"]), image)
@@ -112,6 +121,10 @@ def make_server(port=0, root=None):
                 return self.send({"ways": len(viewer_data.site_map(body.get("ref", ""), root)["ways"])})
             if path == "/api/prepare":
                 return self.send(studies.prepare(body.get("ref", ""), body.get("run", "")))
+            if path == "/api/report":
+                made = {name: pictures.pop(name) for name in ("portada", "recorridos") if name in pictures}
+                page = study_report.build(body.get("ref", ""), body.get("run", ""), made, root)
+                return self.send({"path": str(page), "name": page.name})
             if path == "/api/align":
                 return self.send(studies.align(body.get("ref", ""), body.get("run", ""), body.get("align")))
             if path == "/api/export":

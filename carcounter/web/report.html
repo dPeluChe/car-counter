@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteo vehicular - {{site}}</title>
+{{brand_link}}
+<style>
+:root{--cover:#10141c;--panel:#181e2a;--line:#2b3446;--body:#c8cee0;--muted:#8892b0;--accent:#f97316;--ink:#10141c;--text:#3c4460;--soft:#67708c;--rule:#dde1ea}
+{{brand_css}}
+@page{size:letter;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#e7eaf0;color:var(--text);font:10.5pt/1.5 Texto,Inter,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{position:relative;width:8.5in;min-height:11in;margin:24px auto;padding:.65in .75in .42in;background:#fff;display:flex;flex-direction:column}
+.label{font:8.5pt/1.4 Etiqueta,"IBM Plex Mono",monospace;color:var(--soft);margin:0}
+h1,h2,h3{color:var(--ink);line-height:1.15;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:38pt;font-weight:700}h2{font-size:21pt;font-weight:680;margin:6px 0 10px}h3{font-size:12pt;font-weight:650;letter-spacing:0;margin:22px 0 8px}
+p{margin:0 0 10px;max-width:68ch}
+footer{margin-top:auto;display:flex;justify-content:space-between;border-top:1px solid var(--rule);padding-top:8px;font:8pt/1.4 Etiqueta,"IBM Plex Mono",monospace;color:var(--soft)}
+.cover{background:var(--cover);color:var(--body);padding:.7in .75in}
+.cover h1{color:#fff;margin:10px 0 12px}.cover .label{color:var(--muted)}.cover .where{font-size:13pt;margin-bottom:.35in}
+.logo{color:#fff;margin-bottom:.75in}.logo svg{height:46px;width:auto;display:block}.logo text{font-family:Sora,Texto,Inter,sans-serif}
+.cover img{width:calc(100% + 1.5in);margin:0 -.75in;height:4.45in;object-fit:cover;display:block}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.3in;margin-top:auto;padding-top:.35in}.facts div p:last-child{color:#fff;margin:3px 0 0;font-size:11.5pt}
+.tag{margin-top:.3in;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:9pt}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);border:solid var(--rule);border-width:1px 0;margin:10px 0 18px}
+.numbers div{padding:14px 16px 12px 0}.numbers div+div{padding-left:16px;border-left:1px solid var(--rule)}
+.numbers strong{display:block;font-size:27pt;line-height:1.1;color:var(--ink);font-weight:680;letter-spacing:-.02em}
+figure{margin:0}figure img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:4px}figcaption{font-size:9pt;color:var(--soft);margin-top:6px}
+.name{display:flex;gap:8px;align-items:center;line-height:1.25}
+.streets{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;padding:0;margin:14px 0 0}
+.street{display:inline-grid;place-items:center;min-width:25px;height:19px;padding:0 5px;border-radius:10px;border:1px solid #0003;color:#111;font:600 8.5pt/1 Texto,Inter,sans-serif}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:9.5pt}
+th,td{padding:6px 6px;white-space:nowrap;text-align:right;border-bottom:1px solid var(--rule);font-weight:400}
+th{color:var(--soft);font-size:8.5pt}tr>:first-child{text-align:left;color:var(--ink);font-size:9.5pt}td b{color:var(--ink)}
+.total td,.total th{border-bottom:0;border-top:1.5px solid var(--ink);color:var(--ink)}
+th .name,td .name{white-space:normal}tr>:first-child{padding-left:0}
+.bar{width:26%}.bar div{display:flex;gap:2px;height:15px}.bar i{border-radius:1px;min-width:2px}.bar i:last-child{border-radius:1px 4px 4px 1px}
+.ligeros{background:#2f6fe4}.pesados{background:#0f9d76}.dos_ruedas{background:#f97316}
+.key{display:flex;gap:18px;font-size:9pt;margin:2px 0 6px}.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.pace{display:grid;grid-template-columns:2.6in 1fr;align-items:end;gap:12px;font-size:9.5pt;color:var(--ink)}.pace>div{display:flex;gap:2px;height:48px;border-bottom:1px solid var(--rule)}
+.pace i{flex:1;position:relative;display:flex;align-items:end;justify-content:center;font-style:normal}.pace u{display:block;width:100%;max-width:24px;background:#2f6fe4;border-radius:3px 3px 0 0}.pace em{position:absolute;top:0;font-style:normal;font-size:8.5pt}
+.pace.axis>div{height:20px;border:0}.pace.axis i{justify-content:start;align-items:start;padding-top:4px;color:var(--soft);font-size:8.5pt}
+.matrix td,.matrix th{text-align:center}.matrix td{border:1px solid #fff;height:34px}.matrix small{color:#a4abbd}.matrix tr>:first-child{text-align:left;width:2.5in}
+.moves td:nth-child(2){text-align:left;color:var(--ink)}.moves th:nth-child(2){text-align:left}
+dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:var(--ink);font-weight:620}dd{margin:0}
+.legal+footer{margin-top:0}
+.legal{margin-top:auto;margin-bottom:.3in;font-size:8.5pt;color:var(--soft)}
+#tools{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;background:#fff;border-bottom:1px solid var(--rule);font-size:10pt}
+#tools button{font:600 10pt Texto,Inter,system-ui,sans-serif;padding:8px 14px;border-radius:6px;border:1px solid #b9c0d0;background:#fff;color:var(--ink);cursor:pointer}#tools button.main{background:#2f6fe4;border-color:#2f6fe4;color:#fff}
+[contenteditable]:hover{outline:1px dashed #2f6fe4;outline-offset:3px}[contenteditable]:focus{outline:2px solid #2f6fe4;outline-offset:3px}
+@media print{#tools{display:none}body{background:#fff}.page{margin:0;break-after:page}.page:last-of-type{break-after:auto}[contenteditable]{outline:0!important}}
+</style>
+</head>
+<body>
+<div id="tools"><span>Haz clic en cualquier texto para editarlo.</span><button id="copy">Guardar copia editada</button><button class="main" id="print">Guardar como PDF</button></div>
+
+<section class="page cover">
+  <div class="logo">{{brand_logo}}</div>
+  <p class="label" data-edit>Sistema de conteo vehicular / Avance de resultados</p>
+  <h1 data-edit>{{site}}</h1>
+  <p class="where" data-edit>{{address}}</p>
+  <img src="{{image_portada}}" alt="Vista 3D del sitio con los vehículos detectados">
+  <div class="facts"><div><p class="label">Presentado a</p><p data-edit>{{client}}</p></div><div><p class="label">Video analizado</p><p data-edit>{{duration}}</p></div><div><p class="label">Fecha del reporte</p><p data-edit>{{date}}</p></div></div>
+  <div class="tag"><span data-edit>Desarrollado por {{brand_name}}. {{brand_tagline}}</span><span data-edit>{{brand_contact}}</span></div>
+</section>
+
+<section class="page">
+  <p class="label">Resumen</p>
+  <h2 data-edit>{{entered}} vehículos entraron en {{duration}}</h2>
+  <p data-edit>La entrada con más vehículos fue {{busiest}}, con {{busiest_count}} ({{busiest_share}}). El movimiento más frecuente fue {{move}}, con {{move_count}} vehículos y un tiempo típico de {{move_time}}.</p>
+  <div class="numbers"><div><strong>{{exited}}</strong>salieron por una calle identificada ({{exited_share}})</div><div><strong>{{open}}</strong>seguían en el sitio al terminar el tramo ({{open_share}})</div><div><strong>{{lost}}</strong>requieren revisión manual para confirmar su salida ({{lost_share}})</div></div>
+  <figure><img src="{{image_recorridos}}" alt="Recorridos sobre la foto aérea, con el color de su entrada"><figcaption data-edit>Recorridos de todos los vehículos que entraron, con el color de su calle de entrada. O marca una entrada y D una salida.</figcaption></figure>
+  <ul class="streets">{{street_list}}</ul>
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>2</span></footer>
+</section>
+
+<section class="page">
+  <p class="label">Entradas</p>
+  <h2 data-edit>Por dónde entran y qué tipo de vehículo son</h2>
+  <p data-edit>El {{light_share}} de los vehículos que entraron son ligeros. El sistema también identifica motos y bicicletas, pero por su tamaño suele verlas solo a ratos: su conteo requiere revisión manual y puede ser mayor. Entradas registradas de dos ruedas: {{two_wheels}}.</p>
+  <div class="key">{{group_key}}</div>
+  <table><tr><th>Calle</th><th></th><th>Ligeros</th><th>Pesados</th><th>Dos ruedas</th><th>Total</th><th>Parte</th></tr>{{entries_rows}}</table>
+  <h3>Ritmo de entradas</h3>
+  <p data-edit>Vehículos que entraron cada {{step}}, contados desde el inicio del tramo. Todas las calles usan la misma escala y el número indica su máximo.</p>
+  {{rhythm_rows}}
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>3</span></footer>
+</section>
+
+<section class="page">
+  <p class="label">Origen y destino</p>
+  <h2 data-edit>De dónde vienen y a dónde van</h2>
+  <p data-edit>Cada número son vehículos. Un azul más intenso indica un movimiento más frecuente.</p>
+  <table class="matrix">{{matrix_rows}}</table>
+  <h3>Movimientos principales</h3>
+  <p data-edit>Estos {{top_count}} movimientos reúnen el {{top_share}} de los vehículos con salida identificada. El tiempo es la mediana entre cruzar la entrada y cruzar la salida.</p>
+  <table class="moves"><tr><th>Entrada</th><th>Salida</th><th>Vehículos</th><th>Parte</th><th>Tiempo típico</th></tr>{{move_rows}}</table>
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>4</span></footer>
+</section>
+
+<section class="page">
+  <p class="label">Alcance y método</p>
+  <h2 data-edit>Cómo se obtuvieron estos datos</h2>
+  <p data-edit>{{brand_name}} desarrolla un sistema de conteo vehicular con visión por computadora. A partir de un video aéreo, detecta y sigue cada vehículo y registra cuándo cruza las líneas de entrada y salida de cada calle. Este documento presenta el avance con un caso real y muestra el tipo de resultados que puede entregar.</p>
+  <h3>Alcance</h3>
+  <dl>
+    <dt>Tramo analizado</dt><dd data-edit>{{duration}}, {{window}}.</dd>
+    <dt>Tipo de conteo</dt><dd data-edit>Automático, sin corregir por una persona.</dd>
+    <dt>Uso</dt><dd data-edit>Ejemplo de resultados, no un estudio de aforo definitivo. El tramo es corto y puede no incluir ciclos completos de semáforo, por lo que no debe extrapolarse a vehículos por hora o por día.</dd>
+  </dl>
+  <h3>Cómo leer los resultados</h3>
+  <dl>
+    <dt>Entrada</dt><dd data-edit>El vehículo cruzó la línea de entrada de su calle durante el tramo.</dd>
+    <dt>Salida identificada</dt><dd data-edit>Se le siguió hasta cruzar la línea de salida de una calle.</dd>
+    <dt>Sin salir</dt><dd data-edit>Seguía en el sitio cuando terminó el tramo. No se le asigna destino.</dd>
+    <dt>Revisión manual</dt><dd data-edit>El vehículo entró, pero el sistema dejó de verlo antes de que saliera. Puede deberse a la calidad del video, a árboles y sombras o a tráfico muy junto. Una persona confirma su salida en el video; mientras tanto no se le asigna destino.</dd>
+    <dt>Tiempo típico</dt><dd data-edit>Solo considera vehículos con salida identificada. Los que seguían en el sitio al terminar no cuentan, así que los tiempos largos pueden estar subestimados.</dd>
+    <dt>Tipos</dt><dd data-edit>Ligeros son autos y camionetas; pesados, camiones y autobuses; dos ruedas, motos y bicicletas. Las motos se ven con pocos píxeles desde el aire, así que algunas pueden faltar en el conteo hasta la revisión manual.</dd>
+  </dl>
+  <p class="legal" data-edit>Mapa y edificios: © colaboradores de OpenStreetMap. La vista 3D es una representación; los modelos y las alturas son aproximados. {{brand_legal}}</p>
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>5</span></footer>
+</section>
+<script>
+const editable = on => document.querySelectorAll("[data-edit]").forEach(e => on ? e.contentEditable = "plaintext-only" : e.removeAttribute("contenteditable"));
+editable(true);
+document.getElementById("print").onclick = () => print();
+document.getElementById("copy").onclick = () => {
+  editable(false); const html = "<!doctype html>\n" + document.documentElement.outerHTML; editable(true);
+  const link = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([html], {type: "text/html"})), download: document.title + ".html"});
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+</script>
+</body>
+</html>
