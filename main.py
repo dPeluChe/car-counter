@@ -25,6 +25,8 @@ import cv2
 from carcounter import api as carcounter_api
 from carcounter import db
 from carcounter.app_config import AppConfig
+from carcounter.camera_motion import DriftGuard
+from carcounter.camera_path import open_camera_path
 from carcounter.constants import resolve_vehicle_classes
 from carcounter.device import detect_device
 from carcounter.drawing import DensityHeatmap, format_time
@@ -63,6 +65,8 @@ def build_parser():
     cache.add_argument("--replay-detections", metavar="SQLITE", help="Reutilizar cajas de una grabación completa")
     parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--camera-max-drift-px", type=float, help="Detener si el fondo se desplaza más de este umbral respecto al frame calibrado (o primero procesado sin referencia)")
+    parser.add_argument("--follow-camera", action="store_true",
+                        help="Las calles y áreas marcadas siguen el movimiento de la cámara")
     parser.add_argument("--show-fps", dest="show_fps", action="store_true")
     parser.add_argument("--benchmark", action="store_true")
     parser.add_argument("--output", default=str(paths.default_output_video))
@@ -102,6 +106,9 @@ def main():
     paths.ensure_dirs()
     apply_project(args, parser)
     cfg = load_runtime_config(args)
+    if args.follow_camera:
+        cfg["raw_config"]["settings"] = cfg["settings"]
+        cfg["settings"]["follow_camera"] = True
     from carcounter.profile_reference import validate_profile_video
     try:
         calibrated_frame = validate_profile_video(cfg["raw_config"], cfg["video_path"])
@@ -235,9 +242,9 @@ def main():
     counter.frame_offset = args.start_frame - 1
     from carcounter.track_events import TrackObservationLog
     track_log = TrackObservationLog(args.output_track_events_csv, args.start_frame) if args.output_track_events_csv else None
-    camera_monitor = None
     camera_limit = args.camera_max_drift_px if args.camera_max_drift_px is not None else cfg["settings"].get("camera_max_drift_px")
-    camera_summary = {"checks": 0, "max_drift_px": 0.0, "threshold_px": camera_limit}
+    drift_guard = DriftGuard(camera_limit, cfg["raw_config"], calibrated_frame) if camera_limit is not None else None
+    camera_path = open_camera_path(cfg["raw_config"], cfg["video_path"], vid_fps) if cfg["settings"].get("follow_camera") else None
     exit_code = 0
     start_time = time.time()
     api_meta["start_time"] = start_time
@@ -254,19 +261,8 @@ def main():
             frame_count += 1
             counter.set_frame(frame_count)
 
-            if camera_limit is not None:
-                from carcounter.camera_motion import CameraMotionMonitor, counting_anchors
-                if camera_monitor is None:
-                    camera_monitor = CameraMotionMonitor(calibrated_frame if calibrated_frame is not None else frame,
-                        anchors=counting_anchors(cfg["raw_config"]),
-                        inference_roi=cfg["settings"].get("inference_roi"), max_drift_px=camera_limit)
-                camera_result = camera_monitor.check(frame)
-                camera_summary["checks"] += 1
-                camera_summary["last_result"] = camera_result
-                if camera_result["max_drift_px"] is not None:
-                    camera_summary["max_drift_px"] = max(camera_summary["max_drift_px"], camera_result["max_drift_px"])
-                if camera_result["status"] != "stable":
-                    raise RuntimeError(f"Cámara no validada en frame {frame_count}: {camera_result}")
+            if drift_guard is not None:
+                drift_guard.check(frame, frame_count)
 
             if cache_reader is not None:
                 detect_state["fn_kwargs"]["raw_detections"] = cache_reader.read(frame_count)
@@ -277,7 +273,7 @@ def main():
                 detect_state=detect_state, fps_samples=fps_samples,
                 zones_np=zones_np, exclusion_np=exclusion_np,
                 counting_lines=counting_lines, use_sahi=use_sahi,
-                heatmap=heatmap, vid_w=vid_w, total_frames=planned_frames,
+                heatmap=heatmap, vid_w=vid_w, total_frames=planned_frames, camera=camera_path,
             )
 
             if track_log:
@@ -359,8 +355,10 @@ def main():
         log.error("Resultado incompleto; no se exportará como un conteo terminado")
         raise SystemExit(exit_code)
 
-    if camera_limit is not None:
-        cfg["run_metadata"]["camera_check"] = camera_summary
+    if drift_guard is not None:
+        cfg["run_metadata"]["camera_check"] = drift_guard.summary
+    if camera_path is not None:
+        cfg["run_metadata"]["camera_path"] = camera_path.summary()
     cfg["run_metadata"]["processed_duration_seconds"] = round(frame_count / vid_fps, 3) if vid_fps > 0 else None
     cfg["run_metadata"]["processed_frames"] = frame_count
     if journey_overlay is not None and getattr(journey_overlay, "degraded", 0):

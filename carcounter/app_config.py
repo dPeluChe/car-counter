@@ -39,6 +39,7 @@ class SettingsConfig:
     min_crossing_frames: int = 2
     inference_roi: Optional[list[int]] = None
     camera_max_drift_px: Optional[float] = None
+    follow_camera: bool = False
     cross_class_nms_iou: float = 0.0
     vehicle_samples: list[dict] = field(default_factory=list)
 
@@ -197,6 +198,7 @@ class AppConfig:
             min_crossing_frames=settings_d.get("min_crossing_frames", 2),
             inference_roi=settings_d.get("inference_roi"),
             camera_max_drift_px=settings_d.get("camera_max_drift_px"),
+            follow_camera=bool(settings_d.get("follow_camera", False)),
             cross_class_nms_iou=settings_d.get("cross_class_nms_iou", 0.0),
             vehicle_samples=settings_d.get("vehicle_samples", []),
         )
@@ -279,6 +281,8 @@ class AppConfig:
 
         if self.settings.camera_max_drift_px is not None:
             config["settings"]["camera_max_drift_px"] = self.settings.camera_max_drift_px
+        if self.settings.follow_camera:
+            config["settings"]["follow_camera"] = True
 
         if self.settings.cross_class_nms_iou:
             config["settings"]["cross_class_nms_iou"] = self.settings.cross_class_nms_iou

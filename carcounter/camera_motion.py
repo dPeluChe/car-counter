@@ -84,6 +84,28 @@ class CameraMotionMonitor:
                     max_drift_px=None, transform=None, reason=reason)
 
 
+class DriftGuard:
+    """Detiene la corrida si el fondo se aleja del encuadre calibrado más de lo permitido."""
+
+    def __init__(self, limit, config, reference=None):
+        self._config, self._reference, self._monitor = config, reference, None
+        self.summary = {"checks": 0, "max_drift_px": 0.0, "threshold_px": limit}
+
+    def check(self, frame, number):
+        if self._monitor is None:
+            self._monitor = CameraMotionMonitor(
+                self._reference if self._reference is not None else frame, anchors=counting_anchors(self._config),
+                inference_roi=self._config.get("settings", {}).get("inference_roi"),
+                max_drift_px=self.summary["threshold_px"])
+        result = self._monitor.check(frame)
+        self.summary["checks"] += 1
+        self.summary["last_result"] = result
+        if result["max_drift_px"] is not None:
+            self.summary["max_drift_px"] = max(self.summary["max_drift_px"], result["max_drift_px"])
+        if result["status"] != "stable":
+            raise RuntimeError(f"Cámara no validada en frame {number}: {result}")
+
+
 def counting_anchors(config):
     points = [point for line in config.get("lines", []) for point in line.get("points", [])]
     points.extend(point for polygon in config.get("zones", {}).values() for point in polygon)

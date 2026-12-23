@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Analiza un vuelo desde su barrido: recorridos, matriz origen-destino y resultados, sin repetir la detección."""
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,8 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, metavar="CLIENT/PROJECT/FLIGHT")
     parser.add_argument("--cache", help="barrido a usar; sin él, el único del vuelo")
+    parser.add_argument("--fixed-lines", action="store_true",
+                        help="no mover las calles con la cámara; por defecto la siguen")
     parser.add_argument("--label", help="etiqueta de la carpeta de corrida")
     return parser.parse_args(argv)
 
@@ -31,8 +34,11 @@ def command(args, root=None):
     name = args.cache or names[0]
     if name not in names:
         raise ValueError(f"no existe el barrido {name}; hay: {', '.join(names)}")
-    if not flight_profile(args.project, root=root):
+    profile = flight_profile(args.project, root=root)
+    if not profile:
         raise ValueError("el vuelo no tiene calles marcadas: corre primero make mark")
+    marks = json.loads(Path(profile).read_text(encoding="utf-8")).get("street_marks") or {}
+    follow = bool(marks.get("frame")) and not args.fixed_lines
     cache = (folder / flight["cache"][name]).absolute()
     signature, frames = cache_metadata(cache)
     if not frames:
@@ -44,7 +50,8 @@ def command(args, root=None):
             "--headless", "--no-save", "--output-json", "results.json",
             "--output-journeys-csv", "recorridos.csv", "--output-journey-events-json", "recorridos.json",
             "--output-od-csv", "od_matrix.csv", "--output-od-group-csv", "od_by_group.csv",
-            "--output-journey-observations-csv", "observaciones.csv"]
+            "--output-journey-observations-csv", "observaciones.csv",
+            *(["--follow-camera"] if follow else [])]
 
 
 def main(argv=None):

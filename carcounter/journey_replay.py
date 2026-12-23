@@ -168,6 +168,8 @@ def replay_counter(config, rows, *, frame_size, frame_offset=0, max_frame=None,
             f"El replay de observaciones solo reproduce el modo zones; el perfil usa {counting_mode!r}")
     zones = {name: np.array(points, dtype=np.int32) for name, points in config.get("zones", {}).items()}
     settings = config.get("settings", {})
+    if settings.get("follow_camera"):
+        raise ValueError("Esta corrida siguió la cámara; sus observaciones no se pueden repetir con líneas fijas")
     counter = VehicleCounter(
         zones, [], min_origin_frames=settings.get("min_origin_frames", 3),
         min_dest_frames=settings.get("min_dest_frames", 3), frame_size=frame_size,
