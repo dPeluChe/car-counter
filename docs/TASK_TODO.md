@@ -61,7 +61,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 - [x] Tiempo de traslado por ruta, origen y destino, con el mejor y el peor caso; velocidad por vehículo; semáforos estimados en cada entrada (`carcounter/viewer_times.py`).
 - [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
-- [ ] Semáforos dentro de la glorieta y en las salidas: hoy solo se estiman en las líneas O.
+- [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
 - [ ] Agregar tiempos y ciclos al reporte del estudio.
 
 ## TODO-071 · Procesar otras tomas: ángulos, niveles y calles `added: 2026-12-22`
