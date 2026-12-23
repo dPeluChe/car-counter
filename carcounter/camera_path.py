@@ -65,6 +65,17 @@ class CameraPath:
         return {name: np.rint(_apply(self._to_frame, points)[:, 0]).astype(np.int32)
                 for name, points in polygons.items() if len(points)}
 
+    def box_to_reference(self, x, y, box):
+        """El punto llevado al encuadre marcado y su caja desplazada con él, sin deformarla."""
+        to_x, to_y = self.to_reference(x, y)
+        x1, y1, x2, y2 = box
+        return to_x, to_y, (x1 + to_x - x, y1 + to_y - y, x2 + to_x - x, y2 + to_y - y)
+
+    def lines_to_frame(self, lines):
+        ends = self.to_frame({i: (line["pt1"], line["pt2"]) for i, line in enumerate(lines)})
+        return [{**line, "pt1": tuple(ends[i][0].tolist()), "pt2": tuple(ends[i][1].tolist())}
+                for i, line in enumerate(lines)]
+
     def summary(self):
         return {"reference_frame": self.frame_number, "frames": self.estimated + self.missed,
                 "frames_without_estimate": self.missed, "max_shift_px": round(self.max_shift, 1)}

@@ -106,9 +106,6 @@ def main():
     paths.ensure_dirs()
     apply_project(args, parser)
     cfg = load_runtime_config(args)
-    if args.follow_camera:
-        cfg["raw_config"]["settings"] = cfg["settings"]
-        cfg["settings"]["follow_camera"] = True
     from carcounter.profile_reference import validate_profile_video
     try:
         calibrated_frame = validate_profile_video(cfg["raw_config"], cfg["video_path"])
@@ -169,6 +166,7 @@ def main():
     vid_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     vid_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     vid_fps = cap.get(cv2.CAP_PROP_FPS)
+    camera_path = open_camera_path(cfg["raw_config"], cfg["video_path"], vid_fps) if cfg["settings"].get("follow_camera") else None
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     duration = total_frames / vid_fps if vid_fps > 0 else 0
     available_frames = total_frames - args.start_frame + 1 if total_frames else 0
@@ -244,7 +242,6 @@ def main():
     track_log = TrackObservationLog(args.output_track_events_csv, args.start_frame) if args.output_track_events_csv else None
     camera_limit = args.camera_max_drift_px if args.camera_max_drift_px is not None else cfg["settings"].get("camera_max_drift_px")
     drift_guard = DriftGuard(camera_limit, cfg["raw_config"], calibrated_frame) if camera_limit is not None else None
-    camera_path = open_camera_path(cfg["raw_config"], cfg["video_path"], vid_fps) if cfg["settings"].get("follow_camera") else None
     exit_code = 0
     start_time = time.time()
     api_meta["start_time"] = start_time

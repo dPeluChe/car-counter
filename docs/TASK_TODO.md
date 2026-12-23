@@ -60,7 +60,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 **P0 · Después del demo.** El piloto es una toma cenital. Los siguientes videos traen más movimiento de cámara, árboles y sombras, y uno es inclinado, de 480p, con puentes y tres niveles. Hecho: `make check-take` (revisión previa), parámetros aéreos por defecto y tope de 1500 vehículos por cuadro (antes 300, que cortaba el barrido completo de una toma alta).
 
 - [x] Líneas que siguen a la cámara en `make analyze` (`carcounter/camera_path.py`, TODO-029).
-- [ ] Líneas que siguen a la cámara en el conteo humano, la comparación y los paquetes: la página aún las dibuja fijas sobre el video.
+- [ ] Líneas que siguen a la cámara en el conteo humano, la comparación y los paquetes: la página aún las dibuja fijas sobre el video. Guardar en la corrida la matriz de cada cuadro (sin redondear, marcando los cuadros sin estimación) y leerla desde ahí por número de cuadro; así también se podría repetir una corrida que siguió a la cámara, que hoy se rechaza.
 - [ ] Barrer solo el encuadre útil: usar `same_until` de la revisión y dividir en tramos cuando el encuadre cambia.
 - [ ] Marcador del conteo: su plantilla (`CAR_BOX`) y sus tolerancias están en píxeles del piloto; escalarlas con el tamaño medido en la revisión.
 - [ ] Lista de revisión manual para rastros perdidos por árboles, sombras y puentes (TODO-060).

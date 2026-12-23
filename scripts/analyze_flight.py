@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Analiza un vuelo desde su barrido: recorridos, matriz origen-destino y resultados, sin repetir la detección."""
 import argparse
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter import projects
+from carcounter.config_io import load_config
 from carcounter.detection_cache import cache_metadata, cache_notes
 from carcounter.flight_workspace import flight_profile, require_flight
 from carcounter.paths import PROJECT_ROOT
@@ -37,7 +37,7 @@ def command(args, root=None):
     profile = flight_profile(args.project, root=root)
     if not profile:
         raise ValueError("el vuelo no tiene calles marcadas: corre primero make mark")
-    marks = json.loads(Path(profile).read_text(encoding="utf-8")).get("street_marks") or {}
+    marks = load_config(profile).get("street_marks") or {}
     follow = bool(marks.get("frame")) and not args.fixed_lines
     cache = (folder / flight["cache"][name]).absolute()
     signature, frames = cache_metadata(cache)

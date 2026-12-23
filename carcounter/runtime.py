@@ -58,6 +58,8 @@ def load_runtime_config(args) -> dict:
 
 
 def resolve_runtime_config(config, args):
+    if getattr(args, "follow_camera", False):
+        config.setdefault("settings", {})["follow_camera"] = True
     settings = config.get("settings", {})
     sahi_cfg = config.get("sahi", {})
     sc = settings.get("sample_constraints") or {}
@@ -256,7 +258,7 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
     """
     if camera is not None:
         camera.update(frame)
-        detect_state["fn_kwargs"]["exclusion_np"] = camera.to_frame(exclusion_np)
+        exclusion_np = detect_state["fn_kwargs"]["exclusion_np"] = camera.to_frame(exclusion_np)
     profiler = detect_state["profiler"]
     t0 = time.time()
 
@@ -284,9 +286,7 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
         bbox = (x1, y1, x2, y2)
         if camera is not None:
-            seen_x, seen_y = cx, cy
-            cx, cy = camera.to_reference(cx, cy)
-            bbox = (x1 + cx - seen_x, y1 + cy - seen_y, x2 + cx - seen_x, y2 + cy - seen_y)
+            cx, cy, bbox = camera.box_to_reference(cx, cy, bbox)
         counter.update(trk_id, cx, cy, cls_name, cfg["counting_mode"], bbox=bbox)
     if frame_count % PURGE_INTERVAL_FRAMES == 0:
         counter.purge_stale()
@@ -310,10 +310,9 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
     zone_names = list(zones_np.keys())
     trails = counter.trails
     if camera is not None:
-        zones_np, exclusion_np, trails = map(camera.to_frame, (zones_np, exclusion_np, trails))
-        counting_lines = [{**line, **dict(zip(("pt1", "pt2"), (tuple(map(int, point)) for point in ends)))}
-                          for line, ends in zip(counting_lines, camera.to_frame(
-                              {i: [line["pt1"], line["pt2"]] for i, line in enumerate(counting_lines)}).values())]
+        zones_np = camera.to_frame(zones_np)
+        trails = camera.to_frame({box[4]: trails[box[4]] for box in tracked_boxes if box[4] in trails})
+        counting_lines = camera.lines_to_frame(counting_lines)
 
     journey_style = (getattr(args, "journey_render_style", "full")
                      if getattr(args, "journey_render", False) else "full")
