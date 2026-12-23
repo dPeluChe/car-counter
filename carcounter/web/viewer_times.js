@@ -8,8 +8,17 @@ async function loadTimes() {
   try { const found = await sendJson("/api/times" + query()); if (key !== timesKey) return; V.times = found; } catch (e) { timesKey = ""; throw e; }
   drawTimes(); drawCard(); request();
 }
-const phaseAt = (code, frame) => V.times?.lights[code]?.find(([from, to]) => frame >= from && frame < to);
-const lightOf = m => V.lights && V.step >= 3 && m.kind === "O" && V.times ? LIGHTS[phaseAt("O" + m.street, V.frame)?.[2] || "unknown"] : null;
+// Luz de una entrada ahora: estado y segundos que faltan. Sin ver el siguiente cambio no hay cuenta regresiva
+const lightOf = m => V.lights && V.step >= 3 && m.kind === "O" && V.times ? lightAt("O" + m.street) : null;
+function lightAt(code) {
+  const list = V.times.lights[code] || [], i = list.findIndex(([from, to]) => V.frame >= from && V.frame < to), state = list[i]?.[2] || "unknown";
+  return {state, tone: LIGHTS[state], left: known(list[i]) && known(list[i + 1]) ? Math.ceil((list[i][1] - V.frame) / V.scene.fps) : null};
+}
+const changeText = ({state, left}) => state === "unknown" ? "Sin datos" : left === null ? `En ${NAMES[state].toLowerCase()}, sin ver el cambio` : `Cambia a ${state === "red" ? "verde" : "rojo"} en ${lasted(left)}`;
+const known = phase => !!phase && phase[2] !== "unknown";
+const NAMES = {red: "Rojo", green: "Verde", unknown: "Sin datos"};
+// Duración de cada fase; si no se vio empezar o terminar, solo se sabe el mínimo
+const phaseText = list => list.map((p, i) => known(p) && `${NAMES[p[2]]} ${known(list[i - 1]) && known(list[i + 1]) ? "" : "más de "}${lasted((p[1] - p[0]) / V.scene.fps)}`).filter(Boolean).join(" · ") || "Sin autos suficientes";
 const travelOf = v => V.times?.vehicles[v.id];
 const lasted = seconds => { const s = Math.round(seconds); return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`; };
 
@@ -51,8 +60,9 @@ function drawTimes() {
   const frames = V.scene.frames;
   $("phases").replaceChildren(...Object.entries(V.times.lights).map(([code, list]) => {
     const name = node("b", {textContent: code, title: streetName(code.slice(1))}), bar = node("div"); name.style.color = color(code.slice(1));
-    for (const [from, to, state] of list) { const i = node("i", {title: `${{red: "Rojo", green: "Verde", unknown: "Sin datos"}[state]}: ${lasted((to - from) / V.scene.fps)}`}); i.style.cssText = `width:${100 * (to - from) / frames}%;background:${LIGHTS[state]}`; bar.append(i); }
-    bar.append(node("u")); return node("div", {className: "phase"}, name, bar);
+    for (const [from, to, state] of list) { const i = node("i", {title: `${NAMES[state]}: ${lasted((to - from) / V.scene.fps)}`}); i.style.cssText = `width:${100 * (to - from) / frames}%;background:${LIGHTS[state]}`; bar.append(i); }
+    bar.append(node("u")); const row = node("div", {className: "phase"}, name, bar, node("strong", {}), node("small", {textContent: phaseText(list)}));
+    row.dataset.code = code; return row;
   }));
   moveTimes();
 }
@@ -61,7 +71,10 @@ let movedAt = 0;
 function moveTimes() {
   const at = performance.now(); if (V.playing && at - movedAt < 200) return;
   movedAt = at;
-  if (V.step === 4) document.querySelectorAll(".phase u").forEach(u => u.style.left = `${100 * V.frame / V.scene.frames}%`);
+  if (V.step === 4) for (const row of document.querySelectorAll(".phase")) {
+    const lit = lightAt(row.dataset.code), told = row.querySelector("strong");
+    row.querySelector("u").style.left = `${100 * V.frame / V.scene.frames}%`; told.textContent = changeText(lit); told.style.color = lit.tone;
+  }
   if (V.step === 3) drawCard();
 }
 $("timesBy").onchange = drawTimes;

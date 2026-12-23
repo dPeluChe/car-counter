@@ -65,7 +65,7 @@ td.none{color:#59636c}
 .kindKey{display:flex;gap:14px;margin-bottom:10px}.kindKey i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px}
 #card{padding:10px 12px;border:1px solid var(--line);border-radius:6px;font-variant-numeric:tabular-nums}#card:empty{display:none}#card div{display:flex;justify-content:space-between}#card strong{display:block;margin-bottom:4px}
 #times td{padding:5px 4px}#times td:first-child{text-align:left}#times td button{padding:0;text-decoration:underline;text-underline-offset:3px;color:var(--act)}
-.phase{display:flex;align-items:center;gap:8px;margin-bottom:8px}.phase b{width:26px}.phase div{position:relative;flex:1;height:14px;display:flex;border-radius:3px;overflow:hidden}.phase i{height:100%}.phase u{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+.phase{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-bottom:10px}.phase strong{width:100%;padding-left:34px;font-size:13px}.phase small{width:100%;padding-left:34px;color:var(--dim)}.phase b{width:26px}.phase div{position:relative;flex:1;height:14px;display:flex;border-radius:3px;overflow:hidden}.phase i{height:100%}.phase u{position:absolute;top:0;bottom:0;width:2px;background:#fff}
 #summary{font-size:15px;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -124,7 +124,7 @@ td.none{color:#59636c}
     <div id="chosen"></div>
     <h2>Tiempos de traslado</h2><p class="dim">De la línea de entrada a la de salida, con todo el análisis. Haz clic en un tiempo para ver ese vehículo.</p>
     <label>Agrupar<select id="timesBy"><option value="pair">Por origen y destino</option><option value="from">Por origen</option><option value="fate">Por destino</option></select></label><div id="times"></div>
-    <h2>Semáforos estimados</h2><p class="dim">Rojo: hay fila detenida y nadie cruza. Verde: cruzan varios seguidos. Gris: no hay autos suficientes para saberlo.</p><div id="phases"></div>
+    <h2>Semáforos estimados</h2><p class="dim">Rojo: hay fila detenida y nadie cruza. Verde: cruzan varios seguidos. Gris: no hay autos suficientes para saberlo. El número junto a cada luz son los segundos que faltan para el cambio.</p><div id="phases"></div>
     <h2>Reporte</h2><p class="dim">Portada, resumen, entradas, matriz y método, con todo el análisis. Ahí editas los textos y lo guardas como PDF.</p>
     <button id="report">Generar reporte</button><div id="reported"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>

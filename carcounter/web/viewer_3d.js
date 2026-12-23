@@ -84,7 +84,7 @@ function rebuild() {
     const s = label(m.kind + m.street, color(m.street)); s.position.copy(bar.position).setY(6); group.add(s);
     if (m.kind === "O") {
       const pole = add(geometries.pole, paint), bulb = add(geometries.bulb, new THREE.MeshBasicMaterial({toneMapped: false}), false), out = b.clone().sub(a).setLength(2);
-      pole.position.copy(b).add(out).setY(0); bulb.position.copy(pole.position).setY(8.8); pole.scale.setScalar(1.8); bulb.scale.setScalar(2.4); bulbs.push({mark: m, pole, bulb});
+      pole.position.copy(b).add(out).setY(0); bulb.position.copy(pole.position).setY(8.8); pole.scale.setScalar(1.8); bulb.scale.setScalar(2.4); const count = label("", "#111"); count.scale.setScalar(.036); count.center.set(.5, -.15); count.position.copy(bulb.position); group.add(count); bulbs.push({mark: m, pole, bulb, count});
     }
   }
   fleet = {};
@@ -149,7 +149,11 @@ function drawTrails() {
   for (const m of trail.children) if (m.userData.way) m.geometry.setDrawRange(0, 6 * travelled(m.userData.way));
 }
 function drawLights() {
-  for (const {mark, pole, bulb} of bulbs) { const lit = lightOf(mark); pole.visible = bulb.visible = !!lit; if (lit) bulb.material.color.set(lit); }
+  for (const {mark, pole, bulb, count} of bulbs) {
+    const lit = lightOf(mark), text = lit && lit.left !== null ? String(lit.left) : ""; pole.visible = bulb.visible = !!lit; count.visible = !!text;
+    if (lit) bulb.material.color.set(lit.tone);
+    if (text && count.userData.now !== text + lit.tone) { count.userData.now = text + lit.tone; count.material.map?.dispose(); count.material.dispose(); count.material = label(text, lit.tone).material; }
+  }
 }
 function follow() {
   const v = V.follow && V.scene.vehicles.find(q => q.id === V.chosen), p = v && spot(v, V.frame);

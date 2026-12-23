@@ -125,7 +125,9 @@ function drawLines(labels) {
     ctx.beginPath(); ctx.arc(...at, 13 * u, 0, 7); ctx.fillStyle = color(m.street); ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#111"; ctx.stroke();
     ctx.fillStyle = "#111"; upright(m.kind + m.street, ...at);
     const lit = lightOf(m); if (!lit) continue;
-    ctx.beginPath(); ctx.arc(at[0] + 15 * u, at[1] - 13 * u, 7 * u, 0, 7); ctx.fillStyle = lit; ctx.fill(); ctx.lineWidth = 2 * u; ctx.stroke();
+    const [x, y] = [at[0] + 22 * u, at[1] - 14 * u], half = lit.left === null ? 0 : 5 * u;
+    ctx.beginPath(); ctx.roundRect(x - 9 * u - half, y - 9 * u, 18 * u + 2 * half, 18 * u, 9 * u); ctx.fillStyle = lit.tone; ctx.fill(); ctx.lineWidth = 2 * u; ctx.stroke();
+    if (half) { ctx.fillStyle = "#111"; upright(lit.left, x, y); }
   }
 }
 function upright(text, x, y) { ctx.save(); ctx.translate(x, y); ctx.rotate(-V.tilt); ctx.fillText(text, 0, 0); ctx.restore(); }
