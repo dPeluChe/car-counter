@@ -142,7 +142,7 @@ def base_config(ref, root=None):
         return load_config(current)
     folder, project = projects.project_of(ref, root)
     active = project.get("active_profile")
-    source = folder / project["profiles"][active] if active else paths.default_config
+    source = folder / project["profiles"][active] if active else paths.root / "carcounter" / "aerial.json"
     loaded = load_config(source) if source.is_file() else {}
     base = {key: copy.deepcopy(loaded[key]) for key in ("settings", "sahi", "tracker", "model_path")
             if key in loaded}

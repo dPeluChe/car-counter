@@ -55,6 +55,18 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] Incluir la verificación humana cuando cierren las tres entradas contadas.
 - [ ] Fecha y hora del vuelo en `flight.json`.
 
+## TODO-071 · Procesar otras tomas: ángulos, niveles y calles `added: 2026-12-22`
+
+**P0 · Después del demo.** El piloto es una toma cenital. Los siguientes videos traen más movimiento de cámara, árboles y sombras, y uno es inclinado, de 480p, con puentes y tres niveles. Hecho: `make check-take` (revisión previa), parámetros aéreos por defecto y tope de 1500 vehículos por cuadro (antes 300, que cortaba el barrido completo de una toma alta).
+
+- [ ] Líneas que siguen a la cámara (TODO-029). Primero, porque sirve para todas las tomas. Comprobar contra los conteos humanos del piloto.
+- [ ] Barrer solo el encuadre útil: usar `same_until` de la revisión y dividir en tramos cuando el encuadre cambia.
+- [ ] Marcador del conteo: su plantilla (`CAR_BOX`) y sus tolerancias están en píxeles del piloto; escalarlas con el tamaño medido en la revisión.
+- [ ] Lista de revisión manual para rastros perdidos por árboles, sombras y puentes (TODO-060).
+- [ ] Niveles: indicar si una línea está en puente, a nivel o abajo, y no unir recorridos entre niveles.
+- [ ] Conteo por calle, sentido y carril sin exigir origen y destino (TODO-066).
+- [ ] Ajustar los límites de la revisión con cada toma que sí se haya podido contar.
+
 ## TODO-070 · Detección en un equipo remoto con GPU `added: 2026-12-22`
 
 **P1 · Retomar al cerrar el segundo acceso.** El equipo remoto detecta y devuelve la caché; el conteo, la revisión y la comparación siguen en la máquina local. Medido el 2026-12-22 en Apple Silicon (MPS): unos 2.4 cuadros por segundo al detectar y unos 250 al leer el video. El límite es la GPU, no el disco.

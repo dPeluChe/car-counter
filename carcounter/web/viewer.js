@@ -314,4 +314,11 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && V.step === 2) { if (V.mode === "zones") return $("newZone").onclick(); V.pending = null; placeHint(); request(); }
   if (e.code === "Space" && V.step >= 3 && !e.target.matches("input:not([type=range]):not([type=checkbox]),select")) { e.preventDefault(); toggle(); }
 });
-startMap(); go(1); guard(() => loadCatalog())();
+// El reporte regresa aquí con el análisis y el paso en la dirección
+startMap(); go(1); guard(async () => {
+  const from = new URLSearchParams(location.search), at = from.get("ref"), id = from.get("run");
+  history.replaceState(null, "", "/");
+  await loadCatalog(at ? at.split("/").slice(0, 2).join("/") : undefined);
+  const f = projectOf(ref)?.flights.find(f => f.ref === at), a = f?.analyses.find(a => a.id === id);
+  if (a) { await openRun(f, a); if (V.scene) go(+from.get("step") || 3); }
+})();

@@ -52,7 +52,7 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 </style>
 </head>
 <body>
-<div id="tools"><span>Haz clic en cualquier texto para editarlo.</span><button id="copy">Guardar copia editada</button><button class="main" id="print">Guardar como PDF</button></div>
+<div id="tools"><button id="back" hidden>Volver al visor</button><span>Haz clic en cualquier texto para editarlo.</span><button id="copy">Guardar copia editada</button><button class="main" id="print">Guardar como PDF</button></div>
 
 <section class="page cover">
   <div class="logo">{{brand_logo}}</div>
@@ -122,9 +122,15 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 <script>
 const editable = on => document.querySelectorAll("[data-edit]").forEach(e => on ? e.contentEditable = "plaintext-only" : e.removeAttribute("contenteditable"));
 editable(true);
+const back = document.getElementById("back"), from = new URLSearchParams(location.search);
+let edited = false;
+document.addEventListener("input", () => edited = true);
+addEventListener("beforeunload", e => { if (edited) e.preventDefault(); });
+back.hidden = !from.get("run");
+back.onclick = () => location.href = "/?" + new URLSearchParams({ref: from.get("ref"), run: from.get("run"), step: 4});
 document.getElementById("print").onclick = () => print();
 document.getElementById("copy").onclick = () => {
-  editable(false); const html = "<!doctype html>\n" + document.documentElement.outerHTML; editable(true);
+  editable(false); back.hidden = true; const html = "<!doctype html>\n" + document.documentElement.outerHTML; editable(true); back.hidden = !from.get("run"); edited = false;
   const link = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([html], {type: "text/html"})), download: document.title + ".html"});
   link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };

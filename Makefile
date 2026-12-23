@@ -26,7 +26,7 @@ need = $(foreach v,$(1),$(if $(strip $($(v))),,$(error falta $(v)=...; ejemplo e
 
 .DEFAULT_GOAL := help
 
-.PHONY: flights sweep mark analyze package count compare viewer benchmark-follower test-fast check-pages check \
+.PHONY: flights check-take sweep mark analyze package count compare viewer benchmark-follower test-fast check-pages check \
         help install setup run run-full run-aerial replay-aerial segment-video review-tracks test benchmark \
         validate-routes val-extract val-prelabel val-evaluate clean
 
@@ -37,6 +37,9 @@ help: ## Muestra esta ayuda
 # --- Estudio de un vuelo, en orden ---
 flights: ## Lista clientes, proyectos y vuelos
 	$(PYTHON) scripts/project.py list
+
+check-take: ## 0. Revisa una toma antes de procesarla: camara, inclinacion y tamano de los autos (FLIGHT)
+	$(call need,FLIGHT)$(PYTHON) scripts/check_take.py --project "$(FLIGHT)" $(ARGS)
 
 sweep: ## 1. Detecta los vehiculos de todo el video una sola vez (FLIGHT); se puede pausar y continuar
 	$(call need,FLIGHT)$(PYTHON) scripts/sweep_video.py --project "$(FLIGHT)" $(if $(START),--start-frame $(START)) $(if $(NAME),--name "$(NAME)") $(ARGS)
