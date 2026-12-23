@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from carcounter import projects
+from carcounter.config_io import load_config
 from carcounter.detection_cache import cache_metadata, cache_notes
 from carcounter.flight_workspace import flight_profile, require_flight
 from carcounter.paths import PROJECT_ROOT
@@ -17,6 +18,8 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, metavar="CLIENT/PROJECT/FLIGHT")
     parser.add_argument("--cache", help="barrido a usar; sin él, el único del vuelo")
+    parser.add_argument("--fixed-lines", action="store_true",
+                        help="no mover las calles con la cámara; por defecto la siguen")
     parser.add_argument("--label", help="etiqueta de la carpeta de corrida")
     return parser.parse_args(argv)
 
@@ -31,8 +34,11 @@ def command(args, root=None):
     name = args.cache or names[0]
     if name not in names:
         raise ValueError(f"no existe el barrido {name}; hay: {', '.join(names)}")
-    if not flight_profile(args.project, root=root):
+    profile = flight_profile(args.project, root=root)
+    if not profile:
         raise ValueError("el vuelo no tiene calles marcadas: corre primero make mark")
+    marks = load_config(profile).get("street_marks") or {}
+    follow = bool(marks.get("frame")) and not args.fixed_lines
     cache = (folder / flight["cache"][name]).absolute()
     signature, frames = cache_metadata(cache)
     if not frames:
@@ -44,7 +50,8 @@ def command(args, root=None):
             "--headless", "--no-save", "--output-json", "results.json",
             "--output-journeys-csv", "recorridos.csv", "--output-journey-events-json", "recorridos.json",
             "--output-od-csv", "od_matrix.csv", "--output-od-group-csv", "od_by_group.csv",
-            "--output-journey-observations-csv", "observaciones.csv"]
+            "--output-journey-observations-csv", "observaciones.csv",
+            *(["--follow-camera"] if follow else [])]
 
 
 def main(argv=None):

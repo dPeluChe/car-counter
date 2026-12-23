@@ -104,6 +104,8 @@ def test_analysis_explains_what_is_missing_and_uses_the_segment_start(root, tmp_
         db.execute("INSERT INTO metadata VALUES ('complete', '60')")
     options = command()
     assert options[options.index("--start-frame") + 1] == "7"
+    assert "--follow-camera" in options
+    assert "--follow-camera" not in command("--fixed-lines")
     projects.add_item(REF, "cache", cache(tmp_path / "dos.sqlite", []), root=root)
     with pytest.raises(ValueError, match="elige uno: dos, uno"):
         command()

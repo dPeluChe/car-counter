@@ -49,6 +49,15 @@ Un valor con espacios va entre comillas: `ACCESS="Derecha superior"`.
 
 Antes de un PR: `make check`.
 
+### Líneas que siguen a la cámara
+
+`make analyze` mueve calles y áreas con la cámara: compara cada cuadro con el que se usó para marcar (`street_marks.frame`) y ajusta una homografía. `ARGS="--fixed-lines"` las deja fijas. En `main.py` es `--follow-camera`, apagado por defecto.
+
+- **Coordenadas:** las cajas y `observaciones.csv` quedan en el cuadro del video. La posición de los eventos de conteo queda en el encuadre marcado.
+- **Cambio de encuadre:** si pasa un segundo sin poder relacionar los cuadros, la corrida se detiene; hay que barrer y marcar cada encuadre por separado.
+- **Resultado:** `results.json` guarda en `run.camera_path` el movimiento máximo y los cuadros sin estimación.
+- **Límites:** un puente alto y la calle de abajo no se mueven igual en la imagen. Los paquetes, el conteo humano y la recuperación de identidad todavía usan líneas fijas.
+
 ### Revisar una toma
 
 `make check-take` tarda menos de un minuto: mide la cámara en varios momentos y detecta vehículos en 6 cuadros. Deja `revision-toma.json` y `revision-toma.jpg` en el vuelo y responde **bien**, **con reservas** o **no alcanza** por tema.

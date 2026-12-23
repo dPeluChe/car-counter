@@ -58,6 +58,8 @@ def load_runtime_config(args) -> dict:
 
 
 def resolve_runtime_config(config, args):
+    if getattr(args, "follow_camera", False):
+        config.setdefault("settings", {})["follow_camera"] = True
     settings = config.get("settings", {})
     sahi_cfg = config.get("sahi", {})
     sc = settings.get("sample_constraints") or {}
@@ -248,11 +250,15 @@ def start_api_server(args, counter, total_frames) -> dict:
 
 def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
                   fps_samples, zones_np, exclusion_np, counting_lines, use_sahi,
-                  heatmap, vid_w, total_frames):
+                  heatmap, vid_w, total_frames, camera=None):
     """Procesa un frame: detect + count + draw. Retorna (tracked_boxes, fps_avg).
 
     Lanza RuntimeError si se exceden MAX_CONSECUTIVE_ERRORS en deteccion.
+    Con ``camera``, el conteo trabaja en el encuadre marcado y las cajas siguen en el del video.
     """
+    if camera is not None:
+        camera.update(frame)
+        exclusion_np = detect_state["fn_kwargs"]["exclusion_np"] = camera.to_frame(exclusion_np)
     profiler = detect_state["profiler"]
     t0 = time.time()
 
@@ -278,8 +284,10 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
     tracked_boxes = counter.lifetimes.resolve_boxes(tracked_boxes)
     for (x1, y1, x2, y2, trk_id, cls_name) in tracked_boxes:
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-        counter.update(trk_id, cx, cy, cls_name, cfg["counting_mode"],
-                       bbox=(x1, y1, x2, y2))
+        bbox = (x1, y1, x2, y2)
+        if camera is not None:
+            cx, cy, bbox = camera.box_to_reference(cx, cy, bbox)
+        counter.update(trk_id, cx, cy, cls_name, cfg["counting_mode"], bbox=bbox)
     if frame_count % PURGE_INTERVAL_FRAMES == 0:
         counter.purge_stale()
     profiler.end("counting")
@@ -300,6 +308,11 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
 
     fps_avg = len(fps_samples) / sum(fps_samples) if sum(fps_samples) > 0 else 0.0
     zone_names = list(zones_np.keys())
+    trails = counter.trails
+    if camera is not None:
+        zones_np = camera.to_frame(zones_np)
+        trails = camera.to_frame({box[4]: trails[box[4]] for box in tracked_boxes if box[4] in trails})
+        counting_lines = camera.lines_to_frame(counting_lines)
 
     journey_style = (getattr(args, "journey_render_style", "full")
                      if getattr(args, "journey_render", False) else "full")
@@ -315,7 +328,7 @@ def process_frame(frame, *, frame_count, counter, cfg, args, detect_state,
 
         if journey_style == "full":
             draw_tracked_boxes(frame, tracked_boxes, counter.tracks_info,
-                               zone_names, trails=counter.trails)
+                               zone_names, trails=trails)
 
             if args.demo_mode:
                 draw_scoreboard(frame, counter.routes_matrix, len(tracked_boxes),

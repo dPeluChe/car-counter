@@ -59,7 +59,8 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **P0 · Después del demo.** El piloto es una toma cenital. Los siguientes videos traen más movimiento de cámara, árboles y sombras, y uno es inclinado, de 480p, con puentes y tres niveles. Hecho: `make check-take` (revisión previa), parámetros aéreos por defecto y tope de 1500 vehículos por cuadro (antes 300, que cortaba el barrido completo de una toma alta).
 
-- [ ] Líneas que siguen a la cámara (TODO-029). Primero, porque sirve para todas las tomas. Comprobar contra los conteos humanos del piloto.
+- [x] Líneas que siguen a la cámara en `make analyze` (`carcounter/camera_path.py`, TODO-029).
+- [ ] Líneas que siguen a la cámara en el conteo humano, la comparación y los paquetes: la página aún las dibuja fijas sobre el video. Guardar en la corrida la matriz de cada cuadro (sin redondear, marcando los cuadros sin estimación) y leerla desde ahí por número de cuadro; así también se podría repetir una corrida que siguió a la cámara, que hoy se rechaza.
 - [ ] Barrer solo el encuadre útil: usar `same_until` de la revisión y dividir en tramos cuando el encuadre cambia.
 - [ ] Marcador del conteo: su plantilla (`CAR_BOX`) y sus tolerancias están en píxeles del piloto; escalarlas con el tamaño medido en la revisión.
 - [ ] Lista de revisión manual para rastros perdidos por árboles, sombras y puentes (TODO-060).
@@ -319,7 +320,7 @@ El parser rechaza formas incompatibles y cajas inválidas en vez de omitirlas: [
 
 - [ ] Pedir a EPS o al operador los archivos originales del dron (`DJI_*.MP4` y `.SRT`) de cada vuelo: los videos actuales perdieron la telemetría por frame al exportarse ([detalle](GUIDES/COUNTING_SCOPE.md#metadatos-del-video)).
 - [ ] Perfil con varios tramos: guardar en un solo perfil el rango de frames, el frame de referencia y la geometría de cada tramo, y que `main.py` cambie de geometría al pasar de tramo, para contar el video completo en una sola pasada sin perder los tracks en los cortes.
-- [ ] Una sola geometría para todo el video: transformar zonas, líneas y exclusiones por frame con la similitud estimada respecto al frame donde se dibujaron, y rechazar los frames sin estimación fiable.
+- [x] Una sola geometría para el mismo encuadre: el punto del vehículo se lleva al cuadro donde se dibujaron las calles, y las exclusiones al cuadro actual; se detiene si no hay estimación fiable (`carcounter/camera_path.py`).
 - [ ] Mantener sincronizados detección, tracking y geometría durante la corrección elegida.
 - [ ] Rechazar cambios de escena, correspondencias insuficientes y regiones sin cobertura; explicar el motivo en la salida.
 - [ ] Calibrar tolerancia con casos revisados, no elevarla para ocultar el fallo.
