@@ -54,6 +54,30 @@ def marks_errors(data):
             errors.append(f"{code}: la línea es demasiado corta")
         if mark.get("side") not in (1, -1):
             errors.append(f"{code}: falta el sentido")
+    return errors + _area_errors(data.get("exclusions", [])) + _route_errors(data.get("routes", {}), seen)
+
+
+def _area_errors(areas):
+    if not isinstance(areas, list):
+        return ["las áreas que no se cuentan deben ser una lista"]
+    return [f"Área {number}: necesita al menos tres puntos que no estén en línea"
+            for number, points in enumerate(areas, 1)
+            if not (isinstance(points, list) and len(points) >= 3 and all(map(finite_point, points))
+                    and Polygon(points).convex_hull.area >= MIN_LENGTH ** 2)]
+
+
+def _route_errors(routes, codes):
+    if not isinstance(routes, dict):
+        return ["las salidas permitidas deben ser un objeto"]
+    errors = []
+    for origin, exits in routes.items():
+        if origin not in codes or not origin.startswith("O"):
+            errors.append(f"{origin}: tiene salidas permitidas, pero no está marcada")
+        elif not isinstance(exits, list) or not exits:
+            errors.append(f"{origin}: elige al menos una salida")
+        else:
+            errors += [f"{origin}: la salida {code} no está marcada" for code in exits
+                       if code not in codes or not str(code).startswith("D")]
     return errors
 
 
@@ -114,7 +138,10 @@ def marks_to_config(data, base, frame_width):
     config = copy.deepcopy(base)
     config.pop("geometry_reference", None)
     config.update(counting_mode="zones", zones={}, lines=[], directions={}, zone_roles={})
+    if "exclusions" in data:
+        config["exclusion_zones"] = {f"Área {number}": points for number, points in enumerate(data["exclusions"], 1)}
     config.setdefault("exclusion_zones", {})
+    routes = data.get("routes") or {}
     roi = inference_roi(config)
     depth = max(12, round(frame_width * DEPTH_SHARE))
     for mark in sorted(data["marks"], key=lambda item: (int(item["street"]), item["kind"] != "O")):
@@ -129,9 +156,12 @@ def marks_to_config(data, base, frame_width):
                                       [round(middle[0] + dx * depth), round(middle[1] + dy * depth)]]
         if mark["kind"] == "O":
             role["line"] = [list(point) for point in mark["line"]]
+            if code in routes:
+                role["exits"] = sorted(routes[code])
         config["zone_roles"][code] = role
     config["street_marks"] = {"frame": data["frame"], "streets": data["streets"],
-                              "marks": data["marks"]}
+                              "marks": data["marks"],
+                              **{key: data[key] for key in ("exclusions", "routes") if key in data}}
     return config
 
 

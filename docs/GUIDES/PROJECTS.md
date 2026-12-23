@@ -118,10 +118,12 @@ Abre una página local (solo en esta computadora) para trazar sobre el video las
 - **Línea y flecha.** La línea cubre el ancho de los carriles y la flecha es el sentido de marcha. De cada línea sale una zona automática: la entrada queda antes de la línea y la salida después. La entrada cuenta al cruzar la línea, no al salir de la zona por atrás; una salida no cuenta autos en sentido contrario. Mueve estas líneas solo en el marcador: `setup.py` no conserva `street_marks`.
 - **Comprobación.** Si el vuelo tiene una caché de detecciones, cada marca muestra si los autos cruzan como la flecha y qué parte pasa a menos de 30 px de un extremo. No usa cachés cuyo nombre empiece con `reservad`: ajustar líneas con el tramo reservado invalida la validación.
 - **Borrador y versiones.** Los cambios se guardan solos en `marcas-borrador.json` del vuelo. "Guardar para el análisis" crea `profiles/<vuelo>-vN.json` y lo deja como perfil del vuelo. Conserva detección, seguimiento, área de inferencia y exclusiones del perfil anterior; sin perfil, toma los parámetros del activo del proyecto sin su encuadre.
+- **Áreas que no se cuentan.** Polígonos en los que toda detección se descarta antes del seguimiento, según su centro. Sirven para estacionamientos, el fondo u otro nivel. No separan un puente de la calle que pasa debajo: en la imagen son el mismo lugar.
+- **Salidas permitidas.** Cada entrada acepta todas las salidas o solo las elegidas (`exits` en `zone_roles`); el auto ignora las demás y sigue hasta una permitida. Así un auto del puente no termina en una salida a nivel de calle. El recorrido se cierra en la primera salida permitida que cruza.
 - **Área analizada.** Solo avisa si la línea misma sale del área con detecciones; la zona automática se recorta a esa área.
 - **Formato.** `street_marks` guarda el cuadro de referencia, los nombres y las líneas; `zones`, `zone_roles` y `directions` se derivan de ahí.
 
-`setup.py` queda para lo avanzado: calibrar el detector, SAHI y zonas de exclusión.
+`setup.py` queda para lo avanzado: calibrar el detector y SAHI.
 
 ## Visor de estudios
 
