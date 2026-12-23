@@ -30,6 +30,6 @@ $("report").onclick = guard(async () => {
     await picture("portada", c => { V.frame = frame; if (deep) c.drawImage(deep.snapshot(OUT.w, OUT.h), 0, 0); else { Object.assign(V, wholeSite()); render(OUT.w, OUT.h, 2); } });
     await picture("recorridos", () => { Object.assign(V, wholeSite(), {frame: V.scene.frames + 1e6, shown: V.shown.filter(v => v.trip), cell: {from: null, to: null}}); render(OUT.w, OUT.h, 2); });
     const {name, path} = await sendJson("/api/report", {ref: flight.ref, run});
-    say(""); $("reported").replaceChildren(node("a", {href: "/api/report" + query() + "&name=" + name, target: "_blank", textContent: "Ver reporte"}), node("small", {className: "dim path", textContent: "Guardado en " + path}));
+    say(""); $("reported").replaceChildren(node("a", {href: "/api/report" + query() + "&name=" + name, textContent: "Ver reporte"}), node("small", {className: "dim path", textContent: "Guardado en " + path}));
   } finally { $("report").disabled = false; }
 });

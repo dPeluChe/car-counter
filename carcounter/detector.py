@@ -40,6 +40,10 @@ class Detector(ABC):
         ...
 
 
+# Ultralytics corta en 300 por cuadro y una toma alta los rebasa
+MAX_VEHICLES = 1500
+
+
 class YOLODetector(Detector):
     """Detector basado en Ultralytics YOLO."""
 
@@ -54,7 +58,7 @@ class YOLODetector(Detector):
         device = kwargs.get("device", self.device)
         results = self.model(
             frame, conf=conf_threshold, verbose=False,
-            classes=self.vehicle_ids, imgsz=imgsz, device=device,
+            classes=self.vehicle_ids, imgsz=imgsz, device=device, max_det=MAX_VEHICLES,
         )
         detections = []
         for r in results:

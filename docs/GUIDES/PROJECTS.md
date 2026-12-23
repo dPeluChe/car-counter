@@ -35,6 +35,7 @@ El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el r
 
 | Paso | Comando | Se repite si |
 |---|---|---|
+| 0. Revisión | `make check-take FLIGHT=...` | llega un video nuevo |
 | 1. Barrido | `make sweep FLIGHT=...` | cambian el video, el modelo, la resolución o el área |
 | 2. Calles | `make mark FLIGHT=...` | cambia una entrada o salida |
 | 3. Análisis | `make analyze FLIGHT=...` | cambian las calles |
@@ -42,11 +43,20 @@ El inventario real (clientes, sitios y vuelos) no se documenta aquí porque el r
 | 5. Conteo humano | `make count FLIGHT=... REVIEW=conteo-norte` | se hace otra pasada (`PASS=2`) |
 | 6. Comparación | `make compare FLIGHT=... REVIEW=conteo-norte` | se corrige la pasada |
 
-El barrido solo busca vehículos: no necesita calles marcadas. Se pausa con Ctrl+C y el mismo comando continúa. Sin perfil en el vuelo cubre todo el cuadro; con perfil usa su `inference_roi`, y una calle fuera de esa área no tiene detecciones. `START=10800` empieza en ese cuadro y `ARGS="--max-frames 300"` hace una prueba corta. La caché guarda en qué equipo se grabó.
+El barrido solo busca vehículos: no necesita calles marcadas. Se pausa con Ctrl+C y el mismo comando continúa. Sin perfil en el vuelo usa `carcounter/aerial.json` (modelo entrenado con tomas de dron) y cubre todo el cuadro; con perfil usa su `inference_roi`, y una calle fuera de esa área no tiene detecciones. `START=10800` empieza en ese cuadro y `ARGS="--max-frames 300"` hace una prueba corta. La caché guarda en qué equipo se grabó.
 
 Un valor con espacios va entre comillas: `ACCESS="Derecha superior"`.
 
 Antes de un PR: `make check`.
+
+### Revisar una toma
+
+`make check-take` tarda menos de un minuto: mide la cámara en varios momentos y detecta vehículos en 6 cuadros. Deja `revision-toma.json` y `revision-toma.jpg` en el vuelo y responde **bien**, **con reservas** o **no alcanza** por tema.
+
+- **Cámara:** movimiento en 30 s y contra el inicio, y hasta cuándo dura el encuadre inicial. Más de 5 px ya cambió conteos en el piloto.
+- **Tamaño:** raíz del área de cada caja. En el piloto, que sí se pudo contar, el valor típico es de unos 15 px; los límites de 14 y 9 px son provisionales.
+- **Inclinación:** cuánto más grandes se ven los vehículos del frente que los del fondo. Los límites son provisionales.
+- **Lo que no mide:** árboles, sombras, puentes ni si las entradas y salidas quedaron completas. Eso se revisa a ojo en la imagen.
 
 ## Comandos
 
