@@ -12,6 +12,7 @@ from carcounter.street_marks import mark_code, travel_direction
 CAR_METERS = 4.6
 STOPPED = 4.0
 QUEUE_METERS, SIDE_PX = 25, 3
+SHORTEST_STOP, SAME_STOP = 3, 2
 JOIN, SHORTEST, MIN_CROSSINGS, QUEUED = 5, 5, 3, .5
 
 
@@ -35,6 +36,18 @@ def _speeds(points, window, seconds, meters):
     return np.pad(raw, (window // 2, len(points) - len(raw) - window // 2), mode="edge")
 
 
+def _stops(pace, rate):
+    """Segundos de cada parada; avanzar un poco en la fila no la divide."""
+    runs = []
+    for index in np.flatnonzero(pace < STOPPED):
+        if runs and (index - runs[-1][1]) * rate <= SAME_STOP:
+            runs[-1][1] = index
+        else:
+            runs.append([index, index])
+    lengths = [float(end - start + 1) * rate for start, end in runs]
+    return [round(length, 1) for length in lengths if length >= SHORTEST_STOP]
+
+
 def _travel(vehicle, points, speeds, scene):
     trip, step = vehicle["trips"][0], scene["step"]
     if speeds is None:
@@ -45,7 +58,9 @@ def _travel(vehicle, points, speeds, scene):
     if not len(pace):
         return None
     result = {"max": round(float(pace.max())), "min": round(float(pace.min())), "average": round(float(pace.mean())),
-              "stopped": round(float((pace < STOPPED).sum()) * step / scene["fps"], 1)}
+              "stopped": round(float((pace < STOPPED).sum()) * step / scene["fps"], 1),
+              "stops": _stops(pace, step / scene["fps"]),
+              "before": round(sum(_stops(speeds[:first], step / scene["fps"])), 1)}
     if trip["out"]:
         result["seconds"] = round((trip["out"] - trip["in"]) / scene["fps"], 1)
     return result

@@ -27,13 +27,19 @@ function speedNow(v) {
   const half = V.scene.fps / 2, a = spot(v, V.frame - half), b = spot(v, V.frame + half);
   return a && b ? Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * (V.place.georef?.meters_per_pixel || firstScale()) * 3.6) : null;
 }
+const nowText = v => { const now = speedNow(v); return now === null ? "fuera de vista" : `${now} km/h`; };
+const chosenOne = () => V.scene && V.chosen !== null ? V.scene.vehicles.find(q => q.id === V.chosen) : null;
+// Ficha del vehículo elegido: fija al pie del panel, para verla también al bajar por los resultados
 function drawCard() {
-  const v = V.chosen !== null && V.scene.vehicles.find(q => q.id === V.chosen), t = v && travelOf(v);
-  if (!t) return $("card").replaceChildren();
-  const now = speedNow(v), row = (name, value) => node("div", {}, node("span", {textContent: name}), node("b", {textContent: value}));
-  $("card").replaceChildren(node("strong", {textContent: `Vehículo ${v.trip.number}: ${streetName(v.trip.from)}${fateName(v.trip)}`}),
-    row("Tiempo de traslado", t.seconds === undefined ? "sin salida registrada" : lasted(t.seconds)), row("Detenido", lasted(t.stopped)),
-    row("Velocidad ahora", now === null ? "fuera de vista" : `${now} km/h`), row("Promedio", `${t.average} km/h`), row("Mínima y máxima", `${t.min} y ${t.max} km/h`));
+  const v = chosenOne(), t = v && travelOf(v), trip = v?.trip; $("card").hidden = !v || V.step < 3; if ($("card").hidden) return;
+  const row = (name, value) => node("div", {}, node("span", {textContent: name}), node("b", {textContent: value}));
+  const close = node("button", {textContent: "×", title: "Quitar este vehículo", onclick: () => trace(v)}), speed = row("Velocidad ahora", nowText(v)); close.setAttribute("aria-label", close.title); speed.id = "cardSpeed";
+  const end = !trip ? "" : trip.destination ? `D${trip.fate} ${streetName(trip.fate)}` : trip.fate === "lost" ? "Requiere revisión manual" : "Sin salir al terminar el video";
+  $("card").replaceChildren(node("header", {}, trip ? `Vehículo ID ${trip.number}` : "Vehículo sin entrada registrada", close),
+    ...(trip ? [row("Origen", `O${trip.from} ${streetName(trip.from)}`), row("Destino", end)] : []),
+    ...(t ? [row("Tiempo de traslado", t.seconds === undefined ? "Sin salida registrada" : lasted(t.seconds)),
+      row("Paradas en el recorrido", t.stops.length ? `${t.stops.length} (${t.stops.map(lasted).join(", ")})` : "Ninguna"), row("Espera antes de entrar", t.before ? lasted(t.before) : "Ninguna a la vista")] : []),
+    speed, ...(t ? [row("Promedio", `${t.average} km/h`), row("Mínima y máxima", `${t.min} y ${t.max} km/h`)] : []));
 }
 
 function groupTimes(by) {
@@ -48,7 +54,7 @@ function groupTimes(by) {
 function showTrip(v) {
   if (V.traced.has(v.id)) V.traced.delete(v.id);
   trace(v); V.playing = false; V.frame = Math.max(1, v.trip.in); window.onTick();
-  const t = travelOf(v); say(`Vehículo ${v.trip.number}: tardó ${lasted(t.seconds)}, detenido ${lasted(t.stopped)}, promedio ${t.average} km/h. Presiona Correr para verlo.`);
+  say("Presiona Correr para ver su recorrido.");
 }
 function drawTimes() {
   if (!V.times) return;
@@ -75,7 +81,7 @@ function moveTimes() {
     const lit = lightAt(row.dataset.code), told = row.querySelector("strong");
     row.querySelector("u").style.left = `${100 * V.frame / V.scene.frames}%`; told.textContent = changeText(lit); told.style.color = lit.tone;
   }
-  if (V.step === 3) drawCard();
+  const v = chosenOne(); if (v && !$("card").hidden) $("cardSpeed").lastChild.textContent = nowText(v);
 }
 $("timesBy").onchange = drawTimes;
 $("lights").onchange = e => { V.lights = e.target.checked; request(); };

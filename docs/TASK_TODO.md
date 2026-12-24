@@ -60,6 +60,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 **P1 · Idea del usuario; primera versión en el visor.**
 
 - [x] Tiempo de traslado por ruta, origen y destino, con el mejor y el peor caso; velocidad por vehículo; semáforos estimados en cada entrada (`carcounter/viewer_times.py`).
+- [ ] Cuántos semáforos pasó cada vehículo hasta su destino: hoy solo se cuentan sus paradas. Requiere marcar los semáforos interiores y una toma que alcance a ver las calles antes de la entrada.
 - [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
 - [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
 - [ ] Agregar tiempos y ciclos al reporte del estudio.

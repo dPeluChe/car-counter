@@ -24,7 +24,8 @@ def test_time_and_speed_of_a_steady_car():
     # 2 px por muestra de 0.1 s = 20 px/s = 10 m/s = 36 km/h
     found = measure(_scene([_vehicle(7, 60 + 2 * np.arange(100), trip=(61, 241))]), GEOREF)
     assert found["from_map"]
-    assert found["vehicles"][7] == {"max": 36, "min": 36, "average": 36, "stopped": 0.0, "seconds": 6.0}
+    assert found["vehicles"][7] == {"max": 36, "min": 36, "average": 36, "stopped": 0.0, "stops": [], "before": 0,
+                                    "seconds": 6.0}
 
 
 def test_a_stop_counts_as_waiting_and_not_as_an_error():
@@ -65,3 +66,14 @@ def test_a_single_car_or_an_empty_street_says_nothing():
 def test_a_short_wait_before_the_first_cars_is_part_of_the_green():
     cars = [_vehicle(n, 90 - 8 * n + 2 * np.arange(60)) for n in range(5)]
     assert measure(_scene(cars), GEOREF)["lights"]["O1"][0][::2] == [1, "green"]
+
+
+def test_stops_are_counted_apart_from_the_wait_before_entering():
+    def ahead(start, count):
+        return start + 2 * np.arange(1, count + 1)
+    xs = np.r_[np.full(80, 60), ahead(60, 30), np.full(60, 120), ahead(120, 3), np.full(60, 126),
+               ahead(126, 40), np.full(100, 206), ahead(206, 30)]
+    enters = 3 * 90 + 1
+    travel = measure(_scene([_vehicle(1, xs, trip=(enters, 3 * len(xs) - 2))]), GEOREF)["vehicles"][1]
+    assert travel["before"] == pytest.approx(8, abs=1)
+    assert travel["stops"] == [pytest.approx(12.3, abs=1), pytest.approx(10, abs=1)]

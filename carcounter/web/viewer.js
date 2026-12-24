@@ -21,7 +21,7 @@ function go(step) {
   [1, 2, 3, 4].forEach(n => $("pane" + n).hidden = n !== step);
   $("map").hidden = step >= 3; $("board").hidden = step === 1; $("bar").hidden = step < 3;
   if (step === 3) V.cell = null;
-  $("stage").className = ""; if (step === 2) setMode(defaultMode()); $("hint").hidden = step !== 2;
+  drawCard(); $("stage").className = ""; if (step === 2) setMode(defaultMode()); $("hint").hidden = step !== 2;
   if (step > 1) { resize(); fitView(); }
   map?.invalidateSize();
   if (step === 1) showPin(); if (step === 2) showPlace(); if (step >= 3) showResults();
@@ -261,7 +261,7 @@ function trace(v) {
   say(!V.traced.has(v.id) ? "" : !t ? "Vehículo sin entrada registrada: se dibuja todo lo que se vio." : `Vehículo ${t.number}: de ${streetName(t.from)}${fateName(t)}.`);
   tally(); drawCard(); request();
 }
-function clearTraced() { V.traced.clear(); V.chosen = null; $("untrace").hidden = true; $("card").replaceChildren(); }
+function clearTraced() { V.traced.clear(); V.chosen = null; $("untrace").hidden = true; drawCard(); }
 $("untrace").onclick = () => { clearTraced(); setFollow(false); say(""); tally(); request(); };
 window.onVehicleClick = trace;
 function tick() {
