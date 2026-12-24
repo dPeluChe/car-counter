@@ -78,7 +78,7 @@ Una glorieta de seis calles, tres ciclos para medir (6 minutos) y 3.5 ciclos res
 - **Sirve para flujos**: cuántos autos pasan por cada línea sale bien incluso en video que nunca vio.
 - **No sirve todavía para acumulación**: en una parte se vacía de más y en otra se atasca. Los cambios de verde se juzgan justo por eso, así que no se propone ninguno.
 - **La causa probable es el poco video.** Con ciclo y medio para medir los destinos el modelo se atasca, y con 20 % menos de ritmo también: la glorieta trabaja cerca de su límite y ahí los errores chicos crecen.
-- Se rechazaron los cuatro modelos estropeados a propósito: entradas a 80 %, destinos parejos, verdes corridos 20 s y autos 40 % más rápidos.
+- La comprobación distingue: contra su propio tramo el modelo pasa, y no pasan cuatro versiones estropeadas a propósito (entradas a 80 %, destinos parejos, tres verdes corridos 20 s y autos 40 % más rápidos).
 - El tramo reservado ya se miró dos veces, y la versión actual cambió después. No vuelve a servir como prueba independiente: hace falta otro vuelo del mismo lugar.
 
 ## Límites
