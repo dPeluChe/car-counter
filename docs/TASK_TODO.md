@@ -60,7 +60,9 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 **P1 · Idea del usuario; primera versión en el visor.**
 
 - [x] Tiempo de traslado por ruta, origen y destino, con el mejor y el peor caso; velocidad por vehículo; semáforos estimados en cada entrada (`carcounter/viewer_times.py`).
-- [ ] Cuántos semáforos pasó cada vehículo hasta su destino: hoy solo se cuentan sus paradas. Requiere marcar los semáforos interiores y una toma que alcance a ver las calles antes de la entrada.
+- [x] Método documentado en [SPEED_AND_SIGNALS.md](GUIDES/SPEED_AND_SIGNALS.md).
+- [ ] **Semáforos que pasó cada vehículo.** Marcar en `make mark` los semáforos interiores, como las líneas O y D, y contar en cuáles se detuvo. Se puede hacer con las tomas actuales; hoy solo se cuentan paradas.
+- [ ] **Tiempo de espera completo antes de entrar.** Pedir tomas más amplias que alcancen a ver toda la fila de cada calle, y agregarlo a lo que revisa `make check-take`. Hoy solo se mide la espera visible.
 - [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
 - [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
 - [ ] Agregar tiempos y ciclos al reporte del estudio.

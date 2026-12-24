@@ -76,6 +76,11 @@ def vehicle(track, rows, motion, group):
             "path": flat.ravel().tolist(), "trips": []}
 
 
+def positions(vehicle):
+    """Centros guardados en la escena, en píxeles."""
+    return np.array(vehicle["path"], float).reshape(-1, 3)[:, :2] / 10
+
+
 def sampled_boxes(observations):
     """{cuadro: [(rastro, caja)]} solo de los cuadros que se decodifican."""
     boxes = {}
@@ -88,7 +93,7 @@ def sampled_boxes(observations):
 
 def mark_parked(found):
     """Marca los que nunca avanzaron y están donde casi nadie circula; una fila en semáforo sí tiene tránsito."""
-    paths = [np.array(item["path"]).reshape(-1, 3)[:, :2] / 10 for item in found]
+    paths = [positions(item) for item in found]
     moving = []
     for item, path in zip(found, paths):
         low, high = np.percentile(path, (5, 95), axis=0)

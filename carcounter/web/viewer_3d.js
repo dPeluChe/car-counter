@@ -16,7 +16,7 @@ world.add(sun, sun.target, new THREE.HemisphereLight(0xe8f2fa, 0x77806f, 1.5));
 const paint = new THREE.MeshLambertMaterial({vertexColors: true, flatShading: true});
 const geometries = Object.fromEntries(Object.keys(MODELS).map(kind => [kind, geometryOf(kind)]));
 geometries.chip = chip();
-geometries.pole = signalPole(); geometries.bulb = new THREE.SphereGeometry(.42, 12, 8);
+geometries.pole = signalPole().scale(1.8, 1.8, 1.8); geometries.bulb = new THREE.SphereGeometry(1, 12, 8);
 const pose = new THREE.Matrix4(), place = new THREE.Vector3(), spin = new THREE.Quaternion(), size = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tone = new THREE.Color(), FADE = new THREE.Color(0xaeb6bc);
 let built = null, group = null, fleet = {}, meters = 1, center = [0, 0], trail = null, trailKey = null, chips = null, beacon = null, followed = null, bulbs = [];
 
@@ -36,10 +36,13 @@ function mapSheet() {
   try { drawMap(1); } finally { ctx = screen; V.z = zoom; }
   sheet(new THREE.CanvasTexture(paper), -w / 2, -h / 2, 2 * w, 2 * h, 0);
 }
-function label(text, fill) {
-  const paper = Object.assign(document.createElement("canvas"), {width: 128, height: 128}), c = paper.getContext("2d");
+function disc(paper, text, fill) {
+  const c = paper.getContext("2d"); c.clearRect(0, 0, 128, 128);
   c.beginPath(); c.arc(64, 64, 56, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = 7; c.strokeStyle = "#111"; c.stroke();
   c.fillStyle = "#111"; c.font = "700 52px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, 64, 68);
+}
+function label(text, fill) {
+  const paper = Object.assign(document.createElement("canvas"), {width: 128, height: 128}); disc(paper, text, fill);
   const map = new THREE.CanvasTexture(paper); map.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map, sizeAttenuation: false})); s.scale.setScalar(.042); return s;
 }
@@ -82,10 +85,7 @@ function rebuild() {
     const [a, b] = m.line.map(p => ground(...p, .12)), bar = add(new THREE.BoxGeometry(a.distanceTo(b), .12, .5), new THREE.MeshBasicMaterial({color: color(m.street)}), false);
     bar.position.copy(a).add(b).multiplyScalar(.5); bar.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
     const s = label(m.kind + m.street, color(m.street)); s.position.copy(bar.position).setY(6); group.add(s);
-    if (m.kind === "O") {
-      const pole = add(geometries.pole, paint), bulb = add(geometries.bulb, new THREE.MeshBasicMaterial({toneMapped: false}), false), out = b.clone().sub(a).setLength(2);
-      pole.position.copy(b).add(out).setY(0); bulb.position.copy(pole.position).setY(8.8); pole.scale.setScalar(1.8); bulb.scale.setScalar(2.4); const count = label("", "#111"); count.scale.setScalar(.036); count.center.set(.5, -.15); count.position.copy(bulb.position); group.add(count); bulbs.push({mark: m, pole, bulb, count});
-    }
+    if (m.kind === "O") addSignal(m, a, b);
   }
   fleet = {};
   for (const v of V.scene.vehicles) (fleet[kindOf(v, meters)] ||= []).push(v);
@@ -148,15 +148,24 @@ function drawTrails() {
   }
   for (const m of trail.children) if (m.userData.way) m.geometry.setDrawRange(0, 6 * travelled(m.userData.way));
 }
+function addSignal(mark, a, b) {
+  const out = b.clone().sub(a).setLength(2), pole = add(geometries.pole, paint);
+  const bulb = add(geometries.bulb, new THREE.MeshBasicMaterial({toneMapped: false}), false), count = label("", "#111");
+  pole.position.copy(b).add(out).setY(0); bulb.position.copy(pole.position).setY(8.8);
+  count.position.copy(bulb.position); count.center.set(.5, -.15); count.scale.setScalar(.036); group.add(count);
+  bulbs.push({mark, pole, bulb, count});
+}
 function drawLights() {
   for (const {mark, pole, bulb, count} of bulbs) {
-    const lit = lightOf(mark), text = lit && lit.left !== null ? String(lit.left) : ""; pole.visible = bulb.visible = !!lit; count.visible = !!text;
+    const lit = lightOf(mark), text = String(lit?.left ?? ""), key = text + lit?.tone;
+    pole.visible = bulb.visible = !!lit; count.visible = !!text;
     if (lit) bulb.material.color.set(lit.tone);
-    if (text && count.userData.now !== text + lit.tone) { count.userData.now = text + lit.tone; count.material.map?.dispose(); count.material.dispose(); count.material = label(text, lit.tone).material; }
+    if (!text || count.userData.key === key) continue;
+    count.userData.key = key; disc(count.material.map.image, text, lit.tone); count.material.map.needsUpdate = true;
   }
 }
 function follow() {
-  const v = V.follow && V.scene.vehicles.find(q => q.id === V.chosen), p = v && spot(v, V.frame);
+  const v = V.follow && chosenOne(), p = v && spot(v, V.frame);
   if (!p) { followed = null; return; }
   const at = ground(p[0], p[1], 1.5), back = new THREE.Vector3(-Math.cos(p[2]), 0, -Math.sin(p[2]));
   if (followed !== v.id) { camera.position.copy(at).addScaledVector(back, 22).setY(12); followed = v.id; }

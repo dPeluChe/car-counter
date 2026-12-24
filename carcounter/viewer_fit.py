@@ -5,6 +5,7 @@ import numpy as np
 
 from carcounter.street_marks import mark_code, travel_direction
 from carcounter.viewer_data import project, to_meters, turn_matrix
+from carcounter.viewer_scene import positions
 
 SAMPLES, EVERY, CHORD, FAR = 500, 10, 25, 8
 LANE, SAME_WAY, REACH = 3.2, .8, 30
@@ -50,7 +51,7 @@ def _place(align, points, ways_of):
 def _moving(vehicles):
     points, ways_of = [], []
     for vehicle in vehicles:
-        path = np.array(vehicle["path"], float).reshape(-1, 3)[:, :2] / 10
+        path = positions(vehicle)
         for index in range(5, len(path) - 5, EVERY):
             step = path[index + 5] - path[index - 5]
             if (long := math.hypot(*step)) > CHORD:

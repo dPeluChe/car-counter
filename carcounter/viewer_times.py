@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from carcounter.street_marks import mark_code, travel_direction
+from carcounter.viewer_scene import positions
 
 CAR_METERS = 4.6
 STOPPED = 4.0
@@ -17,15 +18,10 @@ JOIN, SHORTEST, MIN_CROSSINGS, QUEUED = 5, 5, 3, .5
 
 
 def meters_per_pixel(scene, georef=None):
-    """(metros por píxel, si salieron del mapa)."""
     if georef:
-        return georef["meters_per_pixel"], True
+        return georef["meters_per_pixel"]
     lengths = [v["length"] for v in scene["vehicles"] if v["group"] == "ligeros"]
-    return CAR_METERS / (float(np.median(lengths)) if lengths else 18), False
-
-
-def _positions(vehicle):
-    return np.array(vehicle["path"], float).reshape(-1, 3)[:, :2] / 10
+    return CAR_METERS / (float(np.median(lengths)) if lengths else 18)
 
 
 def _speeds(points, window, seconds, meters):
@@ -48,19 +44,15 @@ def _stops(pace, rate):
     return [round(length, 1) for length in lengths if length >= SHORTEST_STOP]
 
 
-def _travel(vehicle, points, speeds, scene):
-    trip, step = vehicle["trips"][0], scene["step"]
-    if speeds is None:
-        return None
+def _travel(vehicle, speeds, scene):
+    trip, step, rate = vehicle["trips"][0], scene["step"], scene["step"] / scene["fps"]
     first = max(0, round((trip["in"] - vehicle["start"]) / step))
     final = max(first, round(((trip["out"] or trip["end"]) - vehicle["start"]) / step))
     pace = speeds[first:final + 1]
     if not len(pace):
         return None
     result = {"max": round(float(pace.max())), "min": round(float(pace.min())), "average": round(float(pace.mean())),
-              "stopped": round(float((pace < STOPPED).sum()) * step / scene["fps"], 1),
-              "stops": _stops(pace, step / scene["fps"]),
-              "before": round(sum(_stops(speeds[:first], step / scene["fps"])), 1)}
+              "stops": _stops(pace, rate), "before": round(sum(_stops(speeds[:first], rate)), 1)}
     if trip["out"]:
         result["seconds"] = round((trip["out"] - trip["in"]) / scene["fps"], 1)
     return result
@@ -105,22 +97,26 @@ def _light(mark, moving, scene, meters):
         passed = np.flatnonzero((along[:-1] < 0) & (along[1:] >= 0) & inside[1:])
         if len(passed):
             crossings.append(float(moment[passed[0] + 1]))
-    return [[round(a * scene["fps"]) + 1, round(b * scene["fps"]) + 1, state]
-            for a, b, state in _phases(crossings, queue, seconds)]
+    phases = _phases(crossings, queue, seconds)
+    seen = [False, *(state != "unknown" for *_, state in phases), False]
+    return [[round(a * scene["fps"]) + 1, round(b * scene["fps"]) + 1, state, now and before, now and after]
+            for (a, b, state), before, now, after in zip(phases, seen, seen[1:], seen[2:])]
 
 
 def measure(scene, georef=None):
-    """{vehículo: tiempos y velocidades} y {entrada: fases del semáforo, en cuadros}."""
-    meters, from_map = meters_per_pixel(scene, georef)
+    """{vehículo: tiempos y velocidades} y {entrada: [desde, hasta, estado, se vio empezar, se vio terminar]}, en cuadros."""
+    meters = meters_per_pixel(scene, georef)
     window = max(1, round(scene["fps"] / scene["step"]))
     seconds = window * scene["step"] / scene["fps"]
     travels, moving = {}, []
     for vehicle in scene["vehicles"]:
-        points = _positions(vehicle)
+        points = positions(vehicle)
         speeds = _speeds(points, window, seconds, meters)
-        if vehicle["trips"] and (found := _travel(vehicle, points, speeds, scene)):
+        if speeds is None:
+            continue
+        if vehicle["trips"] and (found := _travel(vehicle, speeds, scene)):
             travels[vehicle["id"]] = found
-        if speeds is not None and not vehicle.get("parked"):
+        if not vehicle.get("parked"):
             moving.append((vehicle["start"], points, speeds))
     lights = {mark_code(mark): _light(mark, moving, scene, meters) for mark in scene["marks"] if mark["kind"] == "O"}
-    return {"vehicles": travels, "lights": lights, "from_map": from_map}
+    return {"vehicles": travels, "lights": lights, "meters_per_pixel": meters}
