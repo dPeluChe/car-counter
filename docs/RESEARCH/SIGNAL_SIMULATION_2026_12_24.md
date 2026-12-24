@@ -11,16 +11,16 @@ Fecha: 2026-12-24. Método y criterios de aceptación en [SIGNAL_SIMULATION.md](
 | Límite | | ≥ 85 % | ≥ 80 % | ≤ 15 % |
 | Tramo reservado, primer intento | `46a30b2` | 89 % | 100 % | **19 %** |
 | Tramo reservado, segundo intento | `7394b04` | 100 % (mediana 1.3) | **67 %** | **23 %** |
-| Ciclos no usados para medir, la peor de dos particiones | `d2052fc` | 89 % | **67 %** | **24 %** |
+| Ciclos no usados para medir, la peor de dos particiones | `742aca7` | 89 % | **67 %** | **23 %** |
 
-La última fila se repite con `make simulate FLIGHT=<vuelo> RUN=<corrida> ARGS=--check-only`.
+En la otra partición la versión actual sí cumple (89 %, 100 % y 12 %): está cerca del límite, no lejos. La última fila se repite con `make simulate FLIGHT=<vuelo> RUN=<corrida> ARGS=--check-only`.
 
 - **Flujos:** cuántos autos pasan por cada línea sale bien incluso en video que nunca vio.
 - **Acumulación:** en una parte el modelo se vacía de más y en otra se atasca. Los cambios de verde se juzgan justo por eso.
 - **Causa probable: poco video.** Con ciclo y medio para medir los destinos el modelo se atasca, y con 20 % menos de ritmo en el anillo también. La glorieta trabaja cerca de su límite y ahí los errores chicos crecen.
-- **La comprobación distingue.** Contra su propio tramo el modelo pasa; no pasan cuatro versiones estropeadas a propósito: entradas a 80 %, destinos parejos, tres verdes corridos 20 s y autos 40 % más rápidos. Se probaron con un guion temporal.
+- **La comprobación distingue.** Contra su propio tramo el modelo pasa; no pasan cinco versiones estropeadas a propósito: entradas a 80 %, anillo a 80 %, destinos parejos, tres verdes corridos 20 s y autos 40 % más rápidos. Se probaron con un guion temporal.
 
-El tramo reservado se miró dos veces y el modelo cambió después: ya no sirve como prueba independiente.
+El tramo reservado se miró dos veces y el modelo cambió después: ya no sirve como prueba independiente. Esos dos intentos usaron filas medidas con una versión anterior de `make queues`; en una muestra del tramo de medición la diferencia fue de 0.7 autos por calle o menos. La última fila usa la medición repetida.
 
 ## Errores encontrados al medir
 
