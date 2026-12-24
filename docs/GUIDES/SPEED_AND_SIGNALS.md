@@ -51,6 +51,10 @@ No se ve la luz: se deduce de lo que hacen los autos en cada **origen (O)**. No 
 - Con pocos autos no se puede saber.
 - Todavía no se compara contra los semáforos reales.
 
+## En el reporte
+
+La hoja "Tiempos y semáforos" usa estas mismas medidas. La velocidad promedio de una entrada es el promedio de las velocidades promedio de sus vehículos con salida. La duración de una luz es el promedio de sus fases completas; si no hubo ninguna, la más larga que se vio, con "más de".
+
 ## Parámetros
 
 Están al inicio de `carcounter/viewer_times.py`. Se eligieron con un solo tramo de calibración de 2:30. En las entradas donde se vieron completos un verde y un rojo, la suma dio cerca de dos minutos en todas, lo que apoya el método pero no lo valida.

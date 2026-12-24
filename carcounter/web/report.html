@@ -41,6 +41,7 @@ th .name,td .name{white-space:normal}tr>:first-child{padding-left:0}
 .pace i{flex:1;position:relative;display:flex;align-items:end;justify-content:center;font-style:normal}.pace u{display:block;width:100%;max-width:24px;background:#2f6fe4;border-radius:3px 3px 0 0}.pace em{position:absolute;top:0;font-style:normal;font-size:8.5pt}
 .pace.axis>div{height:20px;border:0}.pace.axis i{justify-content:start;align-items:start;padding-top:4px;color:var(--soft);font-size:8.5pt}
 .matrix td,.matrix th{text-align:center}.matrix td{border:1px solid #fff;height:34px}.matrix small{color:#a4abbd}.matrix tr>:first-child{text-align:left;width:2.5in}
+td small{display:block;color:var(--soft);font-size:8pt}.light{width:42%}.light div{display:flex;height:15px;border-radius:3px;overflow:hidden}.green{background:#1f9d55}.red{background:#d64545}.unknown{background:#c3c9d6}
 .moves td:nth-child(2){text-align:left;color:var(--ink)}.moves th:nth-child(2){text-align:left}
 dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:var(--ink);font-weight:620}dd{margin:0}
 .legal+footer{margin-top:0}
@@ -67,7 +68,7 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
 <section class="page">
   <p class="label">Resumen</p>
   <h2 data-edit>{{entered}} vehículos entraron en {{duration}}</h2>
-  <p data-edit>La entrada con más vehículos fue {{busiest}}, con {{busiest_count}} ({{busiest_share}}). El movimiento más frecuente fue {{move}}, con {{move_count}} vehículos y un tiempo típico de {{move_time}}.</p>
+  <p data-edit>La entrada con más vehículos fue {{busiest}}, con {{busiest_count}} ({{busiest_share}}). El movimiento más frecuente fue {{move}}, con {{move_count}} vehículos y un tiempo promedio de {{move_time}}.</p>
   <div class="numbers"><div><strong>{{exited}}</strong>salieron por una calle identificada ({{exited_share}})</div><div><strong>{{open}}</strong>seguían en el sitio al terminar el tramo ({{open_share}})</div><div><strong>{{lost}}</strong>requieren revisión manual para confirmar su salida ({{lost_share}})</div></div>
   <figure><img src="{{image_recorridos}}" alt="Recorridos sobre la foto aérea, con el color de su entrada"><figcaption data-edit>Recorridos de todos los vehículos que entraron, con el color de su calle de entrada. O marca una entrada y D una salida.</figcaption></figure>
   <ul class="streets">{{street_list}}</ul>
@@ -92,9 +93,21 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
   <p data-edit>Cada número son vehículos. Un azul más intenso indica un movimiento más frecuente.</p>
   <table class="matrix">{{matrix_rows}}</table>
   <h3>Movimientos principales</h3>
-  <p data-edit>Estos {{top_count}} movimientos reúnen el {{top_share}} de los vehículos con salida identificada. El tiempo es la mediana entre cruzar la entrada y cruzar la salida.</p>
-  <table class="moves"><tr><th>Entrada</th><th>Salida</th><th>Vehículos</th><th>Parte</th><th>Tiempo típico</th></tr>{{move_rows}}</table>
+  <p data-edit>Estos {{top_count}} movimientos reúnen el {{top_share}} de los vehículos con salida identificada. El tiempo es el promedio entre cruzar la entrada y cruzar la salida.</p>
+  <table class="moves"><tr><th>Entrada</th><th>Salida</th><th>Vehículos</th><th>Parte</th><th>Tiempo promedio</th></tr>{{move_rows}}</table>
   <footer><span>{{brand_name}}</span><span>{{site}}</span><span>4</span></footer>
+</section>
+
+<section class="page">
+  <p class="label">Tiempos y semáforos</p>
+  <h2 data-edit>Cuánto tardan en cruzar</h2>
+  <p data-edit>{{extremes}}</p>
+  <table><tr><th>Entrada</th><th>Salieron</th><th>Mejor</th><th>Promedio</th><th>Peor</th><th>Velocidad promedio</th></tr>{{time_rows}}</table>
+  <h3>Semáforos estimados por entrada</h3>
+  <p data-edit>La barra cubre todo el tramo, de izquierda a derecha. Gris: no hubo vehículos suficientes para saberlo. "Más de" indica que no se vio empezar o terminar esa fase.</p>
+  <div class="key"><span><i class="green"></i>Verde</span><span><i class="red"></i>Rojo</span><span><i class="unknown"></i>Sin datos</span></div>
+  <table><tr><th>Entrada</th><th></th><th>Verde</th><th>Rojo</th></tr>{{light_rows}}</table>
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>5</span></footer>
 </section>
 
 <section class="page">
@@ -113,11 +126,13 @@ dl{display:grid;grid-template-columns:1.6in 1fr;gap:9px 18px;margin:0}dt{color:v
     <dt>Salida identificada</dt><dd data-edit>Se le siguió hasta cruzar la línea de salida de una calle.</dd>
     <dt>Sin salir</dt><dd data-edit>Seguía en el sitio cuando terminó el tramo. No se le asigna destino.</dd>
     <dt>Revisión manual</dt><dd data-edit>El vehículo entró, pero el sistema dejó de verlo antes de que saliera. Puede deberse a la calidad del video, a árboles y sombras o a tráfico muy junto. Una persona confirma su salida en el video; mientras tanto no se le asigna destino.</dd>
-    <dt>Tiempo típico</dt><dd data-edit>Solo considera vehículos con salida identificada. Los que seguían en el sitio al terminar no cuentan, así que los tiempos largos pueden estar subestimados.</dd>
+    <dt>Tiempo de traslado</dt><dd data-edit>Solo considera vehículos con salida identificada. Los que seguían en el sitio al terminar no cuentan, así que los tiempos largos pueden estar subestimados.</dd>
+    <dt>Velocidad</dt><dd data-edit>Aproximada. Se mide con lo que avanza cada vehículo en un segundo y con la escala de la foto; el promedio incluye el tiempo detenido.</dd>
+    <dt>Semáforos</dt><dd data-edit>Se deducen del movimiento de los vehículos, no de la luz. Verde: cruzan varios seguidos. Rojo: hay fila detenida y nadie cruza. Pueden diferir unos segundos del cambio real, y un bloqueo por tráfico puede verse como rojo.</dd>
     <dt>Tipos</dt><dd data-edit>Ligeros son autos y camionetas; pesados, camiones y autobuses; dos ruedas, motos y bicicletas. Las motos se ven con pocos píxeles desde el aire, así que algunas pueden faltar en el conteo hasta la revisión manual.</dd>
   </dl>
   <p class="legal" data-edit>Mapa y edificios: © colaboradores de OpenStreetMap. La vista 3D es una representación; los modelos y las alturas son aproximados. {{brand_legal}}</p>
-  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>5</span></footer>
+  <footer><span>{{brand_name}}</span><span>{{site}}</span><span>6</span></footer>
 </section>
 <script>
 const editable = on => document.querySelectorAll("[data-edit]").forEach(e => on ? e.contentEditable = "plaintext-only" : e.removeAttribute("contenteditable"));

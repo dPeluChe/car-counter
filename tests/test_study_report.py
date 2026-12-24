@@ -14,11 +14,14 @@ from carcounter.study_tally import bin_seconds, tally
 from carcounter.viewer_server import make_server
 
 PICTURES = {"portada": b"uno", "recorridos": b"dos"}
+TIMES = {"vehicles": {7: {"average": 20}, 8: {"average": 11}}, "meters_per_pixel": .5, "lights": {
+    "O1": [[1, 201, "red", False, True], [201, 401, "green", True, True], [401, 601, "red", True, False]],
+    "O2": [[1, 601, "unknown", False, False]]}}
 
 
-def _journey(access, exit_name, start, end, group="ligeros", reason="exit_registered"):
+def _journey(access, exit_name, start, end, group="ligeros", reason="exit_registered", track=None):
     return {"access": access, "exit_destination": exit_name, "admission_frame": start, "exit_frame": end,
-            "group": group, "end_reason": reason}
+            "group": group, "end_reason": reason, "track_id": track, "journey_number": track}
 
 
 @pytest.fixture
@@ -26,7 +29,8 @@ def package():
     marks = {"streets": {"1": "Norte", "2": ""}, "marks": []}
     return {"run": {"source_fps": 10, "processed_frames": 600, "start_frame": 101,
                     "config_snapshot": {"street_marks": marks}},
-            "journeys": [_journey("Norte", "Calle 2", 1, 101), _journey("Norte", "Calle 2", 160, 460),
+            "journeys": [_journey("Norte", "Calle 2", 1, 101, track=7),
+                         _journey("Norte", "Calle 2", 160, 460, track=8),
                          _journey("Calle 2", "", 590, "", "pesados", "video_end"),
                          _journey("Norte", "", 200, "", "dos_ruedas", "track_lost")]}
 
@@ -60,7 +64,7 @@ def study(tmp_path, package):
 
 
 def test_report_is_one_file_with_names_escaped_and_no_loose_fields(study):
-    page = study_report.build("acme/cruce-sur/vuelo-1", "prueba", PICTURES, study, today=datetime(2026, 1, 2, 3, 4, 5))
+    page = study_report.build("acme/cruce-sur/vuelo-1", "prueba", PICTURES, TIMES, study, today=datetime(2026, 1, 2, 3, 4, 5))
     html = page.read_text(encoding="utf-8")
     assert page.name == "reporte-20260102-030405.html"
     assert "Cruce &lt;Sur&gt;" in html and "<Sur>" not in html and "{{" not in html
@@ -70,18 +74,28 @@ def test_report_is_one_file_with_names_escaped_and_no_loose_fields(study):
 
 def test_report_needs_its_pictures(study):
     with pytest.raises(ValueError, match="imágenes"):
-        study_report.build("acme/cruce-sur/vuelo-1", "prueba", {"portada": b"x"}, study)
+        study_report.build("acme/cruce-sur/vuelo-1", "prueba", {"portada": b"x"}, TIMES, study)
 
 
 def test_report_without_exits(study, package):
     package["journeys"] = package["journeys"][2:]
     folder = viewer_scene.run_folder("acme/cruce-sur/vuelo-1", "prueba", study)
     (folder / viewer_scene.JOURNEYS).write_text(json.dumps(package), encoding="utf-8")
-    page = study_report.build("acme/cruce-sur/vuelo-1", "prueba", PICTURES, study)
+    page = study_report.build("acme/cruce-sur/vuelo-1", "prueba", PICTURES, TIMES, study)
     assert "sin movimientos completos" in page.read_text(encoding="utf-8")
 
 
+def test_report_has_times_speed_and_light_lengths(study):
+    page = study_report.build("acme/cruce-sur/vuelo-1", "prueba", PICTURES, TIMES, study).read_text(encoding="utf-8")
+    assert "10 s<small>ID 7</small>" in page and "30 s<small>ID 8</small>" in page and "<b>20 s</b>" in page
+    assert "16 km/h" in page and "sin salidas identificadas" in page
+    assert "<td>20 s</td><td>más de 20 s</td>" in page and "<td>sin dato</td><td>sin dato</td>" in page
+
+
 def test_viewer_builds_and_serves_the_report(study):
+    scene = viewer_scene.run_folder("acme/cruce-sur/vuelo-1", "prueba", study) / "visor" / viewer_scene.SCENE
+    scene.parent.mkdir()
+    scene.write_text(json.dumps({"fps": 10, "step": 3, "frames": 600, "marks": [], "vehicles": []}))
     server = make_server(root=study)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"

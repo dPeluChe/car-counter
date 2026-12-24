@@ -120,3 +120,14 @@ def measure(scene, georef=None):
             moving.append((vehicle["start"], points, speeds))
     lights = {mark_code(mark): _light(mark, moving, scene, meters) for mark in scene["marks"] if mark["kind"] == "O"}
     return {"vehicles": travels, "lights": lights, "meters_per_pixel": meters}
+
+
+def light_lengths(phases, fps):
+    """{estado: (segundos, si es exacto)}: promedio de las fases completas o, si no hubo, la más larga vista."""
+    found = {}
+    for state in ("green", "red"):
+        seen = [((end - start) / fps, began and ended) for start, end, kind, began, ended in phases if kind == state]
+        whole = [seconds for seconds, complete in seen if complete]
+        if seen:
+            found[state] = (sum(whole) / len(whole), True) if whole else (max(seconds for seconds, _ in seen), False)
+    return found
