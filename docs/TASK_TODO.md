@@ -116,6 +116,27 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] Separar el resultado de motos y de tráfico rápido, que son los que más pueden perder.
 - [ ] Si conviene, hacerlo opción de `make sweep`, con el valor registrado en la corrida.
 
+## TODO-075 · Simular cambios de semáforos con datos medidos `added: 2026-12-24`
+
+**P1 · Propuesta.** Responder "¿qué pasa si este verde dura 10 s más?" con las entradas, rutas y tiempos medidos. Motor candidato: SUMO (EPL-2.0), con la red tomada de OpenStreetMap.
+
+- [ ] Exportar por entrada: llegadas, ruta, grupo, tiempos de traslado y fases estimadas.
+- [ ] Armar la red del sitio y revisar a mano carriles, sentidos y semáforos.
+- [ ] Reproducir un tramo que no se usó para ajustar. Si los conteos y los tiempos de traslado no se parecen, no se simulan cambios.
+- [ ] Comparar cambios de verde conservando amarillos y tiempo de peatones, con varias semillas y un rango como resultado.
+- [ ] Mostrar antes y después en el visor 3D, siempre con la palabra "simulado".
+
+Necesita más de un ciclo de semáforo y, para filas completas, una toma más amplia (TODO-072).
+
+## TODO-076 · Ambulancias, vehículos oficiales y taxis `added: 2026-12-24`
+
+**P2 · Propuesta.** En tomas altas un auto mide unos 17 píxeles: no se leen letreros ni torretas.
+
+- [ ] Etiqueta manual en la ficha del vehículo, con filtro en el visor y fila en el reporte. No cambia el grupo ni el conteo.
+- [ ] Guardar los recortes de cada etiqueta como ejemplos.
+- [ ] Probar sugerencias por color y tamaño, que confirma una persona.
+- [ ] Entrenar solo con ejemplos suficientes de varios vuelos, separando vuelos completos para evaluar.
+
 ## Ciclo de validación visual del aforo · 2026-12-21
 
 **Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
