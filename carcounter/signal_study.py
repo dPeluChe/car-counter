@@ -17,6 +17,7 @@ SITE_FILE = "semaforos.json"
 FREE_SPEED = 9.0
 SPACING_FLOOR = 5.5
 SMOOTH = 9
+SKIP = 15
 GEH_LIMIT, FLOWS_OK = 5, .85
 QUEUE_CARS, QUEUE_SHARE, QUEUES_OK = 3, .25, .8
 RING_OK = .15
@@ -134,11 +135,20 @@ def calibrate(parts, site):
     if not any(rates.values()):
         raise ValueError("no hay ningún verde con fila durante 10 s: usa un tramo más largo")
     lane = float(np.median(sum(rates.values(), [])))
-    # Con pocos verdes por calle, el ritmo común cuenta como uno más
-    own = {s: float(np.mean([lane, *rates[s]])) for s in order}
+    edges, before = {s: _ring_edges(parts, s) for s in order}, {after[s]: s for s in order}
+    # El anillo no descarga como una calle: se mide cuando hay tantos autos que la fila dura toda la medición
+    enough = lane * site["ring_lanes"] * measure.SUSTAINED
+    ring = {s: [rate for part in parts for rate in measure.ring_discharge(
+        part["found"][f"R{s}"], [end + edges[s][0] for _, end, whole in part["greens"][f"O{s}"] if whole],
+        part["inside"][before[s]], enough)] for s in order}
+    if not any(ring.values()):
+        raise ValueError("no hay ningún arranque del anillo con fila: usa un tramo más largo")
+    common = float(np.median(sum(ring.values(), [])))
     model = {"order": order, "spread": .15, "lane_flow": lane, "routes": routes, "join": {}, "leave": {}, "room": {}, "store": {},
-             "edges": {s: _ring_edges(parts, s) for s in order},
-             "flow": {**{f"O{s}": own[s] * site["lanes"][s] for s in order}, **{f"R{s}": lane * site["ring_lanes"] for s in order}}}
+             "edges": edges,
+             # Con pocos verdes por línea, el ritmo común cuenta como uno más
+             "flow": {**{f"O{s}": float(np.mean([lane, *rates[s]])) * site["lanes"][s] for s in order},
+                      **{f"R{s}": float(np.mean([common, *ring[s]])) for s in order}}}
     paths = {s: float(np.median([meters for part in parts for _, meters in part["paths"][s]])) for s in order}
     fullest = {s: max(part["inside"][s].max() for part in parts) for s in order}
     spacing = max(SPACING_FLOOR, min(paths[s] * site["ring_lanes"] / fullest[s] for s in order))
@@ -229,19 +239,20 @@ def replay(part, model, site, seed=0):
     return run
 
 
-def comparison(part, runs, order, skip=15):
+def comparison(part, runs, order, start=SKIP, end=None):
     """{lines: {línea: (contado, modelo)}, queues: {calle: autos a la vista antes de la línea (media real, media modelo, correlación)}, ring: igual, seconds}."""
-    lines = {f"{kind}{street}": (sum(moment >= skip for moment, _ in part["found"][f"{kind}{street}"]),
-                                 float(np.mean([sum(moment >= skip for moment in run["crossings"][f"{kind}{street}"]) for run in runs])))
+    end = part["seconds"] if end is None else end
+    lines = {f"{kind}{street}": (sum(start <= moment < end for moment, _ in part["found"][f"{kind}{street}"]),
+                                 float(np.mean([sum(start <= moment < end for moment in run["crossings"][f"{kind}{street}"]) for run in runs])))
              for kind in "ORD" for street in order}
-    whole, second = int(part["seconds"]), part["moments"].astype(int)
+    whole, second, seen = int(part["seconds"]), part["moments"].astype(int), slice(int(start), int(end))
     queues = {}
     for street in order:
         table = part["queues"][street][:, 0]
         real = np.array([table[second == at].mean() if (second == at).any() else np.nan for at in range(whole)])
-        queues[street] = _likeness(real, np.mean([run["queues"][f"V{street}"][:whole] for run in runs], axis=0), skip)
-    ring = _likeness(sum(part["inside"].values()), np.mean([run["inside"][:whole] for run in runs], axis=0), skip)
-    return {"lines": lines, "queues": queues, "ring": ring, "seconds": part["seconds"] - skip}
+        queues[street] = _likeness(real, np.mean([run["queues"][f"V{street}"][:whole] for run in runs], axis=0), seen)
+    ring = _likeness(sum(part["inside"].values()), np.mean([run["inside"][:whole] for run in runs], axis=0), seen)
+    return {"lines": lines, "queues": queues, "ring": ring, "seconds": end - start}
 
 
 def geh(counted, modelled, seconds):
@@ -251,14 +262,22 @@ def geh(counted, modelled, seconds):
 
 
 def held_out(part, site, folds, seeds=range(8)):
-    """Predice cada ciclo con un modelo calibrado solo con los demás."""
+    """Predice cada parte con un modelo calibrado solo con las demás.
+
+    Se simula el video de corrido: empezar en cada parte obligaría a inventar el destino de los que ya circulan.
+    """
     edges = np.linspace(0, part["seconds"], folds + 1)
     pieces = [cut(part, start, end) for start, end in zip(edges, edges[1:])]
     results = []
-    for index, piece in enumerate(pieces):
+    for index, (start, end) in enumerate(zip(edges, edges[1:])):
         model = calibrate([other for at, other in enumerate(pieces) if at != index], site)
-        results.append(comparison(piece, [replay(piece, model, site, seed) for seed in seeds], site["order"]))
+        results.append(comparison(part, [replay(part, model, site, seed) for seed in seeds], site["order"], max(start, SKIP), end))
     return results
+
+
+def exam(part, model, site, seeds=range(8)):
+    """El modelo contra un tramo completo que no se usó para medirlo."""
+    return verdict([comparison(part, [replay(part, model, site, seed) for seed in seeds], site["order"])], site["order"])
 
 
 def verdict(results, order):
@@ -275,9 +294,9 @@ def verdict(results, order):
             "checks": checks, "lines": totals, "geh": flows, "queues": queues, "ring": ring}
 
 
-def _likeness(real, modelled, skip):
+def _likeness(real, modelled, seen):
     size = min(len(real), len(modelled))
-    real, modelled = real[skip:size], modelled[skip:size]
+    real, modelled = real[:size][seen], modelled[:size][seen]
     known = ~np.isnan(real)
     real, modelled = real[known], modelled[known]
     related = float(np.corrcoef(real, modelled)[0, 1]) if real.std() and modelled.std() else None

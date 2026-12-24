@@ -103,6 +103,18 @@ def discharge(moments, windows, seen, visible, lanes):
     return rates
 
 
+def ring_discharge(moments, opened, stock, enough):
+    """[vehículos por segundo] en los primeros segundos de cada arranque del anillo con autos de sobra detrás de la línea."""
+    moments, rates = np.array([moment for moment, _ in moments]), []
+    for start in opened:
+        after = moments[moments >= start]
+        if len(after) and 0 <= start < len(stock) and stock[int(start)] >= enough:
+            burst = after[after <= after[0] + SUSTAINED]
+            if burst[-1] - burst[0] >= SUSTAINED / 2:
+                rates.append(float((len(burst) - 1) / (burst[-1] - burst[0])))
+    return rates
+
+
 def ring_edges(ring, windows):
     """(abre, cierra): segundos entre el fin del verde de la entrada y el arranque del anillo, y entre el inicio y su paro.
 

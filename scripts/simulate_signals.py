@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from carcounter import projects, signal_plans, signal_study, viewer_scene
 from carcounter.flight_workspace import require_flight
 
+CYCLES = 3
 CASES, TRAINING, CHANGES = 24, 3, (-8, -4, 4, 8)
 
 
@@ -86,17 +87,18 @@ def main(argv=None):
     args = parse_args(argv)
     try:
         part, site = load_part(args.project, args.run)
-        folds = int(part["seconds"] // signal_plans.current_plan([part], site["order"])[0]["cycle"] + .1)
-        if folds < 2:
-            raise ValueError("hacen falta al menos dos ciclos completos para comprobar el modelo")
-        results = signal_study.held_out(part, site, folds)
-        verdict = signal_study.verdict(results, site["order"])
+        folds = int(part["seconds"] / signal_plans.current_plan([part], site["order"])[0]["cycle"] + .1)
+        if folds < CYCLES:
+            raise ValueError(f"hacen falta {CYCLES} ciclos completos: dos para medir y uno para comprobar")
+        # Con una sola partición el modelo puede cumplir por suerte: manda la peor de dos
+        verdicts = [signal_study.verdict(signal_study.held_out(part, site, parts), site["order"]) for parts in (folds, folds + 1)]
+        verdict = min(verdicts, key=lambda found: (found["accepted"], found["checks"]["flows"]))
         model = signal_study.calibrate([part], site)
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     show_check(verdict, site["order"])
-    record = {"version": 1, "simulated": True, "folds": folds, "check": verdict, "cycles": results, "model": model}
+    record = {"version": 1, "simulated": True, "folds": folds, "check": verdict, "splits": [found["checks"] for found in verdicts], "model": model}
     if verdict["accepted"] and not args.check_only:
         base, quality, singles, best = try_plans(part, site, model, args.rounds, args.workers)
         show_plans(base, singles, best, site["order"])

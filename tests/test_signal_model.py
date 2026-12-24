@@ -112,6 +112,12 @@ def test_a_green_moves_as_many_vehicles_as_it_did_on_the_street():
         assert modelled / counted == pytest.approx(1, abs=.015)
 
 
+def test_ring_discharge_needs_enough_vehicles_behind_the_line():
+    moments, stock = [(float(t), 0) for t in np.arange(20, 40, .8)], np.full(60, 20)
+    assert measure.ring_discharge(moments, [19.5], stock, 18) == pytest.approx([1.25])
+    assert measure.ring_discharge(moments, [19.5], stock, 25) == []
+
+
 def test_ring_edges_find_when_the_ring_stops_and_starts():
     ring = [(float(t), 0) for t in np.arange(0, 180, .5) if not (33 <= t % 90 < 58)]
     assert measure.ring_edges(ring, [(30, 60, True), (120, 150, True)]) == (-2, 3)
