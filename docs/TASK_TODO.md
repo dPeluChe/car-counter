@@ -65,7 +65,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] **Tiempo de espera completo antes de entrar.** Pedir tomas más amplias que alcancen a ver toda la fila de cada calle, y agregarlo a lo que revisa `make check-take`. Hoy solo se mide la espera visible.
 - [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
 - [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
-- [ ] Agregar tiempos y ciclos al reporte del estudio.
+- [x] Tiempos, velocidad y semáforos en el reporte del estudio.
 
 ## TODO-071 · Procesar otras tomas: ángulos, niveles y calles `added: 2026-12-22`
 

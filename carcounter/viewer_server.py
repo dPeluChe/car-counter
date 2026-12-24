@@ -128,7 +128,8 @@ def make_server(port=0, root=None):
                 return self.send(studies.prepare(body.get("ref", ""), body.get("run", "")))
             if path == "/api/report":
                 made = {name: pictures.pop(name) for name in ("portada", "recorridos") if name in pictures}
-                page = study_report.build(body.get("ref", ""), body.get("run", ""), made, root)
+                where = body.get("ref", ""), body.get("run", "")
+                page = study_report.build(*where, made, studies.times(*where), root)
                 return self.send({"path": str(page), "name": page.name})
             if path == "/api/align":
                 return self.send(studies.align(body.get("ref", ""), body.get("run", ""), body.get("align")))

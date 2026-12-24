@@ -1,12 +1,15 @@
 """Reporte del estudio en un solo HTML: se edita en el navegador y se imprime a PDF."""
 import base64
 import json
+import math
 from datetime import datetime
 from html import escape
 from pathlib import Path
+from statistics import mean
 
 from carcounter import projects, viewer_data, viewer_scene
 from carcounter.study_tally import GROUPS, tally
+from carcounter.viewer_times import light_lengths
 
 TEMPLATE = Path(__file__).resolve().parent / "web" / "report.html"
 BRAND = TEMPLATE.parent / "brand"
@@ -39,7 +42,7 @@ def clock(seconds):
 
 
 def spoken(seconds):
-    minutes, rest = divmod(round(seconds), 60)
+    minutes, rest = divmod(math.floor(seconds + .5), 60)
     parts = [f"{minutes} min"] if minutes else []
     return " ".join(parts + ([f"{rest} s"] if rest or not minutes else []))
 
@@ -114,7 +117,47 @@ def move_rows(data, names):
         for start, end, count, seconds in data["moves"][:TOP_MOVES])
 
 
-def fields(data, names, project, client, today):
+def time_rows(data, names, times):
+    """Mejor, promedio y peor tiempo por entrada, con el ID del vehículo para buscarlo en el visor."""
+    def told(trip):
+        return f"{spoken(trip['seconds'])}<small>ID {trip['number']}</small>"
+    rows = []
+    for street, found in data["travel"].items():
+        if not found:
+            rows.append(f'<tr><th>{named(street, names, "O")}</th><td>0</td><td colspan="4">sin salidas identificadas</td></tr>')
+            continue
+        speeds = [times["vehicles"][trip["track"]]["average"] for trip in found if trip["track"] in times["vehicles"]]
+        rows.append(f'<tr><th>{named(street, names, "O")}</th><td>{len(found)}</td><td>{told(found[0])}</td>'
+                    f"<td><b>{spoken(mean(trip['seconds'] for trip in found))}</b></td><td>{told(found[-1])}</td>"
+                    f"<td>{f'{math.floor(mean(speeds) + .5)} km/h' if speeds else 'sin dato'}</td></tr>")
+    return "".join(rows)
+
+
+def light_rows(data, names, times):
+    def told(length):
+        return "sin dato" if not length else ("" if length[1] else "más de ") + spoken(length[0])
+    rows = []
+    for street in data["streets"]:
+        if not (phases := times["lights"].get(f"O{street}")):
+            continue
+        lengths = light_lengths(phases, data["fps"])
+        bar = "".join(f'<i class="{state}" style="flex:{end - start}"></i>' for start, end, state, *_ in phases)
+        rows.append(f'<tr><th>{named(street, names, "O")}</th><td class="light"><div>{bar}</div></td>'
+                    f"<td>{told(lengths.get('green'))}</td><td>{told(lengths.get('red'))}</td></tr>")
+    return "".join(rows)
+
+
+def extremes(data, names):
+    """Frase con el recorrido más corto y el más largo del tramo."""
+    found = [(trip["seconds"], street) for street, trips in data["travel"].items() for trip in trips]
+    if not found:
+        return "Ningún vehículo completó su recorrido en este tramo."
+    (short, first), (long, last) = min(found), max(found)
+    return (f"El recorrido más rápido tardó {spoken(short)} y entró por {names[first]} (O{first}); "
+            f"el más lento tardó {spoken(long)} y entró por {names[last]} (O{last}).")
+
+
+def fields(data, names, project, client, today, times):
     by_street = {street: sum(data["entries"][street, group] for group in GROUPS) for street in data["streets"]}
     busiest = max(data["streets"], key=by_street.get)
     move = data["moves"][0] if data["moves"] else None
@@ -136,6 +179,8 @@ def fields(data, names, project, client, today):
         "two_wheels": data["groups"]["dos_ruedas"],
         "light_share": share(data["groups"]["ligeros"], data["entered"]), "step": spoken(data["step"]),
         "entries_rows": entries_rows(data, names), "rhythm_rows": rhythm_rows(data, names),
+        "time_rows": time_rows(data, names, times), "light_rows": light_rows(data, names, times),
+        "extremes": extremes(data, names),
         "matrix_rows": matrix_rows(data, names), "move_rows": move_rows(data, names),
         "street_list": "".join(f"<li>{named(street, names)}</li>" for street in data["streets"]),
         "group_key": "".join(f'<span><i class="{group}"></i>{NAMES[group]}</span>' for group in GROUPS),
@@ -150,8 +195,8 @@ def render(template, values):
     return template
 
 
-def build(ref, run, pictures, root=None, today=None):
-    """Escribe el reporte en ``runs/<corrida>/reportes`` y devuelve su ruta."""
+def build(ref, run, pictures, times, root=None, today=None):
+    """Escribe el reporte en ``runs/<corrida>/reportes`` y devuelve su ruta. ``times`` sale de ``viewer_times.measure``."""
     missing = {"portada", "recorridos"} - set(pictures)
     if missing:
         raise ValueError("faltan las imágenes del reporte: genera el reporte desde el visor")
@@ -168,7 +213,7 @@ def build(ref, run, pictures, root=None, today=None):
     today = today or datetime.now()
     identity = load_brand()
     style = {"brand_css": identity["css"], "brand_link": identity["link"], "brand_logo": identity["logo"]}
-    values = {**fields(data, names, project, client.get("name") or client_id, today), **style,
+    values = {**fields(data, names, project, client.get("name") or client_id, today, times), **style,
               **{f"brand_{key}": escape(identity[key]) for key in ("name", "tagline", "contact", "legal")},
               **{f"image_{name}": data_uri(image, "image/jpeg") for name, image in pictures.items()}}
     target = folder / "reportes" / f"reporte-{today:%Y%m%d-%H%M%S}.html"
