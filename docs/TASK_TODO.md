@@ -55,6 +55,18 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] Incluir la verificación humana cuando cierren las tres entradas contadas.
 - [ ] Fecha y hora del vuelo en `flight.json`.
 
+## TODO-072 · Tiempos, velocidades y semáforos `added: 2026-12-23`
+
+**P1 · Idea del usuario; primera versión en el visor.**
+
+- [x] Tiempo de traslado por ruta, origen y destino, con el mejor y el peor caso; velocidad por vehículo; semáforos estimados en cada entrada (`carcounter/viewer_times.py`).
+- [x] Método documentado en [SPEED_AND_SIGNALS.md](GUIDES/SPEED_AND_SIGNALS.md).
+- [ ] **Semáforos que pasó cada vehículo.** Marcar en `make mark` los semáforos interiores, como las líneas O y D, y contar en cuáles se detuvo. Se puede hacer con las tomas actuales; hoy solo se cuentan paradas.
+- [ ] **Tiempo de espera completo antes de entrar.** Pedir tomas más amplias que alcancen a ver toda la fila de cada calle, y agregarlo a lo que revisa `make check-take`. Hoy solo se mide la espera visible.
+- [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
+- [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
+- [ ] Agregar tiempos y ciclos al reporte del estudio.
+
 ## TODO-071 · Procesar otras tomas: ángulos, niveles y calles `added: 2026-12-22`
 
 **P0 · Después del demo.** El piloto es una toma cenital. Los siguientes videos traen más movimiento de cámara, árboles y sombras, y uno es inclinado, de 480p, con puentes y tres niveles. Hecho: `make check-take` (revisión previa), parámetros aéreos por defecto y tope de 1500 vehículos por cuadro (antes 300, que cortaba el barrido completo de una toma alta).

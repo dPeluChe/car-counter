@@ -5,7 +5,7 @@ const PALETTE = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7
 const GROUPS = {ligeros: "#56b4e9", pesados: "#e69f00", dos_ruedas: "#ff4df0"};
 const NEON = "#b6ff00", GRAY = "#b9c2ca", EARTH = 6371008.8, RAD = Math.PI / 180;
 const V = {scene: null, place: null, photo: null, frame: 1, playing: false, speed: 1, z: 1, ox: 0, oy: 0,
-  paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, chosen: null, traced: new Set(), step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
+  paint: "origin", kinds: {ligeros: true, pesados: true, dos_ruedas: true}, arrows: true, back: "photo", live: true, others: true, parked: false, draft: null, exporting: false, solid: null, follow: false, buildings: true, over: .55, cell: null, times: null, lights: true, chosen: null, traced: new Set(), step: 1, pending: null, paths: null, mode: "hand", tilt: 0};
 const canvas = $("canvas");
 let ctx = canvas.getContext("2d"), dirty = false, last = 0;
 
@@ -124,6 +124,10 @@ function drawLines(labels) {
     const at = [mid[0] + d[0] * out * away, mid[1] + d[1] * out * away];
     ctx.beginPath(); ctx.arc(...at, 13 * u, 0, 7); ctx.fillStyle = color(m.street); ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#111"; ctx.stroke();
     ctx.fillStyle = "#111"; upright(m.kind + m.street, ...at);
+    const lit = lightOf(m); if (!lit) continue;
+    const [x, y] = [at[0] + 22 * u, at[1] - 14 * u], half = lit.left === null ? 0 : 5 * u;
+    ctx.beginPath(); ctx.roundRect(x - 9 * u - half, y - 9 * u, 18 * u + 2 * half, 18 * u, 9 * u); ctx.fillStyle = lit.tone; ctx.fill(); ctx.lineWidth = 2 * u; ctx.stroke();
+    if (half) { ctx.fillStyle = "#111"; upright(lit.left, x, y); }
   }
 }
 function upright(text, x, y) { ctx.save(); ctx.translate(x, y); ctx.rotate(-V.tilt); ctx.fillText(text, 0, 0); ctx.restore(); }

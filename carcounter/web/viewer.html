@@ -63,6 +63,9 @@ td.none{color:#59636c}
 .flow{margin-bottom:10px;font-size:14px}.flow>div{display:flex;gap:8px}.flow span{flex:1}.flow b{font-variant-numeric:tabular-nums}
 .flow .bar{height:10px;gap:2px;margin-top:4px;background:var(--line);border-radius:4px;overflow:hidden}.flow .bar i{height:100%;min-width:3px}.flow small,.kindKey{color:var(--dim);font-size:12px}
 .kindKey{display:flex;gap:14px;margin-bottom:10px}.kindKey i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px}
+#card{padding:12px 16px;border-top:3px solid #b6ff00;background:var(--raise);font-size:13px;font-variant-numeric:tabular-nums}#card div{display:flex;justify-content:space-between;gap:12px}#card div b{text-align:right}#card header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:15px;font-weight:600}#card header button{padding:2px 9px}
+#times td{padding:5px 4px}#times td:first-child{text-align:left}#times td button{padding:0;text-decoration:underline;text-underline-offset:3px;color:var(--act)}
+.phase{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-bottom:10px}.phase strong{width:100%;padding-left:34px;font-size:13px}.phase small{width:100%;padding-left:34px;color:var(--dim)}.phase b{width:26px}.phase div{position:relative;flex:1;height:14px;display:flex;border-radius:3px;overflow:hidden}.phase i{height:100%}.phase u{position:absolute;top:0;bottom:0;width:2px;background:#fff}
 #summary{font-size:15px;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -101,6 +104,7 @@ td.none{color:#59636c}
     <label>Fondo<select id="back"><option value="photo">Foto sin autos</option><option value="map">Mapa de calles</option></select></label></div>
     <div class="kinds"><label class="check"><input type="checkbox" data-kind="ligeros" checked>Ligeros</label><label class="check"><input type="checkbox" data-kind="pesados" checked>Pesados</label><label class="check two"><input type="checkbox" data-kind="dos_ruedas" checked>Dos ruedas</label></div>
     <label class="check"><input type="checkbox" id="arrows" checked>Ficha con el color de su entrada</label>
+    <label class="check"><input type="checkbox" id="lights" checked>Semáforos estimados</label>
     <label class="check" id="buildBox" hidden><input type="checkbox" id="buildings" checked>Edificios</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
     <label class="check"><input type="checkbox" id="parked">Estacionados</label>
@@ -117,10 +121,14 @@ td.none{color:#59636c}
     <h2>Avance por calle</h2><div id="progress"></div>
     <h2>De dónde vienen y a dónde van</h2><p class="dim">Haz clic en un número para ver esos vehículos.</p><div id="matrix"></div>
     <div id="chosen"></div>
+    <h2>Tiempos de traslado</h2><p class="dim">De la línea de entrada a la de salida, con todo el análisis. Haz clic en un tiempo para ver ese vehículo.</p>
+    <label>Agrupar<select id="timesBy"><option value="pair">Por origen y destino</option><option value="from">Por origen</option><option value="fate">Por destino</option></select></label><div id="times"></div>
+    <h2>Semáforos estimados</h2><p class="dim">Rojo: hay fila detenida y nadie cruza. Verde: cruzan varios seguidos. Gris: no hay autos suficientes para saberlo. El número junto a cada luz son los segundos que faltan para el cambio.</p><div id="phases"></div>
     <h2>Reporte</h2><p class="dim">Portada, resumen, entradas, matriz y método, con todo el análisis. Ahí editas los textos y lo guardas como PDF.</p>
     <button id="report">Generar reporte</button><div id="reported"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>
   </section>
+  <div id="card" hidden></div>
   <div id="message" role="status"></div>
 </aside>
 <main>
@@ -138,6 +146,7 @@ td.none{color:#59636c}
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script src="/player.js"></script>
 <script src="/viewer_scene.js"></script>
+<script src="/viewer_times.js"></script>
 <script src="/viewer.js"></script>
 <script src="/viewer_export.js"></script>
 <script src="/viewer_report.js"></script>

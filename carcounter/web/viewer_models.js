@@ -54,3 +54,5 @@ export function monument() {
     part(new THREE.IcosahedronGeometry(.62, 1), bronze, 0, 13, 0), part(new THREE.ConeGeometry(.5, .9, 6), bronze, 0, 13.8, 0),
     part(new THREE.CylinderGeometry(.08, .08, 8.6, 6), bronze, 1.5, 11, .9), part(new THREE.CylinderGeometry(1.1, 1.1, .2, 12).rotateX(Math.PI / 2), bronze, -1.4, 9.4, 1.1)]);
 }
+// Poste de semáforo: el foco va aparte porque cambia de color
+export const signalPole = () => build([box(0x3a4147, .18, 4.4, .18, 0, 2.2), box(0x22272b, .35, 1.3, .35, 0, 4.9), box(0x3a4147, .6, .15, .6, 0, .07)]);
