@@ -39,7 +39,7 @@ function drawCard() {
     ...(trip ? [row("Origen", `O${trip.from} ${streetName(trip.from)}`), row("Destino", endText(trip))] : []),
     ...(t ? [row("Tiempo de traslado", t.seconds === undefined ? "Sin salida registrada" : lasted(t.seconds)),
       row("Paradas en el recorrido", t.stops.length ? `${t.stops.length} (${t.stops.map(lasted).join(", ")})` : "Ninguna"), row("Espera antes de entrar", t.before ? lasted(t.before) : "Ninguna a la vista")] : []),
-    speed, ...(t ? [row("Promedio", `${t.average} km/h`), row("Mínima y máxima", `${t.min} y ${t.max} km/h`)] : []));
+    speed, ...(t ? [row("Promedio", `${t.average} km/h`), row("Mínima y máxima", `${t.min} y ${t.max} km/h`)] : []), ...tagRow(v));
 }
 
 function groupTimes(by) {
@@ -53,7 +53,7 @@ function groupTimes(by) {
 }
 function showTrip(v) {
   V.traced.delete(v.id);
-  trace(v); V.playing = false; V.frame = Math.max(1, v.trip.in); window.onTick();
+  trace(v); V.playing = false; V.frame = Math.max(1, v.trip?.in || v.start); window.onTick();
   say("Presiona Correr para ver su recorrido.");
 }
 // Solo se rehace si cambió algo que la afecta: el fondo, la vista o los estacionados no

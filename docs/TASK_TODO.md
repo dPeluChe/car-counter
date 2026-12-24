@@ -130,10 +130,12 @@ Necesita más de un ciclo de semáforo y, para filas completas, una toma más am
 
 ## TODO-076 · Ambulancias, vehículos oficiales y taxis `added: 2026-12-24`
 
-**P2 · Propuesta.** En tomas altas un auto mide unos 17 píxeles: no se leen letreros ni torretas.
+**P2 · Primera parte lista: a mano.** En tomas altas un auto mide unos 17 píxeles: no se leen letreros ni torretas, así que decide una persona.
 
-- [ ] Etiqueta manual en la ficha del vehículo, con filtro en el visor y fila en el reporte. No cambia el grupo ni el conteo.
-- [ ] Guardar los recortes de cada etiqueta como ejemplos.
+- [x] Etiqueta manual en la ficha del vehículo, con tres fotos del video para decidir, letra en la vista 2D, filtro, lista en Resultados y nota en el reporte. No cambia el grupo ni el conteo (`carcounter/vehicle_tags.py`).
+- [x] Guardar los recortes de cada etiqueta como ejemplos.
+- [ ] Mostrar la letra también en la vista 3D.
+- [ ] Conservar las etiquetas al repetir un análisis: hoy pertenecen a esa corrida, porque los números de rastro cambian.
 - [ ] Probar sugerencias por color y tamaño, que confirma una persona.
 - [ ] Entrenar solo con ejemplos suficientes de varios vuelos, separando vuelos completos para evaluar.
 
