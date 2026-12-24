@@ -203,7 +203,6 @@ function drawVehicles() {
     if (p) {
       ctx.save(); ctx.globalAlpha = on ? (t && (V.frame > (t.out || Infinity)) ? .6 : 1) : .18;
       ctx.translate(p[0], p[1]); ctx.rotate(p[2]); if (v.id === V.chosen) halo(v); shape(v, tint(v, V.frame)); if (V.paint !== "origin" && cameFrom(v)) chip(cameFrom(v)); ctx.restore();
-      if (tagOf(v)) drawTag(v, p[0], p[1]);
     }
     if (t?.reason === "track_lost" && !t.destination && on && V.frame > t.end && V.frame < t.end + 90) {
       const q = v.path.slice(-3), s = 6 / V.z; ctx.globalAlpha = 1; ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 3 / V.z;
@@ -269,7 +268,7 @@ function render(w, h, d) {
   if (V.step === 2 && V.over && V.mode !== "zones") drawGuide(V.over);
   if (V.step === 2) drawZones();
   drawLines(false);
-  if (V.step >= 3) drawVehicles();
+  if (V.step >= 3) { drawVehicles(); drawTags(); }
   drawLines(true);
   if (V.step === 2 && V.mode === "points") drawPoints();
 }

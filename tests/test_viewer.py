@@ -135,7 +135,7 @@ def test_heading_follows_motion_and_holds_while_stopped():
     assert viewer_scene.headings(np.zeros((9, 2))) is None
 
 
-def _run(root, frames=60):
+def _run(root, frames=60, tracks=(5,)):
     run = projects.new_run_dir(FLIGHT, "prueba", root=root)
     video = root / "video.mp4"
     writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 240))
@@ -147,7 +147,7 @@ def _run(root, frames=60):
         cv2.rectangle(image, (x - 12, 94), (x + 12, 106), (20, 20, 220), -1)
         writer.write(image)
         if not 20 < index < 26:
-            rows.append({"frame": index + 1, "track_id": 5, "x1": x - 12, "y1": 94, "x2": x + 12, "y2": 106, "group": "ligeros"})
+            rows += [{"frame": index + 1, "source_frame": index + 1, "track_id": track, "x1": x - 12, "y1": 94, "x2": x + 12, "y2": 106, "group": "ligeros"} for track in tracks]
     writer.release()
     with open(run / viewer_scene.POSITIONS, "w", newline="") as stream:
         table = csv.DictWriter(stream, rows[0])

@@ -1,43 +1,19 @@
-import csv
-import json
-
 import cv2
-import numpy as np
 import pytest
 
-from carcounter import projects, study_report, vehicle_tags, viewer_scene
+from carcounter import study_report, vehicle_tags, viewer_scene
 from carcounter.viewer_server import Studies
+from tests import test_viewer
+from tests.test_viewer import FLIGHT
 
-FLIGHT = "acme/cruce/vuelo"
+root = test_viewer.root
 
 
 @pytest.fixture
-def run(tmp_path):
-    root = tmp_path / "clients"
-    projects.create_client("acme", name="Acme", root=root)
-    projects.create_project("acme/cruce", name="Cruce", site_type="street", root=root)
-    projects.create_flight(FLIGHT, root=root)
-    folder = projects.new_run_dir(FLIGHT, "prueba", root=root)
-    video = tmp_path / "video.mp4"
-    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 240))
-    rows = []
-    for index in range(40):
-        image, x = np.full((240, 320, 3), 90, np.uint8), 40 + 4 * index
-        cv2.rectangle(image, (x - 12, 94), (x + 12, 106), (20, 20, 220), -1)
-        writer.write(image)
-        for track in (5, 55):
-            rows.append({"frame": index + 1, "source_frame": index + 1, "track_id": track, "x1": x - 12, "y1": 94,
-                         "x2": x + 12, "y2": 106, "group": "ligeros"})
-    writer.release()
-    with open(folder / viewer_scene.POSITIONS, "w", newline="") as stream:
-        table = csv.DictWriter(stream, rows[0])
-        table.writeheader()
-        table.writerows(rows)
-    (folder / viewer_scene.JOURNEYS).write_text(json.dumps(
-        {"journeys": [], "run": {"start_frame": 1, "processed_frames": 40, "source_fps": 30.0}}))
-    projects.write_run_record(folder, FLIGHT, [], profile=None, video=str(video))
+def run(root):
+    folder = test_viewer._run(root, tracks=(5, 55))
     viewer_scene.prepare(FLIGHT, folder.name, root)
-    return root, folder, video
+    return root, folder, root / "video.mp4"
 
 
 def test_tag_keeps_three_crops_with_the_vehicle(run):

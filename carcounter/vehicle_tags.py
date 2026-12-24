@@ -6,11 +6,18 @@ como ejemplos. Uso y límites en docs/GUIDES/PROJECTS.md.
 import csv
 import json
 import threading
+from functools import lru_cache
 
 import cv2
 import numpy as np
 
-TAGS = {"ambulancia": "Ambulancia", "oficial": "Vehículo oficial", "taxi": "Taxi"}
+from carcounter import projects
+from carcounter.frame_source import FrameSource
+from carcounter.viewer_data import POSITIONS
+
+# Nombre, letra y color en la página
+TAGS = {"ambulancia": ("Ambulancia", "A", "#ff5d5d"), "oficial": ("Vehículo oficial", "P", "#6aa8ff"),
+        "taxi": ("Taxi", "T", "#ffd75e")}
 FILE, CROPS = "etiquetas.json", "etiquetas"
 MOMENTS = (.2, .5, .8)
 AROUND, SMALLEST, SHOWN = 2.2, 40, 220
@@ -28,58 +35,52 @@ def load(folder):
 def count(folder):
     """[(nombre, cuántos)] de las etiquetas usadas, en orden fijo."""
     used = list(load(folder).values())
-    return [(name, used.count(tag)) for tag, name in TAGS.items() if tag in used]
+    return [(name, used.count(tag)) for tag, (name, *_) in TAGS.items() if tag in used]
 
 
-def crops(folder, positions, video, track):
+@lru_cache(maxsize=8)
+def crops(folder, track):
     """[(cuadro, imagen)] de tres momentos del vehículo, tal como se ve en el video."""
-    key, rows = f",{track},", []
-    with open(folder / positions, newline="", encoding="utf-8") as stream:
-        head = next(csv.reader([next(stream)]))
-        for row in csv.reader(line for line in stream if key in line):
-            row = dict(zip(head, row))
+    key, rows, found = f",{track},", [], []
+    with open(folder / POSITIONS, newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader((line for line in stream if key in line), next(csv.reader(stream))):
             if row["track_id"] == str(track):
                 rows.append((int(row["source_frame"]), *(float(row[name]) for name in ("x1", "y1", "x2", "y2"))))
     if not rows:
         raise ValueError("ese vehículo no está en el análisis")
-    capture, found = cv2.VideoCapture(str(video)), []
-    try:
+    with FrameSource(json.loads((folder / projects.RUN_FILE).read_text(encoding="utf-8"))["video"]) as source:
         for part in MOMENTS:
             frame, x1, y1, x2, y2 = rows[int(part * (len(rows) - 1))]
-            capture.set(cv2.CAP_PROP_POS_FRAMES, frame - 1)
-            ok, image = capture.read()
-            if not ok:
-                raise ValueError("no se puede abrir el video: revisa que el disco esté conectado")
             half = max(SMALLEST, AROUND * max(x2 - x1, y2 - y1)) / 2
             x, y = (x1 + x2) / 2, (y1 + y2) / 2
-            found.append((frame, image[max(0, round(y - half)):round(y + half), max(0, round(x - half)):round(x + half)]))
-        return found
-    finally:
-        capture.release()
+            rect = slice(max(0, round(y - half)), round(y + half)), slice(max(0, round(x - half)), round(x + half))
+            found.append((frame, source.frame(frame)[rect].copy()))
+    return found
 
 
-def picture(views):
+def picture(folder, track):
     """Los recortes ampliados, uno junto a otro."""
-    large = [cv2.resize(view, (SHOWN, SHOWN), interpolation=cv2.INTER_CUBIC) for _, view in views]
+    large = [cv2.resize(view, (SHOWN, SHOWN), interpolation=cv2.INTER_CUBIC) for _, view in crops(folder, track)]
     return cv2.imencode(".jpg", np.hstack(large), [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
 
 
-def save(folder, track, tag, views=()):
-    """Guarda o quita (``tag`` vacío) la etiqueta y deja solo los recortes que le corresponden."""
+def save(folder, track, tag):
+    """Guarda o quita (``tag`` vacío) la etiqueta y sus recortes; sin el video a la mano queda sin recortes."""
     if tag and tag not in TAGS:
         raise ValueError("etiqueta desconocida")
+    views, note = (), ""
+    if tag:
+        try:
+            views = crops(folder, track)
+        except ValueError:
+            note = "Etiqueta guardada sin recortes: revisa que el disco del video esté conectado."
     with _lock:
-        tags = load(folder)
-        tags.pop(track, None)
-        if tag:
-            tags[track] = tag
-        partial = folder / f".{FILE}"
-        partial.write_text(json.dumps({"version": 1, "tags": {str(key): tags[key] for key in sorted(tags)}}, indent=1), encoding="utf-8")
-        partial.replace(folder / FILE)
+        tags = {key: kept for key, kept in sorted({**load(folder), track: tag}.items()) if kept}
+        projects.write_json(folder, FILE, {"version": 1, "tags": tags})
         for old in (folder / CROPS).glob(f"*-{track}-*.png"):
             old.unlink()
-        if tag and views:
+        if views:
             (folder / CROPS).mkdir(exist_ok=True)
-            for frame, view in views:
-                cv2.imwrite(str(folder / CROPS / f"{tag}-{track}-{frame}.png"), view)
-    return tags
+        for frame, view in views:
+            cv2.imwrite(str(folder / CROPS / f"{tag}-{track}-{frame}.png"), view)
+    return {"tags": tags, "note": note}

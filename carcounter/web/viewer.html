@@ -108,7 +108,7 @@ td.none{color:#59636c}
     <label class="check" id="buildBox" hidden><input type="checkbox" id="buildings" checked>Edificios</label>
     <label class="check"><input type="checkbox" id="others" checked>Vehículos sin entrada registrada</label>
     <label class="check"><input type="checkbox" id="parked">Estacionados</label>
-    <label class="check"><input type="checkbox" id="special">Solo ambulancias, oficiales y taxis</label>
+    <label class="check"><input type="checkbox" id="special">Solo vehículos especiales</label>
     <p class="dim">Haz clic en uno o varios vehículos para dibujar su recorrido.</p>
     <h2>Exportar video</h2><p class="dim">Sale con los colores, el fondo y el acercamiento que tienes ahora.</p>
     <label>Velocidad<select id="exportSpeed"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
@@ -125,7 +125,7 @@ td.none{color:#59636c}
     <h2>Tiempos de traslado</h2><p class="dim">De la línea de entrada a la de salida, con todo el análisis. Haz clic en un tiempo para ver ese vehículo.</p>
     <label>Agrupar<select id="timesBy"><option value="pair">Por origen y destino</option><option value="from">Por origen</option><option value="fate">Por destino</option></select></label><div id="times"></div>
     <h2>Semáforos estimados</h2><p class="dim">Rojo: hay fila detenida y nadie cruza. Verde: cruzan varios seguidos. Gris: no hay autos suficientes para saberlo. El número junto a cada luz son los segundos que faltan para el cambio.</p><div id="phases"></div>
-    <h2>Ambulancias, oficiales y taxis</h2><p class="dim">Los identifica una persona; no cambian el conteo.</p><div id="tagged"></div>
+    <h2>Vehículos especiales</h2><p class="dim">Ambulancias, oficiales y taxis que identificó una persona. No cambian el conteo.</p><div id="tagged"></div>
     <h2>Reporte</h2><p class="dim">Portada, resumen, entradas, matriz y método, con todo el análisis. Ahí editas los textos y lo guardas como PDF.</p>
     <button id="report">Generar reporte</button><div id="reported"></div>
     <p class="dim">Conteo automático del sistema, sin corregir por una persona.</p>

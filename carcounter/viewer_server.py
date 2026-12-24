@@ -62,23 +62,10 @@ class Studies:
     def times(self, ref, run):
         return viewer_times.measure(self.scene(ref, run), self.place(ref, run)["georef"])
 
-    def look(self, ref, run, track):
-        """Tres recortes del vehículo tal como se ven en el video."""
-        folder = viewer_scene.run_folder(ref, run, self.root)
-        record = json.loads((folder / projects.RUN_FILE).read_text(encoding="utf-8"))
-        return vehicle_tags.crops(folder, viewer_scene.POSITIONS, record["video"], int(track))
-
     def tag(self, ref, run, track, tag):
-        """La etiqueta se guarda aunque el video no esté a la mano; entonces queda sin recortes."""
-        folder, views, note = viewer_scene.run_folder(ref, run, self.root), (), ""
-        if int(track) not in {vehicle["id"] for vehicle in self.scene(ref, run)["vehicles"]}:
+        if track not in {vehicle["id"] for vehicle in self.scene(ref, run)["vehicles"]}:
             raise ValueError("ese vehículo no está en el análisis")
-        if tag:
-            try:
-                views = self.look(ref, run, track)
-            except ValueError as error:
-                note = f"Etiqueta guardada sin recortes: {error}."
-        return {"tags": vehicle_tags.save(folder, int(track), tag, views), "note": note}
+        return vehicle_tags.save(viewer_scene.run_folder(ref, run, self.root), track, tag)
 
     def align(self, ref, run, start):
         """Empate propuesto desde los recorridos; no se guarda hasta que la página lo confirma."""
@@ -116,11 +103,9 @@ def make_server(port=0, root=None):
             if path == "/api/photo":
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.PHOTO), "image/jpeg")
             if path == "/api/tags":
-                folder = viewer_scene.run_folder(query.get("ref", ""), query.get("run", ""), root)
-                return self.send({"tags": vehicle_tags.load(folder), "names": vehicle_tags.TAGS})
+                return self.send({"tags": vehicle_tags.load(folder_of(query).parent), "kinds": vehicle_tags.TAGS})
             if path == "/api/look":
-                views = studies.look(query.get("ref", ""), query.get("run", ""), query.get("id", ""))
-                return self.send(vehicle_tags.picture(views), "image/jpeg")
+                return self.send(vehicle_tags.picture(folder_of(query).parent, int(query["id"])), "image/jpeg")
             if path == "/api/report":
                 name = query.get("name", "")
                 if not projects.valid_name(name) or not name.startswith("reporte-"):
@@ -156,7 +141,7 @@ def make_server(port=0, root=None):
                 page = study_report.build(*where, made, studies.times(*where), root)
                 return self.send({"path": str(page), "name": page.name})
             if path == "/api/tag":
-                return self.send(studies.tag(body.get("ref", ""), body.get("run", ""), body.get("id", ""), body.get("tag") or ""))
+                return self.send(studies.tag(body.get("ref", ""), body.get("run", ""), body.get("id"), body.get("tag")))
             if path == "/api/align":
                 return self.send(studies.align(body.get("ref", ""), body.get("run", ""), body.get("align")))
             if path == "/api/export":
