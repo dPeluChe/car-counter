@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 from statistics import mean
 
-from carcounter import projects, viewer_data, viewer_scene
+from carcounter import projects, vehicle_tags, viewer_data, viewer_scene
 from carcounter.study_tally import GROUPS, tally
 from carcounter.viewer_times import light_lengths
 
@@ -157,6 +157,14 @@ def extremes(data, names):
             f"el más lento tardó {spoken(long)} y entró por {names[last]} (O{last}).")
 
 
+def special_note(counts):
+    """Párrafo con lo que identificó una persona; vacío si no etiquetó nada."""
+    if not counts:
+        return ""
+    told = ", ".join(f"{name.lower()}: {count}" for name, count in counts)
+    return f"<p data-edit>Vehículos especiales identificados por una persona sobre el video ({told}). Puede haber más sin identificar.</p>"
+
+
 def fields(data, names, project, client, today, times):
     by_street = {street: sum(data["entries"][street, group] for group in GROUPS) for street in data["streets"]}
     busiest = max(data["streets"], key=by_street.get)
@@ -214,6 +222,7 @@ def build(ref, run, pictures, times, root=None, today=None):
     identity = load_brand()
     style = {"brand_css": identity["css"], "brand_link": identity["link"], "brand_logo": identity["logo"]}
     values = {**fields(data, names, project, client.get("name") or client_id, today, times), **style,
+              "special": special_note(vehicle_tags.count(folder)),
               **{f"brand_{key}": escape(identity[key]) for key in ("name", "tagline", "contact", "legal")},
               **{f"image_{name}": data_uri(image, "image/jpeg") for name, image in pictures.items()}}
     target = folder / "reportes" / f"reporte-{today:%Y%m%d-%H%M%S}.html"
