@@ -48,6 +48,19 @@ def empty_road(views):
     return road.astype(np.uint8)
 
 
+def sampled(capture, count, step):
+    """(desfase, imagen) de uno de cada step cuadros desde donde está el video, sin decodificar los demás."""
+    for offset in range(count):
+        if offset % step:
+            if not capture.grab():
+                return
+            continue
+        ok, image = capture.read()
+        if not ok:
+            return
+        yield offset, image
+
+
 class CameraSteady:
     """Movimiento de cada cuadro respecto a uno de referencia."""
 

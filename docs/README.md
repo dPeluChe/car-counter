@@ -21,6 +21,7 @@ Estado real de lo comprobado: [GUIDES/VERIFIED_STATE.md](GUIDES/VERIFIED_STATE.m
 |---|---|
 | Organizar clientes, proyectos y vuelos: videos, perfiles, cachés, corridas y revisiones | [PROJECTS.md](GUIDES/PROJECTS.md) |
 | Cómo se miden tiempos de traslado, velocidad y semáforos, y sus límites | [SPEED_AND_SIGNALS.md](GUIDES/SPEED_AND_SIGNALS.md) |
+| Simular cambios de semáforos: qué se mide, cuándo se acepta el modelo y sus límites | [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md) |
 | Medir el error contra una referencia humana ciega (paquete congelado, criterios, evaluación) | [INDEPENDENT_VALIDATION.md](GUIDES/INDEPENDENT_VALIDATION.md) |
 | Anotar a ciegas el minuto reservado | [INSTRUCCIONES_ANOTADOR.md](GUIDES/INSTRUCCIONES_ANOTADOR.md) |
 | Qué se cuenta, grupos, tramo y criterio de aceptación | [COUNTING_SCOPE.md](GUIDES/COUNTING_SCOPE.md) |

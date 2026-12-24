@@ -5,6 +5,8 @@ Reglas de versiones y rutas en docs/GUIDES/PROJECTS.md.
 import json
 from pathlib import Path
 
+import cv2
+
 from carcounter import projects
 from carcounter.config_io import load_config
 
@@ -34,6 +36,19 @@ def flight_video(ref, video=None, root=None):
     if not videos:
         raise ValueError(f"{ref} no tiene videos registrados")
     return next(iter(videos.values()))
+
+
+def video_segment(path, start, most=None):
+    """(cuadros del tramo, cuadros del video, (ancho, alto)); sin most, hasta el final."""
+    capture = cv2.VideoCapture(str(path))
+    total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if capture.isOpened() else 0
+    size = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    capture.release()
+    if total < 1:
+        raise ValueError("no se puede abrir el video: revisa que el disco esté conectado")
+    if not 1 <= start <= total or (most is not None and most < 1):
+        raise ValueError(f"el tramo debe quedar dentro de los {total} cuadros del video")
+    return min(total - start + 1, most or total), total, size
 
 
 def flight_profile(ref, profile=None, root=None):

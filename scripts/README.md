@@ -12,6 +12,8 @@ Herramientas de línea de comandos. Cada una acepta `--help`; se corren con `env
 | `analyze_flight.py` | Recorridos y matriz origen-destino desde el barrido (`make analyze`) |
 | `mark_streets.py` | Página local (servidor en `carcounter/street_server.py`) para trazar entradas (O) y salidas (D) de cada calle y generar el perfil del vuelo ([guía](../docs/GUIDES/PROJECTS.md#marcador-de-calles)) |
 | `viewer.py` | Visor de estudios (servidor en `carcounter/viewer_server.py`): ubicar el proyecto en OpenStreetMap, relacionar el video con el mapa y ver los recorridos (`make viewer`, [guía](../docs/GUIDES/PROJECTS.md)) |
+| `measure_queues.py` | Filas de cada calle más allá del área de conteo, con dos cuadros por segundo (`make queues`) |
+| `simulate_signals.py` | Comprobar el modelo de semáforos contra el video y probar otros verdes (`make simulate`, [guía](../docs/GUIDES/SIGNAL_SIMULATION.md)) |
 
 ## Recorridos por acceso
 

@@ -81,22 +81,31 @@ def _phases(crossings, queue, seconds):
     return phases
 
 
-def _light(mark, moving, scene, meters):
+def beside(mark, points):
+    """(píxeles pasados de la línea en su sentido, si está entre sus extremos) de cada punto."""
     (ax, ay), (bx, by) = mark["line"]
     long = math.dist((ax, ay), (bx, by))
-    ahead, side = np.array(travel_direction(mark)), np.array([bx - ax, by - ay]) / long
+    offset = points - (ax, ay)
+    across = offset @ (np.array([bx - ax, by - ay]) / long)
+    return offset @ np.array(travel_direction(mark)), (across > -SIDE_PX) & (across < long + SIDE_PX)
+
+
+def first_crossing(along, inside):
+    """Índice de la primera muestra después de cruzar la línea, o None."""
+    passed = np.flatnonzero((along[:-1] < 0) & (along[1:] >= 0) & inside[1:])
+    return int(passed[0]) + 1 if len(passed) else None
+
+
+def _light(mark, moving, scene, meters):
     seconds, rate = scene["frames"] / scene["fps"], scene["step"] / scene["fps"]
     queue, crossings = np.zeros(math.ceil(seconds) + 1, bool), []
     for start, points, speeds in moving:
-        offset = points - (ax, ay)
-        along, across = offset @ ahead * meters, offset @ side
-        inside = (across > -SIDE_PX) & (across < long + SIDE_PX)
+        along, inside = beside(mark, points)
         moment = start / scene["fps"] + np.arange(len(points)) * rate
-        waiting = inside & (along < 0) & (along > -QUEUE_METERS) & (speeds < STOPPED)
+        waiting = inside & (along < 0) & (along * meters > -QUEUE_METERS) & (speeds < STOPPED)
         queue[np.minimum(moment[waiting].astype(int), len(queue) - 1)] = True
-        passed = np.flatnonzero((along[:-1] < 0) & (along[1:] >= 0) & inside[1:])
-        if len(passed):
-            crossings.append(float(moment[passed[0] + 1]))
+        if (passed := first_crossing(along, inside)) is not None:
+            crossings.append(float(moment[passed]))
     phases = _phases(crossings, queue, seconds)
     seen = [False, *(state != "unknown" for *_, state in phases), False]
     return [[round(a * scene["fps"]) + 1, round(b * scene["fps"]) + 1, state, now and before, now and after]

@@ -13,10 +13,11 @@ import numpy as np
 
 from carcounter import projects
 from carcounter.flight_workspace import require_flight
-from carcounter.road_view import CameraSteady, empty_road
+from carcounter.profile_reference import reference_frame
+from carcounter.road_view import CameraSteady, empty_road, sampled
 from carcounter.viewer_data import JOURNEYS, POSITIONS
 
-VERSION = 2
+VERSION = 3
 SCENE, PHOTO = "escena.json", "calle.jpg"
 STEP = 3
 MOTION_EVERY, PHOTO_VIEWS = 10, 90
@@ -146,25 +147,20 @@ def paint(image, box):
     return np.median(patch.reshape(-1, 3), axis=0) if patch.size else None
 
 
-def _read_video(path, first, count, boxes, report):
-    """({cuadro: matriz}, foto de la calle vacía, {rastro: color}) leyendo el tramo una sola vez, en orden."""
+def _read_video(path, first, count, boxes, report, reference):
+    """({cuadro: matriz}, foto de la calle vacía, {rastro: color}) leyendo el tramo una sola vez, en orden.
+
+    Todo queda en las coordenadas de ``reference``, el cuadro donde se trazaron las líneas.
+    """
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise ValueError("no se puede abrir el video para preparar la escena: revisa que el disco esté conectado")
+    steady = CameraSteady(cv2.cvtColor(reference_frame(path, reference), cv2.COLOR_BGR2GRAY))
     capture.set(cv2.CAP_PROP_POS_FRAMES, first - 1)
     keep = set(np.linspace(0, (count - 1) // MOTION_EVERY, PHOTO_VIEWS).astype(int) * MOTION_EVERY)
-    steady, motions, views, colors = None, {}, [], {}
+    motions, views, colors = {}, [], {}
     try:
-        for offset in range(count):
-            if offset % MOTION_EVERY:
-                if not capture.grab():
-                    break
-                continue
-            ok, image = capture.read()
-            if not ok:
-                break
-            if steady is None:
-                steady = CameraSteady(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+        for offset, image in sampled(capture, count, MOTION_EVERY):
             motions[offset + 1] = steady.motion(image)
             for track, box in boxes.get(offset + 1, ()):
                 if (tone := paint(image, box)) is not None:
@@ -224,14 +220,15 @@ def prepare(ref, run, root=None, report=lambda _step, _percent=None: None):
     info = package["run"]
     with open(folder / POSITIONS, newline="", encoding="utf-8") as stream:
         boxes = sampled_boxes(csv.DictReader(stream))
+    marks = (info.get("config_snapshot") or {}).get("street_marks") or {"streets": {}, "marks": []}
+    reference = marks.get("frame") or info["start_frame"]
     motions, photo, colors = _read_video(Path(record["video"]), info["start_frame"], info["processed_frames"],
-                                         boxes, report)
+                                         boxes, report, reference)
     report("recorridos")
     with open(folder / POSITIONS, newline="", encoding="utf-8") as stream:
         found = vehicles(csv.DictReader(stream), package["journeys"], interpolated(motions), colors)
-    marks = (info.get("config_snapshot") or {}).get("street_marks") or {"streets": {}, "marks": []}
     scene = {"version": VERSION, "fps": info["source_fps"], "frames": info["processed_frames"], "step": STEP,
-             "size": [photo.shape[1], photo.shape[0]], "first_frame": info["start_frame"],
+             "size": [photo.shape[1], photo.shape[0]], "first_frame": info["start_frame"], "reference_frame": reference,
              "streets": marks["streets"], "marks": marks["marks"], "vehicles": found}
     target.mkdir(exist_ok=True)
     cv2.imwrite(str(target / PHOTO), photo, [cv2.IMWRITE_JPEG_QUALITY, 90])

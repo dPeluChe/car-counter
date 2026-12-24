@@ -20,13 +20,14 @@ REVIEW  ?=
 ACCESS  ?=
 CACHE   ?=
 NAME    ?=
+RUN     ?=
 START   ?=
 PASS    ?= 1
 need = $(foreach v,$(1),$(if $(strip $($(v))),,$(error falta $(v)=...; ejemplo en docs/GUIDES/PROJECTS.md)))
 
 .DEFAULT_GOAL := help
 
-.PHONY: flights check-take sweep mark analyze package count compare viewer benchmark-follower test-fast check-pages check \
+.PHONY: flights check-take sweep mark analyze package count compare viewer queues simulate benchmark-follower test-fast check-pages check \
         help install setup run run-full run-aerial replay-aerial segment-video review-tracks test benchmark \
         validate-routes val-extract val-prelabel val-evaluate clean
 
@@ -61,6 +62,12 @@ compare: ## 6. Compara tu conteo con el del sistema (FLIGHT REVIEW, PASS=1)
 
 viewer: ## 7. Muestra los resultados sobre el mapa: ubicacion, calles y recorridos
 	$(PYTHON) scripts/viewer.py $(ARGS)
+
+queues: ## Mide las filas de cada calle para simular semaforos (FLIGHT, START)
+	$(call need,FLIGHT)$(PYTHON) scripts/measure_queues.py --project "$(FLIGHT)" $(if $(START),--start-frame $(START)) $(ARGS)
+
+simulate: ## Comprueba el modelo de semaforos contra el video y prueba otros verdes (FLIGHT RUN)
+	$(call need,FLIGHT RUN)$(PYTHON) scripts/simulate_signals.py --project "$(FLIGHT)" --run "$(RUN)" $(ARGS)
 
 # --- Mantenimiento ---
 test-fast: ## Toda la suite en paralelo
