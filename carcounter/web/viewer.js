@@ -98,11 +98,11 @@ async function loadRun(f, mine, show) {
   const watch = setInterval(async () => { try { const at = await sendJson("/api/progress"); if (at.step) show(at); } catch { /* el envío principal avisa */ } }, 700);
   try { await sendJson("/api/prepare", {ref: f.ref, run}); } finally { clearInterval(watch); }
   show({step: "abrir"});
-  const scene = await sendJson("/api/scene" + query()), photo = new Image();
+  const scene = await sendJson("/api/scene" + query()), {tags, kinds: tagKinds} = await sendJson("/api/tags" + query()), photo = new Image();
   photo.src = "/api/photo" + query(); await photo.decode();
   if (mine !== turn) return;
   readTrips(scene); clearTraced();
-  Object.assign(V, {scene, photo, frame: 1, cell: null, touched: false}); const place = await placeOf(), ready = !!place.georef; usePlace(place);
+  Object.assign(V, {scene, photo, tags, tagKinds, frame: 1, cell: null, touched: false}); const place = await placeOf(), ready = !!place.georef; usePlace(place);
   say(""); go(ready ? 3 : V.place.location.lat == null ? 3 : 2);
 }
 
@@ -208,10 +208,10 @@ const counted = v => v.trip && inGroup(v) && entered(v.trip);
 const fateName = t => t.destination ? ` a ${streetName(t.fate)}` : t.fate === "lost" ? ", requiere revisión manual" : ", sin salir";
 function showResults() {
   $("title3").textContent = $("title4").textContent = projectOf(ref).name; $("seek").max = V.scene.frames; $("credit").hidden = !V.paths || (V.back !== "map" && !V.solid);
-  V.shown = V.scene.vehicles.filter(v => inGroup(v) && (v.trip || ((v.parked ? V.parked : V.others) && !inZone(v))));
+  V.shown = V.scene.vehicles.filter(v => inGroup(v) && (tagOf(v) || (!V.special && (v.trip || ((v.parked ? V.parked : V.others) && !inZone(v))))));
   $("back").options[1].disabled = !V.paths; $("back").options[1].textContent = V.paths ? "Mapa de calles" : "Mapa de calles (falta relacionarlo en el paso 2)";
   document.querySelectorAll("[data-live]").forEach(b => b.classList.toggle("on", !!b.dataset.live === V.live));
-  tallied = ""; tally(); tick(); drawTimes(); loadTimes().catch(e => say(e.message, true));
+  tallied = ""; tally(); tick(); drawTimes(); drawTagged(); loadTimes().catch(e => say(e.message, true));
 }
 // Entradas de cada calle hasta el momento, contra las de todo el análisis; cada tipo es otro tono de su color
 const KINDS = [["ligeros", "Ligeros", "ligero"], ["pesados", "Pesados", "pesado"], ["dos_ruedas", "Dos ruedas", "de dos ruedas"]];

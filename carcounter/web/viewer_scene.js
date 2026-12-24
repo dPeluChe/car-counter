@@ -268,7 +268,7 @@ function render(w, h, d) {
   if (V.step === 2 && V.over && V.mode !== "zones") drawGuide(V.over);
   if (V.step === 2) drawZones();
   drawLines(false);
-  if (V.step >= 3) drawVehicles();
+  if (V.step >= 3) { drawVehicles(); drawTags(); }
   drawLines(true);
   if (V.step === 2 && V.mode === "points") drawPoints();
 }

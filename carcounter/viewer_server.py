@@ -4,7 +4,7 @@ import threading
 from functools import lru_cache
 from http.server import ThreadingHTTPServer
 
-from carcounter import projects, study_report, viewer_data, viewer_fit, viewer_scene, viewer_times
+from carcounter import projects, study_report, vehicle_tags, viewer_data, viewer_fit, viewer_scene, viewer_times
 from carcounter.viewer_export import Exporter
 from carcounter.local_server import LocalHandler
 
@@ -62,6 +62,11 @@ class Studies:
     def times(self, ref, run):
         return viewer_times.measure(self.scene(ref, run), self.place(ref, run)["georef"])
 
+    def tag(self, ref, run, track, tag):
+        if track not in {vehicle["id"] for vehicle in self.scene(ref, run)["vehicles"]}:
+            raise ValueError("ese vehículo no está en el análisis")
+        return vehicle_tags.save(viewer_scene.run_folder(ref, run, self.root), track, tag)
+
     def align(self, ref, run, start):
         """Empate propuesto desde los recorridos; no se guarda hasta que la página lo confirma."""
         place = self.place(ref, run)
@@ -97,6 +102,10 @@ def make_server(port=0, root=None):
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.SCENE))
             if path == "/api/photo":
                 return self.send(studies.file(query.get("ref", ""), query.get("run", ""), viewer_scene.PHOTO), "image/jpeg")
+            if path == "/api/tags":
+                return self.send({"tags": vehicle_tags.load(folder_of(query).parent), "kinds": vehicle_tags.TAGS})
+            if path == "/api/look":
+                return self.send(vehicle_tags.picture(folder_of(query).parent, int(query["id"])), "image/jpeg")
             if path == "/api/report":
                 name = query.get("name", "")
                 if not projects.valid_name(name) or not name.startswith("reporte-"):
@@ -131,6 +140,8 @@ def make_server(port=0, root=None):
                 where = body.get("ref", ""), body.get("run", "")
                 page = study_report.build(*where, made, studies.times(*where), root)
                 return self.send({"path": str(page), "name": page.name})
+            if path == "/api/tag":
+                return self.send(studies.tag(body.get("ref", ""), body.get("run", ""), body.get("id"), body.get("tag")))
             if path == "/api/align":
                 return self.send(studies.align(body.get("ref", ""), body.get("run", ""), body.get("align")))
             if path == "/api/export":
