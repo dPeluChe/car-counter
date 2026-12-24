@@ -1,5 +1,7 @@
 # Car Counter
 
+Desarrollado por **Iteris Tech** ([iteris.tech](https://iteris.tech)), laboratorio de software en Guadalajara, México. Sin relación con Iteris, Inc. "Car Counter" es un nombre de trabajo: el nombre del producto está por definir.
+
 Aforo vehicular desde video aéreo o fijo: detecta vehículos (YOLO o RF-DETR, con SAHI opcional), los sigue con un tracker persistente y reconstruye el recorrido de cada uno, desde el acceso por el que entra hasta la salida que toma. El resultado es una matriz origen-destino por grupo EPS (`ligeros`, `pesados`, `dos_ruedas`) en la que cada cifra se puede abrir vehículo por vehículo.
 
 ## Estado

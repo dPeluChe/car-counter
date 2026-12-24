@@ -105,7 +105,16 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] **Legislación para contar vehículos en zonas públicas.** Permisos y manejo de datos, por ejemplo si se ven placas o personas.
 - [ ] **Normas de aforo y sistemas viales, mexicanas e internacionales.** Analizarlas y documentar qué piden (duración, intervalos, clases de vehículo, exactitud) y qué cumple hoy el sistema.
 - [ ] **Competencia en México y otros países.** Precios y funciones de cada una, comparadas con las nuestras.
-- [ ] Decidir dónde guardar los resultados: este repositorio es público, y la competencia y los precios no deberían quedar aquí.
+- [ ] Definir el nombre del producto y revisar que no se confunda con Iteris, Inc., empresa de movilidad sin relación con Iteris Tech.
+- [ ] Los resultados se guardan fuera de este repositorio mientras sea público. Primera revisión de competencia hecha el 2026-12-24.
+
+## TODO-074 · Detectar un cuadro sí y otros no `added: 2026-12-24`
+
+**P2 · Idea para después.** Hoy el barrido detecta todos los cuadros y un video de minutos tarda más de una hora. Detectar cada 2 o 3 y dejar que el seguimiento cubra los intermedios bajaría el tiempo casi en esa proporción.
+
+- [ ] Medir sin inferencia nueva: quitar cuadros de las cachés que ya existen y comparar conteos, salidas y rastros perdidos contra la corrida completa y los conteos humanos cerrados.
+- [ ] Separar el resultado de motos y de tráfico rápido, que son los que más pueden perder.
+- [ ] Si conviene, hacerlo opción de `make sweep`, con el valor registrado en la corrida.
 
 ## Ciclo de validación visual del aforo · 2026-12-21
 
