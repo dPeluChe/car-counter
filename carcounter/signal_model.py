@@ -41,7 +41,7 @@ class Ring:
         steps = int(seconds / STEP)
         waiting = {f"{kind}{street}": deque() for kind in "OR" for street in self.order}
         coming = {street: deque(sorted(arrivals.get(street, ()))) for street in self.order}
-        moving, credit = {street: [] for street in self.order}, dict.fromkeys(waiting, 0.0)
+        moving, credit = {street: [] for street in self.order}, dict.fromkeys(waiting, 0.5)
         leaving = {street: deque() for street in self.order}
         green = {line: lit(windows[line], steps) for line in waiting}
         crossings = {f"{kind}{street}": [] for kind in "ORD" for street in self.order}
@@ -67,7 +67,8 @@ class Ring:
                 for line in (f"R{street}", f"O{street}"):
                     queue, rate = waiting[line], site["flow"][line] * STEP
                     if not green[line][step]:
-                        credit[line] = 0.0
+                        # La fracción pendiente pasa al verde siguiente; borrarla quita medio auto por verde
+                        credit[line] %= 1
                     else:
                         credit[line] = min(credit[line] + rate, max(rate, 1.0) + rate)
                         while queue and credit[line] >= 1 and held < site["room"][street]:

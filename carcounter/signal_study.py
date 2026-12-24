@@ -83,7 +83,9 @@ def measured(scene, site, queue_rows):
     within = (moments >= first) & (moments < first + seconds)
     if within.sum() < seconds:
         raise ValueError("las filas medidas no cubren el tramo: corre make queues con el mismo tramo")
-    return {"found": found, "greens": measure.greens(scene, marks, site["meters_per_pixel"]), "seconds": seconds,
+    greens = {code: measure.useful(windows, found[code], seconds) if code[0] == "O" else windows
+              for code, windows in measure.greens(scene, marks, site["meters_per_pixel"]).items()}
+    return {"found": found, "greens": greens, "seconds": seconds,
             "counts": {code: len(items) for code, items in found.items()}, "inside": occupancy(scene, site),
             "moments": moments[within] - first, "queues": {street: table[within] for street, table in queues.items()},
             "paths": sector_paths(scene, found, site["order"], site["meters_per_pixel"])}
@@ -126,7 +128,7 @@ def calibrate(parts, site):
         for origin, row in measure.tracked_routes(part["found"], order).items():
             for destination, amount in row.items():
                 tracked[origin][destination] += amount
-    routes = measure.balanced_routes(tracked, {s: counts[f"O{s}"] for s in order}, {s: counts[f"D{s}"] for s in order}, order)
+    routes = measure.balanced_routes(tracked, *({s: counts[kind + s] for s in order} for kind in "ODR"), order)
     rates = {s: [rate / site["lanes"][s] for part in parts for rate in measure.discharge(
         part["found"][f"O{s}"], part["greens"][f"O{s}"], part["moments"], part["queues"][s][:, 0], site["lanes"][s])] for s in order}
     if not any(rates.values()):
@@ -190,10 +192,14 @@ def seen_arrivals(part, site):
         crossed = np.searchsorted([moment for moment, _ in part["found"][f"O{street}"]], part["moments"])
         total = smooth + crossed
         rising = (np.maximum.accumulate(total) + np.minimum.accumulate(total[::-1])[::-1]) / 2
-        lead = site["approaches"][street]["reach"] * site["meters_per_pixel"] / FREE_SPEED
+        lead = _lead(site, street)
         numbers = np.arange(int(round(rising[-1]))) + .5
         result[street] = [float(np.interp(n, rising, part["moments"])) + lead if n > rising[0] else 0.0 for n in numbers]
     return result
+
+
+def _lead(site, street):
+    return site["approaches"][street]["reach"] * site["meters_per_pixel"] / FREE_SPEED
 
 
 def _draw(rng, row, order, amount):
@@ -214,20 +220,26 @@ def replay(part, model, site, seed=0):
                 if (order.index(street) - order.index(origin)) % len(order) < measure.hops(order, origin, destination):
                     passing[destination] += amount
         inside[street] = _draw(rng, passing, order, int(round(part["inside"][street][:3].mean())))
-    return Ring(model).run(seen_windows(part, order, model["edges"]), arrivals, part["seconds"], seed, inside)
+    run = Ring(model).run(seen_windows(part, order, model["edges"]), arrivals, part["seconds"], seed, inside)
+    clock = np.arange(int(part["seconds"]))
+    for street in order:
+        moments = np.sort([moment for moment, _ in arrivals[street]])
+        coming = np.searchsorted(moments, clock + _lead(site, street), "right") - np.searchsorted(moments, clock, "right")
+        run["queues"][f"V{street}"] = run["queues"][f"O{street}"][:len(clock)] + coming
+    return run
 
 
 def comparison(part, runs, order, skip=15):
-    """{lines: {línea: (contado, modelo)}, queues: {calle: (media real, media modelo, correlación)}, ring: igual, seconds}."""
+    """{lines: {línea: (contado, modelo)}, queues: {calle: autos a la vista antes de la línea (media real, media modelo, correlación)}, ring: igual, seconds}."""
     lines = {f"{kind}{street}": (sum(moment >= skip for moment, _ in part["found"][f"{kind}{street}"]),
                                  float(np.mean([sum(moment >= skip for moment in run["crossings"][f"{kind}{street}"]) for run in runs])))
              for kind in "ORD" for street in order}
     whole, second = int(part["seconds"]), part["moments"].astype(int)
     queues = {}
     for street in order:
-        table = part["queues"][street][:, 1]
+        table = part["queues"][street][:, 0]
         real = np.array([table[second == at].mean() if (second == at).any() else np.nan for at in range(whole)])
-        queues[street] = _likeness(real, np.mean([run["queues"][f"O{street}"][:whole] for run in runs], axis=0), skip)
+        queues[street] = _likeness(real, np.mean([run["queues"][f"V{street}"][:whole] for run in runs], axis=0), skip)
     ring = _likeness(sum(part["inside"].values()), np.mean([run["inside"][:whole] for run in runs], axis=0), skip)
     return {"lines": lines, "queues": queues, "ring": ring, "seconds": part["seconds"] - skip}
 

@@ -62,6 +62,15 @@ def greens(scene, marks, meters):
                    if state == "green"] for code, mark in marks.items() if code[0] in "OR"}
 
 
+def useful(windows, moments, seconds):
+    """Verdes hasta un intervalo después del último cruce: medidos de cruce a cruce pierden un auto cada uno."""
+    moments, result = np.array([moment for moment, _ in moments]), []
+    for start, end, complete in windows:
+        count = ((moments >= start) & (moments <= end)).sum()
+        result.append((start, min(seconds, end + (end - start) / (count - 1)) if count > 1 else end, complete))
+    return result
+
+
 def cycle_length(times):
     """Ciclo que mejor junta los cruces de todas las entradas al doblar el tiempo sobre sí mismo."""
     best = []
@@ -83,16 +92,14 @@ def typical_green(windows, cycle):
 
 
 def discharge(moments, windows, seen, visible, lanes):
-    """[vehículos por segundo de cada verde] mientras quedaba al menos un auto por carril esperando.
-
-    El verde estimado empieza con el primer cruce, así que no hay arranque que descontar.
-    """
+    """[vehículos por segundo de cada verde] mientras quedaba al menos un auto por carril esperando, de cruce a cruce."""
     moments, rates = np.array([moment for moment, _ in moments]), []
     for start, end, _ in windows:
         empty = seen[(seen >= start) & (seen < end) & (visible < lanes)]
         end = empty[0] if len(empty) else end
-        if end - start >= SUSTAINED:
-            rates.append(float(((moments >= start) & (moments < end)).sum() / (end - start)))
+        inside = moments[(moments >= start) & (moments < end)]
+        if len(inside) and inside[-1] - inside[0] >= SUSTAINED:
+            rates.append(float((len(inside) - 1) / (inside[-1] - inside[0])))
     return rates
 
 
@@ -136,18 +143,21 @@ def hops(order, origin, destination):
     return (order.index(destination) - order.index(origin) - 1) % len(order) + 1
 
 
-def balanced_routes(tracked, entries, exits, order, survival=.85, prior=.3, rounds=200):
-    """Destinos ajustados para que sumen lo que entró y salió por cada calle.
+def balanced_routes(tracked, entries, exits, ring, order, prior=.3, rounds=300):
+    """Destinos que suman lo contado en entradas, salidas y líneas interiores, lo más parecidos a los rastros completos.
 
-    Los rastros perdidos sesgan hacia rutas cortas: cada tramo extra se compensa con ``survival``.
+    Los rastros perdidos sesgan hacia rutas cortas; lo contado dentro del anillo es lo que corrige su largo.
     """
-    table = np.array([[(tracked[o][d] + prior * (o != d)) / survival ** hops(order, o, d) for d in order] for o in order], float)
-    rows = np.array([entries[o] for o in order], float)
-    columns = np.array([exits[d] for d in order], float)
+    size, index = len(order), range(len(order))
+    table = np.array([[tracked[o][d] + prior * (o != d) for d in order] for o in order], float)
+    passes = np.array([[[0 < (line - o) % size < hops(order, order[o], order[d]) for d in index] for o in index] for line in index])
+    rows, columns, inner = (np.array([counts[s] for s in order], float) for counts in (entries, exits, ring))
     columns *= rows.sum() / columns.sum()
     for _ in range(rounds):
-        table *= (rows / np.maximum(table.sum(axis=1), 1e-9))[:, None]
+        for line in index:
+            table[passes[line]] *= math.sqrt(inner[line] / max(table[passes[line]].sum(), 1e-9))
         table *= columns / np.maximum(table.sum(axis=0), 1e-9)
+        table *= (rows / np.maximum(table.sum(axis=1), 1e-9))[:, None]
     return {o: {d: float(table[i, j]) for j, d in enumerate(order)} for i, o in enumerate(order)}
 
 

@@ -72,12 +72,15 @@ def test_cycle_and_typical_green_come_back_from_repeated_greens():
     assert start == pytest.approx(115.5) and green == pytest.approx(20.5)
 
 
-def test_balanced_routes_add_up_to_entries_and_exits():
-    tracked = {"1": {"1": 0, "2": 5, "3": 5}, "2": {"1": 4, "2": 0, "3": 1}, "3": {"1": 2, "2": 2, "3": 0}}
-    entries, exits = {"1": 20, "2": 10, "3": 10}, {"1": 14, "2": 13, "3": 13}
-    table = measure.balanced_routes(tracked, entries, exits, ORDER)
+def test_balanced_routes_recover_the_long_trips_that_lost_their_track():
+    real = {"1": {"1": 0, "2": 10, "3": 30}, "2": {"1": 25, "2": 0, "3": 10}, "3": {"1": 10, "2": 20, "3": 0}}
+    tracked = {"1": {"1": 0, "2": 9, "3": 12}, "2": {"1": 9, "2": 0, "3": 9}, "3": {"1": 9, "2": 8, "3": 0}}
+    entries, exits = {o: sum(row.values()) for o, row in real.items()}, {d: sum(real[o][d] for o in ORDER) for d in ORDER}
+    ring = measure.ring_flow(real, ORDER)
+    table = measure.balanced_routes(tracked, entries, exits, ring, ORDER)
     assert {o: round(sum(row.values())) for o, row in table.items()} == entries
-    assert [round(sum(table[o][d] for o in ORDER)) for d in ORDER] == [14, 13, 13]
+    assert {d: round(sum(table[o][d] for o in ORDER)) for d in ORDER} == exits
+    assert measure.ring_flow(table, ORDER) == pytest.approx(ring, abs=1)
 
 
 def test_ring_flow_counts_only_the_inner_lines_a_route_passes():
@@ -92,6 +95,21 @@ def test_discharge_is_measured_while_there_is_a_queue():
     moments = [(float(t), 0) for t in np.arange(10, 32, .5)] + [(40.0, 0)]
     assert measure.discharge(moments, [(10, 50, True)], seen, waiting, 2) == [2.0]
     assert measure.discharge(moments, [(10, 18, True)], seen, waiting, 2) == []
+
+
+def test_a_green_moves_as_many_vehicles_as_it_did_on_the_street():
+    rng, seen = np.random.default_rng(1), np.arange(0, 80, .5)
+    for rate in (.7, 1.4):
+        counted, modelled = 0, 0
+        for start in 20 + rng.uniform(size=60):
+            moments = [(float(t), 0) for t in np.arange(start, start + 30, 1 / rate)]
+            window = [(moments[0][0], moments[-1][0], True)]
+            assert measure.discharge(moments, window, seen, np.full(160, 30), 2) == pytest.approx([rate])
+            model = site(flow={**site()["flow"], "O1": rate}, room=dict.fromkeys(ORDER, 99))
+            green = [pair[:2] for pair in measure.useful(window, moments, 80)]
+            counted += len(moments)
+            modelled += len(Ring(model).run(always(O1=green), {"1": [(0, "2")] * 60}, 80)["crossings"]["O1"])
+        assert modelled / counted == pytest.approx(1, abs=.015)
 
 
 def test_ring_edges_find_when_the_ring_stops_and_starts():

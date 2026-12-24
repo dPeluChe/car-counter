@@ -45,10 +45,10 @@ def show_check(verdict, order):
     for kind, name in (("O", "entradas"), ("R", "anillo"), ("D", "salidas")):
         cells = [f"{kind}{s} {verdict['lines'][kind + s][0]}/{verdict['lines'][kind + s][1]:.0f} ({verdict['geh'][kind + s]:.1f})" for s in order]
         print(f"  {name:9}" + "  ".join(cells))
-    print("  fila media " + "  ".join(f"O{s} {real:.0f}/{model:.0f}" for s, (real, model) in verdict["queues"].items()))
+    print("  autos a la vista antes de la línea " + "  ".join(f"O{s} {real:.0f}/{model:.0f}" for s, (real, model) in verdict["queues"].items()))
     print(f"  dentro de la glorieta {verdict['ring'][0]:.0f}/{verdict['ring'][1]:.0f}")
     checks = verdict["checks"]
-    print(f"  líneas con GEH menor de 5: {checks['flows']:.0%} · filas parecidas: {checks['queues']:.0%} · "
+    print(f"  líneas con GEH menor de 5: {checks['flows']:.0%} · calles con autos a la vista parecidos: {checks['queues']:.0%} · "
           f"diferencia en el anillo: {checks['ring']:.0%}")
     print("  RESULTADO: " + ("reproduce el video" if verdict["accepted"] else "NO reproduce el video; no se prueban cambios"))
 
