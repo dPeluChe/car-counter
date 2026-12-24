@@ -62,7 +62,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [x] Tiempo de traslado por ruta, origen y destino, con el mejor y el peor caso; velocidad por vehículo; semáforos estimados en cada entrada (`carcounter/viewer_times.py`).
 - [x] Método documentado en [SPEED_AND_SIGNALS.md](GUIDES/SPEED_AND_SIGNALS.md).
 - [ ] **Semáforos que pasó cada vehículo.** Marcar en `make mark` los semáforos interiores, como las líneas O y D, y contar en cuáles se detuvo. Se puede hacer con las tomas actuales; hoy solo se cuentan paradas.
-- [ ] **Tiempo de espera completo antes de entrar.** Pedir tomas más amplias que alcancen a ver toda la fila de cada calle, y agregarlo a lo que revisa `make check-take`. Hoy solo se mide la espera visible.
+- [ ] **Tiempo de espera completo antes de entrar.** La toma actual sí ve entre 60 y 130 m de cada calle; quien la cortaba era el área de detección. `make queues` ya mide esas filas; falta sumarlas a la espera de cada vehículo y revisar en `make check-take` cuánto alcanza a verse.
 - [ ] Comparar algunos tiempos y cambios de fase contra el video, con revisión humana.
 - [x] Los semáforos van solo en los orígenes (O), confirmado por el usuario.
 - [x] Tiempos, velocidad y semáforos en el reporte del estudio.
@@ -118,15 +118,16 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 ## TODO-075 · Simular cambios de semáforos con datos medidos `added: 2026-12-24`
 
-**P1 · Propuesta.** Responder "¿qué pasa si este verde dura 10 s más?" con las entradas, rutas y tiempos medidos. Motor candidato: SUMO (EPL-2.0), con la red tomada de OpenStreetMap.
+**P1 · Primera versión.** Método, criterios de aceptación y límites en [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md). SUMO se probó y se descartó para este tipo de glorieta; la razón está en la guía.
 
-- [ ] Exportar por entrada: llegadas, ruta, grupo, tiempos de traslado y fases estimadas.
-- [ ] Armar la red del sitio y revisar a mano carriles, sentidos y semáforos.
-- [ ] Reproducir un tramo que no se usó para ajustar. Si los conteos y los tiempos de traslado no se parecen, no se simulan cambios.
-- [ ] Comparar cambios de verde conservando amarillos y tiempo de peatones, con varias semillas y un rango como resultado.
+- [x] Medir filas de cada calle más allá del área de conteo (`make queues`).
+- [x] Modelo de filas con ritmo, tiempos, cupo, destinos y llegadas medidos (`carcounter/signal_model.py`, `signal_measure.py`, `signal_study.py`).
+- [x] Predecir cada ciclo sin haberlo usado para medir; si no se parece, no se prueban cambios (`make simulate`).
+- [x] Cambios de verde con el mismo ciclo, varias versiones posibles de la calle y un rango como resultado.
+- [ ] Revisión humana de las líneas interiores, carriles y ejes de calle en `semaforos.json`.
+- [ ] Marcar líneas interiores y ejes en `make mark`, en vez de escribir el archivo a mano.
+- [ ] Comparar los verdes estimados con el programa real del controlador y agregar los tiempos de peatones.
 - [ ] Mostrar antes y después en el visor 3D, siempre con la palabra "simulado".
-
-Necesita más de un ciclo de semáforo y, para filas completas, una toma más amplia (TODO-072).
 
 ## TODO-076 · Ambulancias, vehículos oficiales y taxis `added: 2026-12-24`
 

@@ -135,15 +135,16 @@ def test_heading_follows_motion_and_holds_while_stopped():
     assert viewer_scene.headings(np.zeros((9, 2))) is None
 
 
-def _run(root, frames=60):
+def _run(root, frames=60, drift=0, marks_frame=None):
     run = projects.new_run_dir(FLIGHT, "prueba", root=root)
     video = root / "video.mp4"
     writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 240))
     rng = np.random.default_rng(3)
-    road = cv2.GaussianBlur(rng.integers(60, 130, (240, 320, 3), dtype=np.uint8), (5, 5), 0)
+    road = cv2.GaussianBlur(rng.integers(60, 130, (240, 320 + frames, 3), dtype=np.uint8), (5, 5), 0)
     rows = []
     for index in range(frames):
-        image, x = road.copy(), 40 + 4 * index
+        shift = round(drift * index)
+        image, x = road[:, shift:shift + 320].copy(), 40 + 4 * index - shift
         cv2.rectangle(image, (x - 12, 94), (x + 12, 106), (20, 20, 220), -1)
         writer.write(image)
         if not 20 < index < 26:
@@ -156,6 +157,8 @@ def _run(root, frames=60):
     journey = {"journey_number": 1, "track_id": 5, "access": "A", "group": "ligeros", "admission_frame": 5,
                "exit_destination": "B", "exit_frame": 55, "analysis_end_frame": 55, "end_reason": "exit_registered"}
     package = {"journeys": [journey], "run": {"start_frame": 1, "processed_frames": frames, "source_fps": 30.0}}
+    if marks_frame:
+        package["run"]["config_snapshot"] = {"street_marks": {"frame": marks_frame, "streets": {}, "marks": []}}
     (run / viewer_scene.JOURNEYS).write_text(json.dumps(package))
     projects.write_run_record(run, FLIGHT, [], profile=None, video=str(video))
     return run
@@ -175,6 +178,15 @@ def test_scene_keeps_the_trip_position_size_and_color(root):
     stamp = (target / viewer_scene.SCENE).stat().st_mtime_ns
     viewer_scene.prepare(FLIGHT, run.name, root)
     assert (target / viewer_scene.SCENE).stat().st_mtime_ns == stamp
+
+
+def test_scene_uses_the_frame_where_the_lines_were_drawn(root):
+    run = _run(root, drift=.5, marks_frame=41)
+    scene = json.loads((viewer_scene.prepare(FLIGHT, run.name, root) / viewer_scene.SCENE).read_text())
+    [car] = scene["vehicles"]
+    assert scene["reference_frame"] == 41
+    start = viewer_scene.positions(car)[(10 - car["start"]) // viewer_scene.STEP]
+    assert start[0] == pytest.approx(40 + 4 * 9 - 20, abs=3)
 
 
 def _still(x, y, trips=(), count=40):

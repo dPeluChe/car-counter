@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+from carcounter import signal_measure as measure
+from carcounter.signal_model import Ring, cyclic, poisson_arrivals
+
+ORDER = ["1", "2", "3"]
+
+
+def site(**changes):
+    lines = [f"{kind}{street}" for kind in "ORD" for street in ORDER]
+    base = {"order": ORDER, "spread": 0, "flow": dict.fromkeys(lines, 1.0), "join": dict.fromkeys(ORDER, 5),
+            "leave": dict.fromkeys(ORDER, 4), "room": dict.fromkeys(ORDER, 30), "store": dict.fromkeys(ORDER, 15)}
+    return {**base, **changes}
+
+
+def always(**closed):
+    windows = {f"{kind}{street}": [(0, 9999)] for kind in "OR" for street in ORDER}
+    return {**windows, **closed}
+
+
+def test_free_trip_takes_the_measured_times():
+    result = Ring(site()).run(always(), {"1": [(10, "3")]}, 60)
+    assert result["crossings"]["O1"] == [10]
+    assert result["crossings"]["R2"] == [15]
+    assert result["trips"] == [(10, 19, "3")]
+
+
+def test_queue_waits_for_green_and_leaves_at_the_measured_rate():
+    windows = always(O1=[(30, 50)])
+    result = Ring(site(flow={**site()["flow"], "O1": 0.5})).run(windows, {"1": [(0, "2")] * 20}, 100)
+    passed = result["crossings"]["O1"]
+    assert min(passed) >= 30 and max(passed) < 50
+    assert len(passed) == pytest.approx(10, abs=1)
+    assert result["unserved"]["1"] == 20 - len(passed)
+
+
+def test_full_ring_holds_the_entry():
+    blocked = always(R2=[])
+    result = Ring(site(room=dict.fromkeys(ORDER, 6))).run(blocked, {"1": [(0, "3")] * 20}, 100)
+    assert len(result["crossings"]["O1"]) == 6
+
+
+def test_long_ring_queue_also_blocks_the_exit():
+    arrivals = {"1": [(0, "3")] * 10 + [(1, "2")] * 3}
+    clear = Ring(site()).run(always(R2=[]), arrivals, 100)
+    blocked = Ring(site(store=dict.fromkeys(ORDER, 5))).run(always(R2=[]), arrivals, 100)
+    assert len(clear["crossings"]["D2"]) == 3
+    assert blocked["crossings"]["D2"] == []
+
+
+def test_vehicles_are_never_lost_or_invented():
+    arrivals = poisson_arrivals(dict.fromkeys(ORDER, .2), {o: {d: 1 for d in ORDER if d != o} for o in ORDER}, 600, 3)
+    plan = {"cycle": 60, "lines": {**{f"O{s}": (i * 20, 20) for i, s in enumerate(ORDER)},
+                                   **{f"R{s}": (i * 20 + 22, 36) for i, s in enumerate(ORDER)}}}
+    result = Ring(site(spread=.2)).run(cyclic(plan, 600), arrivals, 600, 3)
+    entered = sum(len(result["crossings"][f"O{s}"]) for s in ORDER)
+    assert entered + sum(result["unserved"].values()) == sum(map(len, arrivals.values()))
+    assert entered == len(result["trips"]) + result["inside"][-1]
+
+
+def test_cyclic_windows_cover_the_start_of_the_run():
+    windows = cyclic({"cycle": 100, "lines": {"O1": (90, 20)}}, 250)["O1"]
+    assert (-10, 10) in windows and (190, 210) in windows
+
+
+def test_cycle_and_typical_green_come_back_from_repeated_greens():
+    times = [[cycle * 120 + start + step for cycle in range(3) for step in range(0, 20, 2)] for start in (5, 60)]
+    cycle, quality = measure.cycle_length(times)
+    assert cycle == pytest.approx(120, abs=2) and quality > .9
+    start, green = measure.typical_green([(115, 135, True), (236, 257, True), (355, 360, False)], 120)
+    assert start == pytest.approx(115.5) and green == pytest.approx(20.5)
+
+
+def test_balanced_routes_add_up_to_entries_and_exits():
+    tracked = {"1": {"1": 0, "2": 5, "3": 5}, "2": {"1": 4, "2": 0, "3": 1}, "3": {"1": 2, "2": 2, "3": 0}}
+    entries, exits = {"1": 20, "2": 10, "3": 10}, {"1": 14, "2": 13, "3": 13}
+    table = measure.balanced_routes(tracked, entries, exits, ORDER)
+    assert {o: round(sum(row.values())) for o, row in table.items()} == entries
+    assert [round(sum(table[o][d] for o in ORDER)) for d in ORDER] == [14, 13, 13]
+
+
+def test_ring_flow_counts_only_the_inner_lines_a_route_passes():
+    routes = {"1": {"1": 0, "2": 4, "3": 6}, "2": {"1": 3, "2": 0, "3": 0}, "3": dict.fromkeys(ORDER, 0)}
+    assert measure.ring_flow(routes, ORDER) == {"1": 0, "2": 6, "3": 3}
+    assert [measure.hops(ORDER, "1", d) for d in ORDER] == [3, 1, 2]
+
+
+def test_discharge_uses_the_best_sustained_stretch():
+    moments = [(float(t), 0) for t in np.arange(10, 40, .5)] + [(float(t), 0) for t in range(0, 10)]
+    assert measure.discharge(sorted(moments), [(0, 40, True)]) == pytest.approx(2, abs=.07)
+    assert measure.discharge(moments, [(0, 8, True)]) is None
