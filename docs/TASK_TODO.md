@@ -105,7 +105,37 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] **Legislación para contar vehículos en zonas públicas.** Permisos y manejo de datos, por ejemplo si se ven placas o personas.
 - [ ] **Normas de aforo y sistemas viales, mexicanas e internacionales.** Analizarlas y documentar qué piden (duración, intervalos, clases de vehículo, exactitud) y qué cumple hoy el sistema.
 - [ ] **Competencia en México y otros países.** Precios y funciones de cada una, comparadas con las nuestras.
-- [ ] Decidir dónde guardar los resultados: este repositorio es público, y la competencia y los precios no deberían quedar aquí.
+- [ ] Definir el nombre del producto y revisar que no se confunda con Iteris, Inc., empresa de movilidad sin relación con Iteris Tech.
+- [ ] Los resultados se guardan fuera de este repositorio mientras sea público. Primera revisión de competencia hecha el 2026-12-24.
+
+## TODO-074 · Detectar un cuadro sí y otros no `added: 2026-12-24`
+
+**P2 · Idea para después.** Hoy el barrido detecta todos los cuadros y un video de minutos tarda más de una hora. Detectar cada 2 o 3 y dejar que el seguimiento cubra los intermedios bajaría el tiempo casi en esa proporción.
+
+- [ ] Medir sin inferencia nueva: quitar cuadros de las cachés que ya existen y comparar conteos, salidas y rastros perdidos contra la corrida completa y los conteos humanos cerrados.
+- [ ] Separar el resultado de motos y de tráfico rápido, que son los que más pueden perder.
+- [ ] Si conviene, hacerlo opción de `make sweep`, con el valor registrado en la corrida.
+
+## TODO-075 · Simular cambios de semáforos con datos medidos `added: 2026-12-24`
+
+**P1 · Propuesta.** Responder "¿qué pasa si este verde dura 10 s más?" con las entradas, rutas y tiempos medidos. Motor candidato: SUMO (EPL-2.0), con la red tomada de OpenStreetMap.
+
+- [ ] Exportar por entrada: llegadas, ruta, grupo, tiempos de traslado y fases estimadas.
+- [ ] Armar la red del sitio y revisar a mano carriles, sentidos y semáforos.
+- [ ] Reproducir un tramo que no se usó para ajustar. Si los conteos y los tiempos de traslado no se parecen, no se simulan cambios.
+- [ ] Comparar cambios de verde conservando amarillos y tiempo de peatones, con varias semillas y un rango como resultado.
+- [ ] Mostrar antes y después en el visor 3D, siempre con la palabra "simulado".
+
+Necesita más de un ciclo de semáforo y, para filas completas, una toma más amplia (TODO-072).
+
+## TODO-076 · Ambulancias, vehículos oficiales y taxis `added: 2026-12-24`
+
+**P2 · Propuesta.** En tomas altas un auto mide unos 17 píxeles: no se leen letreros ni torretas.
+
+- [ ] Etiqueta manual en la ficha del vehículo, con filtro en el visor y fila en el reporte. No cambia el grupo ni el conteo.
+- [ ] Guardar los recortes de cada etiqueta como ejemplos.
+- [ ] Probar sugerencias por color y tamaño, que confirma una persona.
+- [ ] Entrenar solo con ejemplos suficientes de varios vuelos, separando vuelos completos para evaluar.
 
 ## Ciclo de validación visual del aforo · 2026-12-21
 
