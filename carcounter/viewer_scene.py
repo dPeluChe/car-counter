@@ -13,10 +13,11 @@ import numpy as np
 
 from carcounter import projects
 from carcounter.flight_workspace import require_flight
-from carcounter.road_view import CameraSteady, empty_road
+from carcounter.profile_reference import reference_frame
+from carcounter.road_view import CameraSteady, empty_road, sampled
 from carcounter.viewer_data import JOURNEYS, POSITIONS
 
-VERSION = 2
+VERSION = 3
 SCENE, PHOTO = "escena.json", "calle.jpg"
 STEP = 3
 MOTION_EVERY, PHOTO_VIEWS = 10, 90
@@ -146,7 +147,7 @@ def paint(image, box):
     return np.median(patch.reshape(-1, 3), axis=0) if patch.size else None
 
 
-def _read_video(path, first, count, boxes, report, reference=None):
+def _read_video(path, first, count, boxes, report, reference):
     """({cuadro: matriz}, foto de la calle vacía, {rastro: color}) leyendo el tramo una sola vez, en orden.
 
     Todo queda en las coordenadas de ``reference``, el cuadro donde se trazaron las líneas.
@@ -154,24 +155,12 @@ def _read_video(path, first, count, boxes, report, reference=None):
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise ValueError("no se puede abrir el video para preparar la escena: revisa que el disco esté conectado")
-    capture.set(cv2.CAP_PROP_POS_FRAMES, (reference or first) - 1)
-    ok, image = capture.read()
-    if not ok:
-        capture.release()
-        raise ValueError("no se pudo leer el video del análisis")
-    steady = CameraSteady(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+    steady = CameraSteady(cv2.cvtColor(reference_frame(path, reference), cv2.COLOR_BGR2GRAY))
     capture.set(cv2.CAP_PROP_POS_FRAMES, first - 1)
     keep = set(np.linspace(0, (count - 1) // MOTION_EVERY, PHOTO_VIEWS).astype(int) * MOTION_EVERY)
     motions, views, colors = {}, [], {}
     try:
-        for offset in range(count):
-            if offset % MOTION_EVERY:
-                if not capture.grab():
-                    break
-                continue
-            ok, image = capture.read()
-            if not ok:
-                break
+        for offset, image in sampled(capture, count, MOTION_EVERY):
             motions[offset + 1] = steady.motion(image)
             for track, box in boxes.get(offset + 1, ()):
                 if (tone := paint(image, box)) is not None:

@@ -63,10 +63,10 @@ def _read(folder, filename):
         raise ValueError(f"no existe {folder / filename}") from None
 
 
-def write_json(folder, filename, data):
+def write_json(folder, filename, data, **options):
     target = folder / filename
     temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, **{"indent": 2, **options}) + "\n", encoding="utf-8")
     temporary.replace(target)
 
 

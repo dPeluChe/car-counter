@@ -7,11 +7,11 @@ import math
 
 import numpy as np
 
+from carcounter import viewer_times
+from carcounter.signal_model import following
 from carcounter.street_marks import mark_code, travel_direction
 from carcounter.viewer_scene import positions
-from carcounter.viewer_times import _light, _speeds
 
-SIDE_PX = 3
 CYCLES = np.arange(60, 181, .5)
 SUSTAINED = 10
 EDGE, EDGE_SPAN = 8, 8
@@ -32,35 +32,24 @@ def all_marks(scene, site):
             **{f"R{street}": ring_mark(street, line, site["center"]) for street, line in site["ring"].items()}}
 
 
-def crossings(scene, mark):
-    """[(segundo, vehículo)] del primer paso de cada uno por la línea, en su sentido."""
-    (ax, ay), (bx, by) = mark["line"]
-    long, ahead, found = math.dist((ax, ay), (bx, by)), np.array(travel_direction(mark)), []
-    side = np.array([bx - ax, by - ay]) / long
+def crossings(scene, marks):
+    """{línea: [(segundo, vehículo)]} del primer paso de cada uno por cada línea, en su sentido."""
+    found = {code: [] for code in marks}
     for vehicle in scene["vehicles"]:
         if vehicle.get("parked"):
             continue
-        offset = positions(vehicle) - (ax, ay)
-        along, across = offset @ ahead, offset @ side
-        inside = (across > -SIDE_PX) & (across < long + SIDE_PX)
-        passed = np.flatnonzero((along[:-1] < 0) & (along[1:] >= 0) & inside[1:])
-        if len(passed):
-            found.append(((vehicle["start"] + (passed[0] + 1) * scene["step"]) / scene["fps"], vehicle["id"]))
-    return sorted(found)
-
-
-def greens(scene, marks, meters):
-    """{línea: [(desde, hasta, completo)]} en segundos."""
-    window = max(1, round(scene["fps"] / scene["step"]))
-    seconds, moving = window * scene["step"] / scene["fps"], []
-    for vehicle in scene["vehicles"]:
         points = positions(vehicle)
-        speeds = _speeds(points, window, seconds, meters)
-        if speeds is not None and not vehicle.get("parked"):
-            moving.append((vehicle["start"], points, speeds))
-    fps = scene["fps"]
-    return {code: [(a / fps, b / fps, began and ended) for a, b, state, began, ended in _light(mark, moving, scene, meters)
-                   if state == "green"] for code, mark in marks.items() if code[0] in "OR"}
+        for code, mark in marks.items():
+            if (passed := viewer_times.first_crossing(*viewer_times.beside(mark, points))) is not None:
+                found[code].append(((vehicle["start"] + passed * scene["step"]) / scene["fps"], vehicle["id"]))
+    return {code: sorted(items) for code, items in found.items()}
+
+
+def greens(scene, meters):
+    """{entrada: [(desde, hasta, completo)]} en segundos, los mismos que muestra el visor."""
+    fps, lights = scene["fps"], viewer_times.measure(scene, {"meters_per_pixel": meters})["lights"]
+    return {code: [(a / fps, b / fps, began and ended) for a, b, state, began, ended in phases if state == "green"]
+            for code, phases in lights.items()}
 
 
 def useful(windows, moments, seconds):
@@ -162,36 +151,24 @@ def hops(order, origin, destination):
     return (order.index(destination) - order.index(origin) - 1) % len(order) + 1
 
 
+def passes(order, line, origin, destination):
+    """¿Quien entra por origin y sale por destination cruza la línea interior de esa calle?"""
+    return 0 < (order.index(line) - order.index(origin)) % len(order) < hops(order, origin, destination)
+
+
 def balanced_routes(tracked, entries, exits, ring, order, prior=.3, rounds=300):
     """Destinos que suman lo contado en entradas, salidas y líneas interiores, lo más parecidos a los rastros completos.
 
     Los rastros perdidos sesgan hacia rutas cortas; lo contado dentro del anillo es lo que corrige su largo.
     """
-    size, index = len(order), range(len(order))
+    index = range(len(order))
     table = np.array([[tracked[o][d] + prior * (o != d) for d in order] for o in order], float)
-    passes = np.array([[[0 < (line - o) % size < hops(order, order[o], order[d]) for d in index] for o in index] for line in index])
+    crossed = np.array([[[passes(order, line, o, d) for d in order] for o in order] for line in order])
     rows, columns, inner = (np.array([counts[s] for s in order], float) for counts in (entries, exits, ring))
     columns *= rows.sum() / columns.sum()
     for _ in range(rounds):
         for line in index:
-            table[passes[line]] *= math.sqrt(inner[line] / max(table[passes[line]].sum(), 1e-9))
+            table[crossed[line]] *= math.sqrt(inner[line] / max(table[crossed[line]].sum(), 1e-9))
         table *= columns / np.maximum(table.sum(axis=0), 1e-9)
         table *= (rows / np.maximum(table.sum(axis=1), 1e-9))[:, None]
     return {o: {d: float(table[i, j]) for j, d in enumerate(order)} for i, o in enumerate(order)}
-
-
-def balance(counts, order):
-    """[(siguiente línea interior, esperado, contado)]: anillo + entra - sale debe dar lo que sigue."""
-    return [(f"R{after}", counts[f"R{street}"] + counts[f"O{street}"] - counts[f"D{after}"], counts[f"R{after}"])
-            for street, after in zip(order, order[1:] + order[:1])]
-
-
-def ring_flow(routes, order):
-    """Vehículos que pasan por cada línea interior según los destinos."""
-    flow = dict.fromkeys(order, 0.0)
-    for origin, row in routes.items():
-        start = order.index(origin)
-        for destination, amount in row.items():
-            for step in range(1, hops(order, origin, destination)):
-                flow[order[(start + step) % len(order)]] += amount
-    return flow

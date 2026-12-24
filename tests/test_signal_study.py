@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from carcounter import approach_queues, signal_measure, signal_plans, signal_study
-from scripts import simulate_signals
 
 ORDER, FPS, CENTER = ["1", "2", "3"], 30, (500, 500)
 
@@ -32,23 +31,23 @@ def circling(name, start_angle, degrees, start=1, speed=2.0, **extra):
 
 
 def scene(*vehicles, frames=900):
-    return {"fps": FPS, "frames": frames, "step": 3, "first_frame": 1, "marks": [], "vehicles": list(vehicles)}
+    return {"fps": FPS, "frames": frames, "step": 3, "first_frame": 1, "reference_frame": 1, "marks": [], "vehicles": list(vehicles)}
 
 
 def test_ring_marks_point_with_the_traffic():
     marks = signal_measure.all_marks(scene(), site())
     trip = scene(circling(1, -30, 300))
-    assert [len(signal_measure.crossings(trip, marks[f"R{s}"])) for s in ORDER] == [1, 1, 1]
+    assert [len(signal_measure.crossings(trip, marks)[f"R{s}"]) for s in ORDER] == [1, 1, 1]
     backwards = circling(2, 30, 300)
     path = np.array(backwards["path"]).reshape(-1, 3)[::-1]
     backwards["path"] = path.ravel().tolist()
-    assert signal_measure.crossings(scene(backwards), marks["R1"]) == []
+    assert signal_measure.crossings(scene(backwards), marks)["R1"] == []
 
 
 def test_parked_vehicles_do_not_cross_or_fill_the_ring():
     parked = scene(circling(1, -30, 300, parked=True))
     marks = signal_measure.all_marks(parked, site())
-    assert signal_measure.crossings(parked, marks["R1"]) == []
+    assert signal_measure.crossings(parked, marks)["R1"] == []
     assert sum(part.sum() for part in signal_study.occupancy(parked, site()).values()) == 0
 
 
@@ -63,20 +62,18 @@ def test_axis_distance_starts_at_the_stop_line():
     assert distance.tolist() == [5, 105] and away.tolist() == [3, 0]
 
 
-def test_queue_counts_only_stopped_vehicles_on_the_street():
+def test_queue_counts_the_sure_vehicles_in_sight_on_the_street():
     axis = site()["approaches"]["1"]["axis"]
-    still, away = [axis[0][0] + 20, axis[0][1]], [axis[0][0] + 20, axis[0][1] + 60]
-    rows = [[k / 2, [[*still, .9], [*away, .9], [axis[0][0] + 150 - 8 * k, axis[0][1], .9], [axis[0][0] + 50, axis[0][1], .1]]]
-            for k in range(4)]
-    _, queues = approach_queues.read(rows, site())
-    assert queues["1"][-1][:2].tolist() == [2, 1]
-    assert queues["2"][:, 0].sum() == 0
+    on, away, beyond = [axis[0][0] + 20, axis[0][1]], [axis[0][0] + 20, axis[0][1] + 60], [axis[0][0] + 210, axis[0][1]]
+    moments, queues = approach_queues.read([[0, []], [.5, [[*on, .9], [*away, .9], [*beyond, .9], [axis[0][0] + 50, axis[0][1], .1]]]], site())
+    assert moments.tolist() == [0, .5] and queues["1"].tolist() == [0, 1]
+    assert queues["2"].sum() == 0
 
 
 def test_scan_keeps_the_apparent_size_of_the_sweep():
     assert approach_queues.scale_for([0, 0, 720, 300], 896, [656, 216, 1376, 840], (1920, 1080)) == 896
     assert approach_queues.scale_for([0, 0, 360, 100], 896, [656, 216, 1376, 840], (1920, 1080)) == 448
-    assert all(box[0] >= 0 and box[2] <= 1000 for box in approach_queues.scan_boxes(site(), (1000, 1000)))
+    assert all(box[0] >= 0 and box[2] <= 1000 for box in approach_queues.scan_boxes(site(), (1000, 1000)).values())
 
 
 def test_site_file_must_describe_every_street():
@@ -88,8 +85,8 @@ def test_site_file_must_describe_every_street():
 
 def test_seen_arrivals_add_visible_and_crossed():
     moments = np.arange(0, 20, .5)
-    part = {"moments": moments, "queues": {s: np.zeros((len(moments), 3)) for s in ORDER}, "found": {f"O{s}": [] for s in ORDER}}
-    part["queues"]["1"][:, 0] = 3
+    part = {"moments": moments, "queues": {s: np.zeros(len(moments)) for s in ORDER}, "found": {f"O{s}": [] for s in ORDER}}
+    part["queues"]["1"][:] = 3
     part["found"]["O1"] = [(5.0, 1), (6.0, 2)]
     found = signal_study.seen_arrivals(part, site())
     assert len(found["1"]) == 5 and found["1"][:3] == [0, 0, 0]
@@ -137,14 +134,15 @@ def test_disturbed_model_moves_but_keeps_its_shape():
 
 
 def test_effect_of_the_same_plan_is_zero():
-    result = signal_plans.effect(plan(), plan(), [(model(), needs())] * 3)
-    assert result["percent"] == [0, 0, 0] and result["better"] == 0
+    rows = signal_plans.on_each(plan(), [(model(), needs())] * 3)
+    result = signal_plans.effect(rows, rows)
+    assert result["percent"] == [0, 0, 0] and result["better"] == 0 and result["before"] == result["after"]
 
 
 def test_a_ring_that_empties_and_then_jams_is_not_accepted():
     lines = {f"{kind}{s}": (50, 50.0) for kind in "ORD" for s in ORDER}
-    pieces = [{"lines": lines, "queues": dict.fromkeys(ORDER, (10.0, 10.0, .9)), "ring": ring, "seconds": 120}
-              for ring in ((100.0, 70.0, .9), (100.0, 130.0, .9))]
+    pieces = [{"lines": lines, "queues": dict.fromkeys(ORDER, (10.0, 10.0)), "ring": ring, "seconds": 120}
+              for ring in ((100.0, 70.0), (100.0, 130.0))]
     result = signal_study.verdict(pieces, ORDER)
     assert result["ring"] == (100, 100) and result["checks"]["ring"] == pytest.approx(.3) and not result["accepted"]
 
@@ -161,20 +159,20 @@ def test_plans_are_not_tried_when_a_small_error_changes_the_street(monkeypatch):
 def test_cut_restarts_the_clock_and_marks_incomplete_greens():
     moments = np.arange(0, 60, .5)
     part = {"found": {"O1": [(5.0, 1), (35.0, 2)]}, "greens": {"O1": [(20, 40, True), (45, 55, True)]}, "seconds": 60,
-            "inside": {"1": np.arange(60)}, "moments": moments, "queues": {"1": np.zeros((120, 3))}, "paths": {"1": [(31.0, 40.0)]}}
+            "inside": {"1": np.arange(60)}, "moments": moments, "queues": {"1": np.zeros(120)}, "paths": {"1": [(31.0, 40.0)]}}
     half = signal_study.cut(part, 30, 60)
-    assert half["found"]["O1"] == [(5.0, 2)] and half["counts"]["O1"] == 1
+    assert half["found"]["O1"] == [(5.0, 2)]
     assert half["greens"]["O1"] == [(0, 10, False), (15, 25, True)]
     assert half["inside"]["1"][0] == 30 and half["moments"][0] == 0 and half["paths"]["1"] == [(1.0, 40.0)]
 
 
 def test_verdict_rejects_a_model_that_does_not_look_like_the_street():
     lines = {f"{kind}{s}": (60, 60.0) for kind in "ORD" for s in ORDER}
-    good = {"lines": lines, "queues": dict.fromkeys(ORDER, (10.0, 11.0, .9)), "ring": (80.0, 78.0, .9), "seconds": 120}
+    good = {"lines": lines, "queues": dict.fromkeys(ORDER, (10.0, 11.0)), "ring": (80.0, 78.0), "seconds": 120}
     assert signal_study.verdict([good], ORDER)["accepted"]
     bad = {**good, "lines": {line: (60, 95.0) for line in lines}}
     assert not signal_study.verdict([bad], ORDER)["accepted"]
-    assert not signal_study.verdict([{**good, "ring": (80.0, 50.0, .9)}], ORDER)["accepted"]
+    assert not signal_study.verdict([{**good, "ring": (80.0, 50.0)}], ORDER)["accepted"]
 
 
 def test_geh_uses_hourly_flows():
@@ -202,13 +200,28 @@ def test_scan_returns_positions_in_the_frame_of_the_site(tmp_path):
     assert all(found[0][:2] == pytest.approx([110, 120], abs=1.5) for _, found in rows)
 
 
-def test_simulation_needs_queues_that_cover_the_segment(tmp_path):
-    (tmp_path / "filas").mkdir()
-    approach_queues.save(tmp_path / "filas" / "filas-1-300.json", [[0, []]], 1, 300, "calle.mp4")
+def test_queues_must_cover_the_segment_and_the_streets_as_drawn_today(tmp_path):
+    path, size = approach_queues.target(tmp_path, 1, 300), (1000, 1000)
+    approach_queues.save(path, [[0, []]], 1, 300, "calle.mp4", site(), size)
     wanted = {"first_frame": 1, "frames": 300, "fps": 30}
-    assert simulate_signals.queue_rows(tmp_path, wanted) == [[0, []]]
-    with pytest.raises(ValueError, match="make queues"):
-        simulate_signals.queue_rows(tmp_path, {**wanted, "frames": 900})
+    assert approach_queues.load(tmp_path, wanted, site()) == [[0, []]]
+    with pytest.raises(ValueError, match="no hay filas medidas"):
+        approach_queues.load(tmp_path, {**wanted, "frames": 900}, site())
+    moved = site()
+    moved["approaches"]["1"] = {**moved["approaches"]["1"], "half_width": [10, 90]}
+    for other in (moved, site(frame=50)):
+        with pytest.raises(ValueError, match="otro trazo"):
+            approach_queues.load(tmp_path, wanted, other)
+
+
+def test_the_check_needs_three_cycles_and_takes_the_worst_split(monkeypatch):
+    monkeypatch.setattr(signal_study, "cycle", lambda part, order: 100)
+    monkeypatch.setattr(signal_study, "held_out", lambda part, site, folds: folds)
+    monkeypatch.setattr(signal_study, "verdict", lambda folds, order: {"accepted": folds == 3, "checks": {"flows": folds / 10}})
+    result = signal_study.check({"seconds": 296}, site())
+    assert not result["accepted"] and result["splits"] == [{"flows": .3}, {"flows": .4}]
+    with pytest.raises(ValueError, match="3 ciclos"):
+        signal_study.check({"seconds": 250}, site())
 
 
 def test_scene_from_another_frame_is_rejected():

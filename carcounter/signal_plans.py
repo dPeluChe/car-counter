@@ -6,8 +6,8 @@ anillo recibe lo que cada entrada no usa. Método y límites en docs/GUIDES/SIGN
 import numpy as np
 
 from carcounter import signal_measure as measure
-from carcounter.signal_model import Ring, cyclic
-from carcounter.signal_study import _draw, exam, seen_arrivals
+from carcounter.signal_model import Ring, cyclic, draw
+from carcounter.signal_study import cycle, exam
 
 WARM_UP, HORIZON = 360, 2160
 SHORTEST, RING_SHORTEST = 12, 25
@@ -15,17 +15,13 @@ JITTER = 3.0
 TRIES = 8
 
 
-def current_plan(parts, order, edges=None):
-    """Ciclo y verde típico de cada entrada en los tramos medidos."""
-    moments = [[moment for moment, _ in part["found"][f"O{street}"]] for part in parts for street in order]
-    cycle, quality = measure.cycle_length(moments)
-    entries = {}
-    for street in order:
-        windows = [window for part in parts for window in part["greens"][f"O{street}"]]
-        entries[street] = measure.typical_green(windows, cycle)
-        if entries[street] is None:
-            raise ValueError(f"no se vio ningún verde en la entrada {street}")
-    return {"cycle": cycle, "entries": entries, "edges": edges}, quality
+def current_plan(part, order, edges):
+    """Ciclo y verde típico de cada entrada en el tramo medido."""
+    length = cycle(part, order)
+    entries = {street: measure.typical_green(part["greens"][f"O{street}"], length) for street in order}
+    if dark := [street for street, green in entries.items() if green is None]:
+        raise ValueError(f"no se vio ningún verde en la entrada {', '.join(dark)}")
+    return {"cycle": length, "entries": entries, "edges": edges}
 
 
 def lines(plan):
@@ -42,12 +38,12 @@ def valid(plan):
     return all(green >= (SHORTEST if line[0] == "O" else RING_SHORTEST) for line, (_, green) in lines(plan)["lines"].items())
 
 
-def demand(parts, site, cycle):
+def demand(part, length):
     """{calle: (vehículos por segundo, momentos del ciclo en que llegan)}."""
-    seconds, result = sum(part["seconds"] for part in parts), {}
-    for street in site["order"]:
-        moments = [moment for part in parts for moment in seen_arrivals(part, site)[street] if moment > 0]
-        result[street] = (len(moments) / seconds, np.array(moments) % cycle)
+    result = {}
+    for street, moments in part["arrivals"].items():
+        moments = np.array([moment for moment in moments if moment > 0])
+        result[street] = (len(moments) / part["seconds"], moments % length)
     return result
 
 
@@ -58,26 +54,20 @@ def arrivals(needs, routes, order, cycle, seconds, seed):
         amount = rng.poisson(rate * seconds)
         moments = rng.integers(0, int(np.ceil(seconds / cycle)), amount) * cycle + rng.choice(phases, amount) + rng.normal(0, JITTER, amount)
         moments = np.sort(np.clip(moments, 0, seconds))
-        result[street] = list(zip(moments.tolist(), _draw(rng, routes[street], order, amount)))
+        result[street] = list(zip(moments.tolist(), draw(rng, routes[street], order, amount)))
     return result
 
 
-def evaluate(plan, model, needs, seeds, base_cycle=None):
-    """Promedios por vehículo después del arranque; el tiempo incluye la fila y el recorrido hasta la salida."""
+def evaluate(plan, model, needs, seeds):
+    """Promedios después del arranque: segundos por vehículo, con fila y recorrido hasta la salida, y espera en cada entrada."""
     order, windows, rows = model["order"], cyclic(lines(plan), HORIZON), []
     for seed in seeds:
-        coming = arrivals(needs, model["routes"], order, base_cycle or plan["cycle"], HORIZON, seed)
-        run = Ring(model).run(windows, coming, HORIZON, seed)
-        served = sum(moment >= WARM_UP for street in order for moment in run["crossings"][f"D{street}"])
-        waiting = {line: queue[WARM_UP:] for line, queue in run["queues"].items()}
-        entries = sum(waiting[f"O{street}"] for street in order)
-        hours = served / (HORIZON - WARM_UP) * 3600
-        rows.append({"seconds": float((entries + run["inside"][WARM_UP:]).sum() / max(served, 1)), "per_hour": hours,
-                     "entry_queue": float(entries.mean()), "ring": float(run["inside"][WARM_UP:].mean()),
-                     "left": sum(run["unserved"].values()),
-                     **{f"wait_{s}": float(waiting[f"O{s}"].sum() / max(1, sum(m >= WARM_UP for m in run["crossings"][f"O{s}"])))
-                        for s in order},
-                     **{f"longest_{s}": float(np.percentile(waiting[f"O{s}"], 95)) for s in order}})
+        run = Ring(model).run(windows, arrivals(needs, model["routes"], order, plan["cycle"], HORIZON, seed), HORIZON, seed)
+        served = {line: sum(moment >= WARM_UP for moment in moments) for line, moments in run["crossings"].items()}
+        waiting = {street: queue[WARM_UP:] for street, queue in run["queues"].items()}
+        total = sum(waiting.values()) + run["inside"][WARM_UP:]
+        rows.append({"seconds": float(total.sum() / max(sum(served[f"D{s}"] for s in order), 1)), "left": sum(run["unserved"].values()),
+                     **{f"wait_{s}": float(waiting[s].sum() / max(1, served[f"O{s}"])) for s in order}})
     return {key: float(np.mean([row[key] for row in rows])) for key in rows[0]}
 
 
@@ -104,17 +94,17 @@ def improve(plan, cases, seeds, rounds=150, seed=0, moves=(8, 12)):
     return best, score
 
 
-def effect(plan, base, cases, seed=1000):
-    """Cambio contra el plan actual en cada caso posible, con llegadas que la búsqueda no usó."""
-    rows = []
-    for index, (model, needs) in enumerate(cases):
-        before, after = (evaluate(item, model, needs, [seed + index], base["cycle"]) for item in (base, plan))
-        rows.append({key: (before[key], after[key]) for key in before})
-    seconds = np.array([row["seconds"] for row in rows])
-    percent = 100 * (seconds[:, 1] / seconds[:, 0] - 1)
+def on_each(plan, cases, seed=1000):
+    """El plan en cada versión de la calle, con llegadas que la búsqueda no usó."""
+    return [evaluate(plan, model, needs, [seed + index]) for index, (model, needs) in enumerate(cases)]
+
+
+def effect(before, after):
+    """Cambio entre dos planes medidos en las mismas versiones de la calle."""
+    first, second = (np.array([row["seconds"] for row in rows]) for rows in (before, after))
+    percent = 100 * (second / first - 1)
     return {"percent": [float(value) for value in np.percentile(percent, (10, 50, 90))], "better": float(np.mean(percent < 0)),
-            "before": {key: float(np.mean([row[key][0] for row in rows])) for key in rows[0]},
-            "after": {key: float(np.mean([row[key][1] for row in rows])) for key in rows[0]}}
+            **{name: {key: float(np.mean([row[key] for row in rows])) for key in rows[0]} for name, rows in (("before", before), ("after", after))}}
 
 
 def plausible(part, site, model, needs, amount):

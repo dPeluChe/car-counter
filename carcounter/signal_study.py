@@ -7,10 +7,10 @@ import math
 
 import numpy as np
 
-from carcounter import approach_queues, projects
+from carcounter import approach_queues, projects, viewer_scene
 from carcounter import signal_measure as measure
 from carcounter.flight_workspace import require_flight
-from carcounter.signal_model import Ring
+from carcounter.signal_model import Ring, draw, following
 from carcounter.viewer_scene import positions
 
 SITE_FILE = "semaforos.json"
@@ -21,6 +21,7 @@ SKIP = 15
 GEH_LIMIT, FLOWS_OK = 5, .85
 QUEUE_CARS, QUEUE_SHARE, QUEUES_OK = 3, .25, .8
 RING_OK = .15
+CYCLES = 3
 NEEDED = ("frame", "meters_per_pixel", "center", "order", "ring_lanes", "ring", "lanes", "tail", "approaches")
 
 
@@ -37,16 +38,12 @@ def checked_site(site):
     return site
 
 
-def load_site(ref, root=None):
-    folder, _ = projects.load(require_flight(ref), root)
+def load_site(ref):
+    folder, _ = projects.load(require_flight(ref))
     try:
         return checked_site(json.loads((folder / SITE_FILE).read_text(encoding="utf-8")))
     except FileNotFoundError:
         raise ValueError(f"el vuelo no tiene {SITE_FILE}: descríbelo como dice docs/GUIDES/SIGNAL_SIMULATION.md") from None
-
-
-def following(order):
-    return dict(zip(order, order[1:] + order[:1]))
 
 
 def occupancy(scene, site):
@@ -73,23 +70,27 @@ def occupancy(scene, site):
     return inside
 
 
-def measured(scene, site, queue_rows):
+def measured(scene, site, rows):
     """Todo lo que se compara con el modelo en un tramo del video."""
-    if scene.get("reference_frame", scene["first_frame"]) != site["frame"]:
+    if scene["reference_frame"] != site["frame"]:
         raise ValueError(f"{SITE_FILE} se trazó en el cuadro {site['frame']} y la escena usa otro: deben ser el mismo")
-    marks = measure.all_marks(scene, site)
-    found = {code: measure.crossings(scene, mark) for code, mark in marks.items()}
+    found = measure.crossings(scene, measure.all_marks(scene, site))
     seconds, first = scene["frames"] / scene["fps"], (scene["first_frame"] - 1) / scene["fps"]
-    moments, queues = approach_queues.read(queue_rows, site)
-    within = (moments >= first) & (moments < first + seconds)
-    if within.sum() < seconds:
+    moments, queues = approach_queues.read([row for row in rows if first <= row[0] < first + seconds], site)
+    if len(moments) < seconds:
         raise ValueError("las filas medidas no cubren el tramo: corre make queues con el mismo tramo")
-    greens = {code: measure.useful(windows, found[code], seconds) if code[0] == "O" else windows
-              for code, windows in measure.greens(scene, marks, site["meters_per_pixel"]).items()}
-    return {"found": found, "greens": greens, "seconds": seconds,
-            "counts": {code: len(items) for code, items in found.items()}, "inside": occupancy(scene, site),
-            "moments": moments[within] - first, "queues": {street: table[within] for street, table in queues.items()},
-            "paths": sector_paths(scene, found, site["order"], site["meters_per_pixel"])}
+    greens = {code: measure.useful(windows, found[code], seconds)
+              for code, windows in measure.greens(scene, site["meters_per_pixel"]).items()}
+    part = {"found": found, "greens": greens, "seconds": seconds, "inside": occupancy(scene, site), "moments": moments - first,
+            "queues": queues, "paths": sector_paths(scene, found, site["order"], site["meters_per_pixel"])}
+    return {**part, "arrivals": seen_arrivals(part, site), "seen": seen_queues(part)}
+
+
+def load_part(ref, run):
+    """(tramo medido, sitio, carpeta de la corrida)."""
+    site, folder = load_site(ref), viewer_scene.run_folder(ref, run)
+    scene = json.loads((viewer_scene.prepare(ref, run) / viewer_scene.SCENE).read_text(encoding="utf-8"))
+    return measured(scene, site, approach_queues.load(projects.load(ref)[0], scene, site)), site, folder
 
 
 def sector_paths(scene, found, order, meters):
@@ -115,15 +116,16 @@ def cut(part, start, end):
     found = {code: moved(items) for code, items in part["found"].items()}
     lights = {code: [(max(a, start) - start, min(b, end) - start, complete and a >= start and b <= end)
                      for a, b, complete in windows if b > start and a < end] for code, windows in part["greens"].items()}
-    return {"found": found, "greens": lights, "seconds": end - start, "counts": {code: len(items) for code, items in found.items()},
-            "inside": {s: values[int(start):int(end)] for s, values in part["inside"].items()}, "moments": part["moments"][within] - start,
-            "queues": {s: table[within] for s, table in part["queues"].items()}, "paths": {s: moved(items) for s, items in part["paths"].items()}}
+    return {"found": found, "greens": lights, "seconds": end - start, "moments": part["moments"][within] - start,
+            "inside": {s: values[int(start):int(end)] for s, values in part["inside"].items()},
+            "queues": {s: values[within] for s, values in part["queues"].items()},
+            "paths": {s: moved(items) for s, items in part["paths"].items()}}
 
 
 def calibrate(parts, site):
     """Modelo con lo medido en uno o varios tramos; nada se ajusta para que el resultado se parezca."""
     order, after = site["order"], following(site["order"])
-    counts = {code: sum(part["counts"][code] for part in parts) for code in parts[0]["counts"]}
+    counts = {code: sum(len(part["found"][code]) for part in parts) for code in parts[0]["found"]}
     tracked = {o: {d: 0 for d in order} for o in order}
     for part in parts:
         for origin, row in measure.tracked_routes(part["found"], order).items():
@@ -131,7 +133,7 @@ def calibrate(parts, site):
                 tracked[origin][destination] += amount
     routes = measure.balanced_routes(tracked, *({s: counts[kind + s] for s in order} for kind in "ODR"), order)
     rates = {s: [rate / site["lanes"][s] for part in parts for rate in measure.discharge(
-        part["found"][f"O{s}"], part["greens"][f"O{s}"], part["moments"], part["queues"][s][:, 0], site["lanes"][s])] for s in order}
+        part["found"][f"O{s}"], part["greens"][f"O{s}"], part["moments"], part["queues"][s], site["lanes"][s])] for s in order}
     if not any(rates.values()):
         raise ValueError("no hay ningún verde con fila durante 10 s: usa un tramo más largo")
     lane = float(np.median(sum(rates.values(), [])))
@@ -153,11 +155,10 @@ def calibrate(parts, site):
     fullest = {s: max(part["inside"][s].max() for part in parts) for s in order}
     spacing = max(SPACING_FLOOR, min(paths[s] * site["ring_lanes"] / fullest[s] for s in order))
     for street in order:
+        here = _joined(parts, f"R{street}", f"O{street}")
         for key, line in (("join", f"R{after[street]}"), ("leave", f"D{after[street]}")):
-            pairs = [_shifted(part, f"R{street}", at) + _shifted(part, f"O{street}", at) for at, part in enumerate(parts)]
-            ends = [_shifted(part, line, at) for at, part in enumerate(parts)]
-            onward = [_shifted(part, f"R{after[street]}", at) for at, part in enumerate(parts)] if key == "leave" else None
-            model[key][street] = measure.travel(sum(pairs, []), sum(ends, []), onward and sum(onward, []))
+            onward = _joined(parts, f"R{after[street]}") if key == "leave" else None
+            model[key][street] = measure.travel(here, _joined(parts, line), onward)
             if model[key][street] is None:
                 raise ValueError(f"muy pocos autos con rastro completo hasta {line}: usa un tramo más largo")
         model["room"][street] = paths[street] * site["ring_lanes"] / spacing
@@ -175,9 +176,9 @@ def _ring_edges(parts, street):
     return measure.ring_edges(ring, windows)
 
 
-def _shifted(part, line, at):
-    """Cruces con el vehículo identificado también por tramo: los números se repiten entre análisis."""
-    return [(moment, (at, vehicle)) for moment, vehicle in part["found"][line]]
+def _joined(parts, *lines):
+    """Cruces de todas las partes; cada vehículo lleva el número de la suya porque su reloj empieza de nuevo."""
+    return [(moment, (at, vehicle)) for at, part in enumerate(parts) for line in lines for moment, vehicle in part["found"][line]]
 
 
 def seen_windows(part, order, edges):
@@ -198,7 +199,7 @@ def seen_arrivals(part, site):
     """{calle: [segundo en que cada auto llegaría a la línea]}: los que están a la vista más los que ya cruzaron."""
     result = {}
     for street in site["order"]:
-        visible = part["queues"][street][:, 0]
+        visible = part["queues"][street]
         smooth = np.convolve(np.pad(visible, SMOOTH // 2, mode="edge"), np.full(SMOOTH, 1 / SMOOTH), "valid")
         crossed = np.searchsorted([moment for moment, _ in part["found"][f"O{street}"]], part["moments"])
         total = smooth + crossed
@@ -213,47 +214,49 @@ def _lead(site, street):
     return site["approaches"][street]["reach"] * site["meters_per_pixel"] / FREE_SPEED
 
 
-def _draw(rng, row, order, amount):
-    share = np.array([row[street] for street in order])
-    return [str(name) for name in rng.choice(order, amount, p=share / share.sum())]
+def seen_queues(part):
+    """{calle: autos a la vista antes de la línea en cada segundo}; NaN donde no se midió."""
+    whole, second = int(part["seconds"]), part["moments"].astype(int)
+    second, inside = second[second < whole], second < whole
+    counted = np.bincount(second, minlength=whole)
+    return {street: np.where(counted, np.bincount(second, visible[inside], whole) / np.maximum(counted, 1), np.nan)
+            for street, visible in part["queues"].items()}
 
 
-def replay(part, model, site, seed=0):
-    """El tramo en el modelo, con las luces y llegadas que se vieron; los destinos se sortean."""
+def replay(part, model, site, seed=0, end=math.inf):
+    """El tramo en el modelo hasta el segundo end, con las luces y llegadas que se vieron; los destinos se sortean."""
     rng, order = np.random.default_rng(seed), site["order"]
-    arrivals = {s: list(zip(moments, _draw(rng, model["routes"][s], order, len(moments))))
-                for s, moments in seen_arrivals(part, site).items()}
+    arrivals = {s: list(zip(moments, draw(rng, model["routes"][s], order, len(moments)))) for s, moments in part["arrivals"].items()}
     inside = {}
     for street in order:
-        passing = dict.fromkeys(order, 0.0)
-        for origin, row in model["routes"].items():
-            for destination, amount in row.items():
-                if (order.index(street) - order.index(origin)) % len(order) < measure.hops(order, origin, destination):
-                    passing[destination] += amount
-        inside[street] = _draw(rng, passing, order, int(round(part["inside"][street][:3].mean())))
-    run = Ring(model).run(seen_windows(part, order, model["edges"]), arrivals, part["seconds"], seed, inside)
-    clock = np.arange(int(part["seconds"]))
-    for street in order:
-        moments = np.sort([moment for moment, _ in arrivals[street]])
-        coming = np.searchsorted(moments, clock + _lead(site, street), "right") - np.searchsorted(moments, clock, "right")
-        run["queues"][f"V{street}"] = run["queues"][f"O{street}"][:len(clock)] + coming
+        passing = {d: sum(row[d] for origin, row in model["routes"].items()
+                          if street == origin or measure.passes(order, street, origin, d)) for d in order}
+        inside[street] = draw(rng, passing, order, int(round(part["inside"][street][:3].mean())))
+    clock = np.arange(min(int(part["seconds"]), math.ceil(min(end, part["seconds"]))))
+    run = Ring(model).run(seen_windows(part, order, model["edges"]), arrivals, len(clock), seed, inside)
+    # A la vista está la fila más quienes vienen hacia ella: lo mismo que cuenta el video
+    for street, moments in part["arrivals"].items():
+        moments = np.sort(moments)
+        run["queues"][street] += np.searchsorted(moments, clock + _lead(site, street), "right") - np.searchsorted(moments, clock, "right")
     return run
 
 
-def comparison(part, runs, order, start=SKIP, end=None):
-    """{lines: {línea: (contado, modelo)}, queues: {calle: autos a la vista antes de la línea (media real, media modelo, correlación)}, ring: igual, seconds}."""
-    end = part["seconds"] if end is None else end
-    lines = {f"{kind}{street}": (sum(start <= moment < end for moment, _ in part["found"][f"{kind}{street}"]),
-                                 float(np.mean([sum(start <= moment < end for moment in run["crossings"][f"{kind}{street}"]) for run in runs])))
-             for kind in "ORD" for street in order}
-    whole, second, seen = int(part["seconds"]), part["moments"].astype(int), slice(int(start), int(end))
-    queues = {}
-    for street in order:
-        table = part["queues"][street][:, 0]
-        real = np.array([table[second == at].mean() if (second == at).any() else np.nan for at in range(whole)])
-        queues[street] = _likeness(real, np.mean([run["queues"][f"V{street}"][:whole] for run in runs], axis=0), seen)
-    ring = _likeness(sum(part["inside"].values()), np.mean([run["inside"][:whole] for run in runs], axis=0), seen)
-    return {"lines": lines, "queues": queues, "ring": ring, "seconds": end - start}
+def comparison(part, runs, order, start=SKIP, end=math.inf):
+    """{lines: {línea: (contado, modelo)}, queues: {calle: autos a la vista (video, modelo)}, ring: igual, seconds}."""
+    end = min(end, part["seconds"])
+    span = slice(int(start), int(end))
+
+    def between(moments):
+        return sum(start <= moment < end for moment in moments)
+
+    def average(real, modelled):
+        real, modelled = real[span], np.mean([values[span] for values in modelled], axis=0)
+        known = ~np.isnan(real)
+        return float(real[known].mean()), float(modelled[known].mean())
+    lines = {code: (between(moment for moment, _ in items), float(np.mean([between(run["crossings"][code]) for run in runs])))
+             for code, items in part["found"].items()}
+    return {"lines": lines, "queues": {s: average(part["seen"][s], [run["queues"][s] for run in runs]) for s in order},
+            "ring": average(sum(part["inside"].values()), [run["inside"] for run in runs]), "seconds": end - start}
 
 
 def geh(counted, modelled, seconds):
@@ -272,13 +275,27 @@ def held_out(part, site, folds, seeds=range(24)):
     results = []
     for index, (start, end) in enumerate(zip(edges, edges[1:])):
         model = calibrate([other for at, other in enumerate(pieces) if at != index], site)
-        results.append(comparison(part, [replay(part, model, site, seed) for seed in seeds], site["order"], max(start, SKIP), end))
+        results.append(comparison(part, [replay(part, model, site, seed, end) for seed in seeds], site["order"], max(start, SKIP), end))
     return results
 
 
-def exam(part, model, site, seeds=range(8)):
-    """El modelo contra un tramo completo que no se usó para medirlo."""
+def exam(part, model, site, seeds):
+    """El modelo contra un tramo completo, de corrido."""
     return verdict([comparison(part, [replay(part, model, site, seed) for seed in seeds], site["order"])], site["order"])
+
+
+def cycle(part, order):
+    return measure.cycle_length([[moment for moment, _ in part["found"][f"O{street}"]] for street in order])[0]
+
+
+def check(part, site):
+    """El peor veredicto de dos particiones: con una sola el modelo puede cumplir por suerte."""
+    folds = int(part["seconds"] / cycle(part, site["order"]) + .1)
+    if folds < CYCLES:
+        raise ValueError(f"hacen falta {CYCLES} ciclos completos: dos para medir y uno para comprobar")
+    verdicts = [verdict(held_out(part, site, parts), site["order"]) for parts in (folds, folds + 1)]
+    worst = min(verdicts, key=lambda found: (found["accepted"], found["checks"]["flows"]))
+    return {**worst, "splits": [found["checks"] for found in verdicts]}
 
 
 def verdict(results, order):
@@ -294,12 +311,3 @@ def verdict(results, order):
               "ring": float(np.mean([abs(result["ring"][1] / result["ring"][0] - 1) for result in results]))}
     return {"accepted": checks["flows"] >= FLOWS_OK and checks["queues"] >= QUEUES_OK and checks["ring"] <= RING_OK,
             "checks": checks, "lines": totals, "geh": flows, "queues": queues, "ring": ring}
-
-
-def _likeness(real, modelled, seen):
-    size = min(len(real), len(modelled))
-    real, modelled = real[:size][seen], modelled[:size][seen]
-    known = ~np.isnan(real)
-    real, modelled = real[known], modelled[known]
-    related = float(np.corrcoef(real, modelled)[0, 1]) if real.std() and modelled.std() else None
-    return float(real.mean()), float(modelled.mean()), related

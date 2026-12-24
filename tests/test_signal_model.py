@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from carcounter import signal_measure as measure
-from carcounter.signal_model import Ring, cyclic, poisson_arrivals
+from carcounter.signal_model import Ring, cyclic
+from carcounter.signal_plans import arrivals as random_arrivals
 
 ORDER = ["1", "2", "3"]
 
@@ -23,7 +24,7 @@ def test_free_trip_takes_the_measured_times():
     result = Ring(site()).run(always(), {"1": [(10, "3")]}, 60)
     assert result["crossings"]["O1"] == [10]
     assert result["crossings"]["R2"] == [15]
-    assert result["trips"] == [(10, 19, "3")]
+    assert result["crossings"]["D3"] == [19]
 
 
 def test_queue_waits_for_green_and_leaves_at_the_measured_rate():
@@ -50,13 +51,14 @@ def test_long_ring_queue_also_blocks_the_exit():
 
 
 def test_vehicles_are_never_lost_or_invented():
-    arrivals = poisson_arrivals(dict.fromkeys(ORDER, .2), {o: {d: 1 for d in ORDER if d != o} for o in ORDER}, 600, 3)
+    routes = {o: {d: int(d != o) for d in ORDER} for o in ORDER}
+    arrivals = random_arrivals({s: (.2, np.arange(60)) for s in ORDER}, routes, ORDER, 60, 600, 3)
     plan = {"cycle": 60, "lines": {**{f"O{s}": (i * 20, 20) for i, s in enumerate(ORDER)},
                                    **{f"R{s}": (i * 20 + 22, 36) for i, s in enumerate(ORDER)}}}
     result = Ring(site(spread=.2)).run(cyclic(plan, 600), arrivals, 600, 3)
     entered = sum(len(result["crossings"][f"O{s}"]) for s in ORDER)
     assert entered + sum(result["unserved"].values()) == sum(map(len, arrivals.values()))
-    assert entered == len(result["trips"]) + result["inside"][-1]
+    assert entered == sum(len(result["crossings"][f"D{s}"]) for s in ORDER) + result["inside"][-1]
 
 
 def test_cyclic_windows_cover_the_start_of_the_run():
@@ -72,20 +74,25 @@ def test_cycle_and_typical_green_come_back_from_repeated_greens():
     assert start == pytest.approx(115.5) and green == pytest.approx(20.5)
 
 
+def ring_flow(routes):
+    return {line: sum(amount for o, row in routes.items() for d, amount in row.items() if measure.passes(ORDER, line, o, d))
+            for line in ORDER}
+
+
 def test_balanced_routes_recover_the_long_trips_that_lost_their_track():
     real = {"1": {"1": 0, "2": 10, "3": 30}, "2": {"1": 25, "2": 0, "3": 10}, "3": {"1": 10, "2": 20, "3": 0}}
     tracked = {"1": {"1": 0, "2": 9, "3": 12}, "2": {"1": 9, "2": 0, "3": 9}, "3": {"1": 9, "2": 8, "3": 0}}
     entries, exits = {o: sum(row.values()) for o, row in real.items()}, {d: sum(real[o][d] for o in ORDER) for d in ORDER}
-    ring = measure.ring_flow(real, ORDER)
+    ring = ring_flow(real)
     table = measure.balanced_routes(tracked, entries, exits, ring, ORDER)
     assert {o: round(sum(row.values())) for o, row in table.items()} == entries
     assert {d: round(sum(table[o][d] for o in ORDER)) for d in ORDER} == exits
-    assert measure.ring_flow(table, ORDER) == pytest.approx(ring, abs=1)
+    assert ring_flow(table) == pytest.approx(ring, abs=1)
 
 
-def test_ring_flow_counts_only_the_inner_lines_a_route_passes():
+def test_a_route_passes_only_the_inner_lines_on_its_way():
     routes = {"1": {"1": 0, "2": 4, "3": 6}, "2": {"1": 3, "2": 0, "3": 0}, "3": dict.fromkeys(ORDER, 0)}
-    assert measure.ring_flow(routes, ORDER) == {"1": 0, "2": 6, "3": 3}
+    assert ring_flow(routes) == {"1": 0, "2": 6, "3": 3}
     assert [measure.hops(ORDER, "1", d) for d in ORDER] == [3, 1, 2]
 
 

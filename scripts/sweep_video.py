@@ -21,7 +21,7 @@ from carcounter.detection import detect_objects
 from carcounter.detection_cache import DetectionCacheWriter, cache_signature
 from carcounter.device import detect_device
 from carcounter.drawing import format_time
-from carcounter.flight_workspace import flight_video, require_flight
+from carcounter.flight_workspace import flight_video, require_flight, video_segment
 from carcounter.geometry import inference_roi
 from carcounter.runtime import load_detector, load_sahi, resolve_runtime_config
 from carcounter.street_marks import base_config
@@ -60,15 +60,7 @@ def plan(args, root=None):
     folder, flight = projects.load(require_flight(args.project), root)
     cfg = resolve_runtime_config(base_config(args.project, root), MODEL_ARGS)
     cfg["video_path"] = flight_video(args.project, root=root)
-    capture = cv2.VideoCapture(cfg["video_path"])
-    total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if capture.isOpened() else 0
-    capture.release()
-    if total < 1:
-        raise ValueError("no se puede abrir el video: revisa que el disco esté conectado")
-    if not 1 <= args.start_frame <= total or (args.max_frames is not None and args.max_frames < 1):
-        raise ValueError(f"el tramo debe quedar dentro de los {total} cuadros del video")
-    rest = total - args.start_frame + 1
-    frames = min(rest, args.max_frames or rest)
+    frames, total, _ = video_segment(cfg["video_path"], args.start_frame, args.max_frames)
     name = args.name or ("completo" if frames == total else f"tramo-{args.start_frame}-{args.start_frame + frames - 1}")
     if not projects.valid_name(name):
         raise ValueError(f"nombre de caché inválido: {name!r}")

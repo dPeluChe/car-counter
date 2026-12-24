@@ -118,7 +118,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 ## TODO-075 · Simular cambios de semáforos con datos medidos `added: 2026-12-24`
 
-**P1 · Herramienta lista; el modelo aún no se acepta.** Reproduce los flujos en video que no vio, pero no los autos acumulados, y por eso no propone cambios ([validación](GUIDES/SIGNAL_SIMULATION.md#validación)). Método, criterios de aceptación y límites en [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md). SUMO se probó y se descartó para este tipo de glorieta; la razón está en la guía.
+**P1 · Herramienta lista; el modelo aún no se acepta.** Reproduce los flujos en video que no vio, pero no los autos acumulados, y por eso no propone cambios ([informe](RESEARCH/SIGNAL_SIMULATION_2026_12_24.md)). Método, criterios de aceptación y límites en [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md). SUMO se probó y se descartó para este tipo de glorieta; la razón está en el informe.
 
 - [x] Medir filas de cada calle más allá del área de conteo (`make queues`).
 - [x] Modelo de filas con ritmo, tiempos, cupo, destinos y llegadas medidos (`carcounter/signal_model.py`, `signal_measure.py`, `signal_study.py`).
@@ -128,6 +128,7 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 - [ ] Revisión humana de las líneas interiores, carriles y ejes de calle en `semaforos.json`.
 - [ ] Marcar líneas interiores y ejes en `make mark`, en vez de escribir el archivo a mano.
 - [ ] Comparar los verdes estimados con el programa real del controlador y agregar los tiempos de peatones.
+- [ ] Al describir el segundo sitio, pasar a `semaforos.json` los valores que hoy son fijos: verdes mínimos, velocidad libre y márgenes en píxeles.
 - [ ] Mostrar antes y después en el visor 3D, siempre con la palabra "simulado".
 
 ## TODO-076 · Ambulancias, vehículos oficiales y taxis `added: 2026-12-24`

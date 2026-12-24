@@ -1,4 +1,4 @@
-"""Filas de las calles más allá del área de conteo: detección de dos cuadros por segundo y vehículos detenidos.
+"""Filas de las calles más allá del área de conteo: detección de dos cuadros por segundo y autos a la vista.
 
 Cada calle se describe en ``semaforos.json``: eje desde la línea de alto hacia atrás, medio ancho y alcance.
 Método y límites en docs/GUIDES/SIGNAL_SIMULATION.md.
@@ -9,23 +9,25 @@ import math
 import cv2
 import numpy as np
 
-from carcounter.road_view import CameraSteady
-from carcounter.viewer_times import STOPPED
+from carcounter import projects
+from carcounter.profile_reference import reference_frame
+from carcounter.road_view import CameraSteady, sampled
 
+VERSION, FOLDER = 2, "filas"
 EVERY = .5
 MARGIN, CONFIDENCE = 40, .25
 WIDEN = 200
 
 
+def _around(info, margin, size):
+    """[x1, y1, x2, y2] de una calle con su ancho y un margen, dentro de la imagen."""
+    points, margin = np.array(info["axis"], float), margin + max(info["half_width"])
+    return [int(v) for v in (*np.maximum(points.min(axis=0) - margin, 0), *np.minimum(points.max(axis=0) + margin, size))]
+
+
 def scan_boxes(site, size):
-    """Recorte de cada calle, para detectar a la misma escala que el conteo."""
-    boxes = []
-    for street in site["order"]:
-        points = np.array(site["approaches"][street]["axis"], float)
-        margin = MARGIN + max(site["approaches"][street]["half_width"])
-        low, high = np.maximum(points.min(axis=0) - margin, 0), np.minimum(points.max(axis=0) + margin, size)
-        boxes.append([int(v) for v in (*low, *high)])
-    return boxes
+    """{calle: recorte}, para detectar a la misma escala que el conteo."""
+    return {street: _around(site["approaches"][street], MARGIN, size) for street in site["order"]}
 
 
 def scale_for(box, imgsz, roi, size):
@@ -35,33 +37,17 @@ def scale_for(box, imgsz, roi, size):
     return math.ceil(ratio * max(box[2] - box[0], box[3] - box[1]) / 32) * 32
 
 
-def _steady(capture, frame):
-    """Compensador de cámara respecto al cuadro donde se trazó el sitio."""
-    capture.set(cv2.CAP_PROP_POS_FRAMES, frame - 1)
-    ok, reference = capture.read()
-    if not ok:
-        raise ValueError("no se pudo leer el video: revisa que el disco esté conectado")
-    return CameraSteady(cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY))
-
-
 def scan(video, site, detect, first, count, report=lambda _done, _total: None):
     """[(segundo del video, [[x, y, confianza]])] con las posiciones en el cuadro de referencia del sitio."""
     capture = cv2.VideoCapture(str(video))
     if not capture.isOpened():
         raise ValueError("no se puede abrir el video: revisa que el disco esté conectado")
     try:
-        fps, size = capture.get(cv2.CAP_PROP_FPS), (int(capture.get(3)), int(capture.get(4)))
-        steady, boxes = _steady(capture, site["frame"]), scan_boxes(site, size)
+        fps, boxes = capture.get(cv2.CAP_PROP_FPS), scan_boxes(site, (int(capture.get(3)), int(capture.get(4)))).values()
+        steady = CameraSteady(cv2.cvtColor(reference_frame(video, site["frame"]), cv2.COLOR_BGR2GRAY))
         capture.set(cv2.CAP_PROP_POS_FRAMES, first - 1)
-        step, rows = max(1, round(fps * EVERY)), []
-        for offset in range(count):
-            if offset % step:
-                if not capture.grab():
-                    break
-                continue
-            ok, image = capture.read()
-            if not ok:
-                break
+        rows = []
+        for offset, image in sampled(capture, count, max(1, round(fps * EVERY))):
             motion, found = steady.motion(image), []
             for box in boxes:
                 for item in detect(image, box):
@@ -91,29 +77,47 @@ def along(points, axis):
 
 
 def read(rows, site):
-    """(segundos, {calle: [[vehículos, detenidos, metros de fila]]}); detenido = casi en el mismo lugar que medio segundo antes."""
-    seconds = np.array([row[0] for row in rows])
-    still_px = STOPPED / 3.6 * EVERY / site["meters_per_pixel"]
-    result = {}
-    for street in site["order"]:
-        info, before, table = site["approaches"][street], None, []
-        near, far = info["half_width"]
-        for _, found in rows:
-            points = np.array([item[:2] for item in found if item[2] >= CONFIDENCE], float).reshape(-1, 2)
-            distance, away = along(points, info["axis"]) if len(points) else (np.zeros(0), np.zeros(0))
-            inside = (away < near + (far - near) * np.minimum(distance / WIDEN, 1)) & (distance > 0) & (distance < info["reach"])
-            points, distance = points[inside], distance[inside]
-            still = np.zeros(len(points), bool)
-            if before is not None and len(points) and len(before):
-                still = np.hypot(*(points[:, None] - before[None]).transpose(2, 0, 1)).min(axis=1) < still_px
-            tail = np.percentile(distance[still], 95) * site["meters_per_pixel"] if still.sum() > 1 else 0
-            table.append((len(points), int(still.sum()), float(tail)))
-            before = points
-        result[street] = np.array(table, float)
-    return seconds, result
+    """(segundos, {calle: autos a la vista antes de la línea en cada cuadro medido})."""
+    counts = {street: np.zeros(len(rows)) for street in site["order"]}
+    for index, (_, found) in enumerate(rows):
+        points = np.array([item[:2] for item in found if item[2] >= CONFIDENCE], float).reshape(-1, 2)
+        for street, info in site["approaches"].items():
+            if len(points):
+                (distance, away), (near, far) = along(points, info["axis"]), info["half_width"]
+                wide = near + (far - near) * np.minimum(distance / WIDEN, 1)
+                counts[street][index] = ((away < wide) & (distance > 0) & (distance < info["reach"])).sum()
+    return np.array([row[0] for row in rows]), counts
 
 
-def save(path, rows, first, count, video):
+def target(folder, first, count):
+    return folder / FOLDER / f"{FOLDER}-{first}-{first + count - 1}.json"
+
+
+def save(path, rows, first, count, video, site, size):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"version": 1, "video": video, "first_frame": first, "frames": count, "rows": rows},
-                               separators=(",", ":")), encoding="utf-8")
+    projects.write_json(path.parent, path.name, {
+        "version": VERSION, "video": video, "first_frame": first, "frames": count, "every": EVERY, "site_frame": site["frame"],
+        "size": size, "boxes": scan_boxes(site, size), "rows": rows}, indent=None, separators=(",", ":"))
+
+
+def _covers(data, site):
+    """¿Se midió en el cuadro del sitio y los recortes incluyen las calles como están trazadas hoy?"""
+    if data["version"] != VERSION or data["site_frame"] != site["frame"] or set(data["boxes"]) != set(site["order"]):
+        return False
+    today = {street: _around(info, 0, data["size"]) for street, info in site["approaches"].items()}
+    return all(old[0] <= new[0] and old[1] <= new[1] and old[2] >= new[2] and old[3] >= new[3]
+               for old, new in ((data["boxes"][street], box) for street, box in today.items()))
+
+
+def load(folder, scene, site):
+    """Filas que cubren el tramo de la escena, medidas sobre el trazo actual de las calles."""
+    first, last, stale = scene["first_frame"], scene["first_frame"] + scene["frames"] - 1, []
+    for path in sorted((folder / FOLDER).glob(f"{FOLDER}-*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["first_frame"] <= first and data["first_frame"] + data["frames"] - 1 >= last - scene["fps"]:
+            if _covers(data, site):
+                return data["rows"]
+            stale.append(path.name)
+    if stale:
+        raise ValueError(f"{', '.join(stale)}: se midió con otro trazo de las calles; bórralo y corre make queues")
+    raise ValueError(f"no hay filas medidas de los cuadros {first} a {last}: corre make queues")

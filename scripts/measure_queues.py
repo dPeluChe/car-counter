@@ -8,12 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import cv2
-
 from carcounter import approach_queues, projects
 from carcounter.detection import detect_objects
 from carcounter.device import detect_device
-from carcounter.flight_workspace import flight_video, require_flight
+from carcounter.drawing import format_time
+from carcounter.flight_workspace import flight_video, require_flight, video_segment
 from carcounter.runtime import load_detector, resolve_runtime_config
 from carcounter.signal_study import load_site
 from carcounter.street_marks import base_config
@@ -34,14 +33,8 @@ def main(argv=None):
     try:
         folder, _ = projects.load(require_flight(args.project))
         site, video = load_site(args.project), flight_video(args.project)
-        capture = cv2.VideoCapture(video)
-        total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-        size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-        capture.release()
-        if total < 1 or not 1 <= args.start_frame <= total:
-            raise ValueError("no se puede abrir el video en ese cuadro: revisa el tramo y que el disco esté conectado")
-        count = min(total - args.start_frame + 1, args.max_frames or total)
-        target = folder / "filas" / f"filas-{args.start_frame}-{args.start_frame + count - 1}.json"
+        count, _, size = video_segment(video, args.start_frame, args.max_frames)
+        target = approach_queues.target(folder, args.start_frame, count)
         if target.exists():
             raise ValueError(f"ya existe {target.name}: bórralo para repetir la medición")
         cfg = resolve_runtime_config(base_config(args.project), MODEL_ARGS)
@@ -59,7 +52,7 @@ def main(argv=None):
     def report(done, whole):
         if time.time() - shown[0] > 10:
             shown[0] = time.time()
-            print(f"{100 * done / whole:.0f}%  faltan {(shown[0] - began) * (whole - done) / done / 60:.0f} min", flush=True)
+            print(f"{100 * done / whole:.0f}%  faltan {format_time((shown[0] - began) * (whole - done) / done)}", flush=True)
 
     print(f"{count} cuadros en {description}", flush=True)
     try:
@@ -67,7 +60,7 @@ def main(argv=None):
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    approach_queues.save(target, rows, args.start_frame, count, Path(video).name)
+    approach_queues.save(target, rows, args.start_frame, count, Path(video).name, site, size)
     print(target)
     return 0
 
