@@ -15,7 +15,8 @@ SIDE_PX = 3
 CYCLES = np.arange(60, 181, .5)
 SUSTAINED = 10
 EDGE, EDGE_SPAN = 8, 8
-MIN_CROSSINGS = 6
+MIN_CROSSINGS, MIN_TRIPS = 6, 5
+FREE_SHARE = 30
 
 
 def ring_mark(street, line, center):
@@ -131,11 +132,17 @@ def ring_edges(ring, windows):
     return best([end for _, end, complete in windows if complete], True), best([start for start, _, complete in windows if complete], False)
 
 
-def travel(first, second, share=30):
-    """Segundos entre dos líneas, sin contar a quienes hicieron fila: percentil bajo de los que cruzaron ambas."""
-    arrival = {vehicle: moment for moment, vehicle in second}
-    taken = [arrival[vehicle] - moment for moment, vehicle in first if arrival.get(vehicle, -1) > moment]
-    return (float(np.percentile(taken, share)), len(taken)) if len(taken) >= 5 else (None, len(taken))
+def travel(first, second, passing=None):
+    """Segundos entre dos líneas. Hacia una luz, percentil bajo para no contar la fila; hacia una salida, la media de quienes salieron directo.
+
+    passing: cruces de la línea del anillo que sigue a esa salida; quien la cruzó antes de salir dio otra vuelta.
+    """
+    arrival, onward = {vehicle: moment for moment, vehicle in second}, {vehicle: moment for moment, vehicle in passing or ()}
+    taken = [arrival[vehicle] - moment for moment, vehicle in first
+             if arrival.get(vehicle, -1) > moment and not moment < onward.get(vehicle, -1) < arrival[vehicle]]
+    if len(taken) < MIN_TRIPS:
+        return None
+    return float(np.percentile(taken, FREE_SHARE) if passing is None else np.mean(taken))
 
 
 def tracked_routes(found, order):

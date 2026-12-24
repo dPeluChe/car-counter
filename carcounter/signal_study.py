@@ -156,7 +156,8 @@ def calibrate(parts, site):
         for key, line in (("join", f"R{after[street]}"), ("leave", f"D{after[street]}")):
             pairs = [_shifted(part, f"R{street}", at) + _shifted(part, f"O{street}", at) for at, part in enumerate(parts)]
             ends = [_shifted(part, line, at) for at, part in enumerate(parts)]
-            model[key][street] = measure.travel(sum(pairs, []), sum(ends, []))[0]
+            onward = [_shifted(part, f"R{after[street]}", at) for at, part in enumerate(parts)] if key == "leave" else None
+            model[key][street] = measure.travel(sum(pairs, []), sum(ends, []), onward and sum(onward, []))
             if model[key][street] is None:
                 raise ValueError(f"muy pocos autos con rastro completo hasta {line}: usa un tramo más largo")
         model["room"][street] = paths[street] * site["ring_lanes"] / spacing
@@ -261,7 +262,7 @@ def geh(counted, modelled, seconds):
     return math.sqrt(2 * (first - second) ** 2 / (first + second)) if first + second else 0.0
 
 
-def held_out(part, site, folds, seeds=range(8)):
+def held_out(part, site, folds, seeds=range(24)):
     """Predice cada parte con un modelo calibrado solo con las demás.
 
     Se simula el video de corrido: empezar en cada parte obligaría a inventar el destino de los que ya circulan.
@@ -289,7 +290,8 @@ def verdict(results, order):
     near = {s: abs(model - real) <= max(QUEUE_CARS, QUEUE_SHARE * real) for s, (real, model) in queues.items()}
     ring = tuple(float(np.mean([result["ring"][side] for result in results])) for side in (0, 1))
     checks = {"flows": float(np.mean([value < GEH_LIMIT for value in flows.values()])), "queues": float(np.mean(list(near.values()))),
-              "ring": abs(ring[1] / ring[0] - 1)}
+              # Parte por parte: vaciarse en un ciclo y atascarse en otro no se compensa
+              "ring": float(np.mean([abs(result["ring"][1] / result["ring"][0] - 1) for result in results]))}
     return {"accepted": checks["flows"] >= FLOWS_OK and checks["queues"] >= QUEUES_OK and checks["ring"] <= RING_OK,
             "checks": checks, "lines": totals, "geh": flows, "queues": queues, "ring": ring}
 

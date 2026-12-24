@@ -118,12 +118,13 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 ## TODO-075 · Simular cambios de semáforos con datos medidos `added: 2026-12-24`
 
-**P1 · Primera versión.** Método, criterios de aceptación y límites en [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md). SUMO se probó y se descartó para este tipo de glorieta; la razón está en la guía.
+**P1 · Herramienta lista; el modelo aún no se acepta.** Reproduce los flujos en video que no vio, pero no los autos acumulados, y por eso no propone cambios ([validación](GUIDES/SIGNAL_SIMULATION.md#validación)). Método, criterios de aceptación y límites en [SIGNAL_SIMULATION.md](GUIDES/SIGNAL_SIMULATION.md). SUMO se probó y se descartó para este tipo de glorieta; la razón está en la guía.
 
 - [x] Medir filas de cada calle más allá del área de conteo (`make queues`).
 - [x] Modelo de filas con ritmo, tiempos, cupo, destinos y llegadas medidos (`carcounter/signal_model.py`, `signal_measure.py`, `signal_study.py`).
 - [x] Predecir cada ciclo sin haberlo usado para medir; si no se parece, no se prueban cambios (`make simulate`).
 - [x] Cambios de verde con el mismo ciclo, varias versiones posibles de la calle y un rango como resultado.
+- [ ] Medir con más ciclos: el vuelo completo (cerca de 6) cuando se cierre el conteo humano pendiente, y otro vuelo del mismo lugar como prueba independiente.
 - [ ] Revisión humana de las líneas interiores, carriles y ejes de calle en `semaforos.json`.
 - [ ] Marcar líneas interiores y ejes en `make mark`, en vez de escribir el archivo a mano.
 - [ ] Comparar los verdes estimados con el programa real del controlador y agregar los tiempos de peatones.

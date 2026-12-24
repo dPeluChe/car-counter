@@ -7,11 +7,12 @@ import numpy as np
 
 from carcounter import signal_measure as measure
 from carcounter.signal_model import Ring, cyclic
-from carcounter.signal_study import _draw, seen_arrivals
+from carcounter.signal_study import _draw, exam, seen_arrivals
 
 WARM_UP, HORIZON = 360, 2160
 SHORTEST, RING_SHORTEST = 12, 25
 JITTER = 3.0
+TRIES = 8
 
 
 def current_plan(parts, order, edges=None):
@@ -114,6 +115,19 @@ def effect(plan, base, cases, seed=1000):
     return {"percent": [float(value) for value in np.percentile(percent, (10, 50, 90))], "better": float(np.mean(percent < 0)),
             "before": {key: float(np.mean([row[key][0] for row in rows])) for key in rows[0]},
             "after": {key: float(np.mean([row[key][1] for row in rows])) for key in rows[0]}}
+
+
+def plausible(part, site, model, needs, amount):
+    """Versiones alteradas de la calle que, con los verdes de hoy, también reproducen el video."""
+    found = []
+    for seed in range(TRIES * amount):
+        version = disturbed(model, needs, seed)
+        if exam(part, version[0], site, range(4))["accepted"]:
+            found.append(version)
+            if len(found) == amount:
+                return found
+    raise ValueError(f"solo {len(found)} de {TRIES * amount} versiones de la calle reproducen el video: "
+                     "un error normal de medición ya cambia el resultado; hace falta un video más largo")
 
 
 def disturbed(model, needs, seed):

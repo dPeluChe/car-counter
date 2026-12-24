@@ -141,6 +141,23 @@ def test_effect_of_the_same_plan_is_zero():
     assert result["percent"] == [0, 0, 0] and result["better"] == 0
 
 
+def test_a_ring_that_empties_and_then_jams_is_not_accepted():
+    lines = {f"{kind}{s}": (50, 50.0) for kind in "ORD" for s in ORDER}
+    pieces = [{"lines": lines, "queues": dict.fromkeys(ORDER, (10.0, 10.0, .9)), "ring": ring, "seconds": 120}
+              for ring in ((100.0, 70.0, .9), (100.0, 130.0, .9))]
+    result = signal_study.verdict(pieces, ORDER)
+    assert result["ring"] == (100, 100) and result["checks"]["ring"] == pytest.approx(.3) and not result["accepted"]
+
+
+def test_plans_are_not_tried_when_a_small_error_changes_the_street(monkeypatch):
+    monkeypatch.setattr(signal_plans, "disturbed", lambda model, needs, seed: (seed, needs))
+    monkeypatch.setattr(signal_plans, "exam", lambda part, model, site, seeds: {"accepted": model % 4 == 0})
+    assert signal_plans.plausible(None, None, None, "demanda", 3) == [(0, "demanda"), (4, "demanda"), (8, "demanda")]
+    monkeypatch.setattr(signal_plans, "exam", lambda part, model, site, seeds: {"accepted": model == 5})
+    with pytest.raises(ValueError, match="solo 1 de 24"):
+        signal_plans.plausible(None, None, None, "demanda", 3)
+
+
 def test_cut_restarts_the_clock_and_marks_incomplete_greens():
     moments = np.arange(0, 60, .5)
     part = {"found": {"O1": [(5.0, 1), (35.0, 2)]}, "greens": {"O1": [(20, 40, True), (45, 55, True)]}, "seconds": 60,
