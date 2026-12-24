@@ -13,7 +13,8 @@ from carcounter.viewer_times import _light, _speeds
 
 SIDE_PX = 3
 CYCLES = np.arange(60, 181, .5)
-SUSTAINED = 15
+SUSTAINED = 10
+EDGE, EDGE_SPAN = 8, 8
 MIN_CROSSINGS = 6
 
 
@@ -81,14 +82,34 @@ def typical_green(windows, cycle):
     return (middle + float(np.median(shift))) % cycle, float(np.median([b - a for a, b in whole]))
 
 
-def discharge(moments, windows):
-    """Vehículos por segundo en los mejores 15 s seguidos de cada verde: la fila saliendo sin estorbo."""
-    moments, rates = np.array([m for m, _ in moments]), []
+def discharge(moments, windows, seen, visible, lanes):
+    """[vehículos por segundo de cada verde] mientras quedaba al menos un auto por carril esperando.
+
+    El verde estimado empieza con el primer cruce, así que no hay arranque que descontar.
+    """
+    moments, rates = np.array([moment for moment, _ in moments]), []
     for start, end, _ in windows:
+        empty = seen[(seen >= start) & (seen < end) & (visible < lanes)]
+        end = empty[0] if len(empty) else end
         if end - start >= SUSTAINED:
-            begins = np.arange(start, end - SUSTAINED + .5, .5)
-            rates.append(max(((moments >= low) & (moments < low + SUSTAINED)).sum() for low in begins) / SUSTAINED)
-    return float(np.median(rates)) if rates else None
+            rates.append(float(((moments >= start) & (moments < end)).sum() / (end - start)))
+    return rates
+
+
+def ring_edges(ring, windows):
+    """(abre, cierra): segundos entre el fin del verde de la entrada y el arranque del anillo, y entre el inicio y su paro.
+
+    Es el corte que mejor separa los cruces del anillo de los segundos sin cruces, juntando todos los verdes.
+    """
+    ring, shifts = np.array([moment for moment, _ in ring]), np.arange(-EDGE, EDGE + .5, .5)
+
+    def best(edges, forward):
+        def score(shift):
+            return sum(((ring >= edge + shift) & (ring < edge + shift + EDGE_SPAN)).sum()
+                       - ((ring >= edge + shift - EDGE_SPAN) & (ring < edge + shift)).sum() for edge in edges)
+        scores = np.array([score(shift) for shift in shifts]) * (1 if forward else -1)
+        return float(np.median(shifts[scores == scores.max()])) if len(edges) else 0.0
+    return best([end for _, end, complete in windows if complete], True), best([start for start, _, complete in windows if complete], False)
 
 
 def travel(first, second, share=30):

@@ -60,7 +60,7 @@ def one_effect(job):
 
 def try_plans(part, site, model, rounds, workers):
     order = site["order"]
-    base, quality = signal_plans.current_plan([part], order)
+    base, quality = signal_plans.current_plan([part], order, model["edges"])
     needs = signal_plans.demand([part], site, base["cycle"])
     cases = [signal_plans.disturbed(model, needs, seed) for seed in range(CASES)]
     training = [(model, needs), *(signal_plans.disturbed(model, needs, 500 + seed) for seed in range(TRAINING))]

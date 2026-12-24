@@ -17,7 +17,6 @@ SITE_FILE = "semaforos.json"
 FREE_SPEED = 9.0
 SPACING_FLOOR = 5.5
 SMOOTH = 9
-GAPS = (3.0, 1.0)
 GEH_LIMIT, FLOWS_OK = 5, .85
 QUEUE_CARS, QUEUE_SHARE, QUEUES_OK = 3, .25, .8
 RING_OK = .15
@@ -63,7 +62,7 @@ def occupancy(scene, site):
             continue
         points = positions(vehicle)
         moments = (vehicle["start"] + np.arange(len(points)) * scene["step"]) / scene["fps"]
-        whole = np.arange(math.ceil(moments[0]), min(seconds, int(moments[-1]) + 1))
+        whole = np.arange(int(moments[0]), min(seconds, int(moments[-1]) + 1))
         x, y = (np.interp(whole, moments, points[:, axis]) - center[axis] for axis in (0, 1))
         away, angle = np.hypot(x, y), np.degrees(np.arctan2(-y, x)) % 360
         on_ring = (away > min(radii) - 8) & (away < max(radii))
@@ -128,13 +127,16 @@ def calibrate(parts, site):
             for destination, amount in row.items():
                 tracked[origin][destination] += amount
     routes = measure.balanced_routes(tracked, {s: counts[f"O{s}"] for s in order}, {s: counts[f"D{s}"] for s in order}, order)
-    rates = [rate / site["lanes"][street] for part in parts for street in order
-             if (rate := measure.discharge(part["found"][f"O{street}"], part["greens"][f"O{street}"]))]
-    if not rates:
-        raise ValueError("no hay ningún verde completo de 15 s: usa un tramo más largo")
-    lane = float(np.median(rates))
+    rates = {s: [rate / site["lanes"][s] for part in parts for rate in measure.discharge(
+        part["found"][f"O{s}"], part["greens"][f"O{s}"], part["moments"], part["queues"][s][:, 0], site["lanes"][s])] for s in order}
+    if not any(rates.values()):
+        raise ValueError("no hay ningún verde con fila durante 10 s: usa un tramo más largo")
+    lane = float(np.median(sum(rates.values(), [])))
+    # Con pocos verdes por calle, el ritmo común cuenta como uno más
+    own = {s: float(np.mean([lane, *rates[s]])) for s in order}
     model = {"order": order, "spread": .15, "lane_flow": lane, "routes": routes, "join": {}, "leave": {}, "room": {}, "store": {},
-             "flow": {**{f"O{s}": lane * site["lanes"][s] for s in order}, **{f"R{s}": lane * site["ring_lanes"] for s in order}}}
+             "edges": {s: _ring_edges(parts, s) for s in order},
+             "flow": {**{f"O{s}": own[s] * site["lanes"][s] for s in order}, **{f"R{s}": lane * site["ring_lanes"] for s in order}}}
     paths = {s: float(np.median([meters for part in parts for _, meters in part["paths"][s]])) for s in order}
     fullest = {s: max(part["inside"][s].max() for part in parts) for s in order}
     spacing = max(SPACING_FLOOR, min(paths[s] * site["ring_lanes"] / fullest[s] for s in order))
@@ -150,21 +152,32 @@ def calibrate(parts, site):
     return {**model, "spacing": spacing}
 
 
+def _ring_edges(parts, street):
+    """Los tramos se ponen uno tras otro para juntar todos sus verdes."""
+    ring, windows, clock = [], [], 0.0
+    for part in parts:
+        ring += [(moment + clock, vehicle) for moment, vehicle in part["found"][f"R{street}"]]
+        windows += [(start + clock, end + clock, complete) for start, end, complete in part["greens"][f"O{street}"]]
+        clock += part["seconds"] + 60
+    return measure.ring_edges(ring, windows)
+
+
 def _shifted(part, line, at):
     """Cruces con el vehículo identificado también por tramo: los números se repiten entre análisis."""
     return [(moment, (at, vehicle)) for moment, vehicle in part["found"][line]]
 
 
-def seen_windows(part, order, gaps=GAPS):
+def seen_windows(part, order, edges):
     """Verdes que ocurrieron: el de cada entrada y, para el anillo, lo que queda entre uno y otro."""
     windows = {}
     for street in order:
+        opens, closes = edges[street]
         windows[f"O{street}"], ring, last = [], [], -math.inf
         for start, end, _ in part["greens"][f"O{street}"]:
             windows[f"O{street}"].append((start, end))
-            ring.append((last + gaps[0], start - gaps[1]))
+            ring.append((last + opens, start + closes))
             last = end
-        windows[f"R{street}"] = [*ring, (last + gaps[0], math.inf)]
+        windows[f"R{street}"] = [*ring, (last + opens, math.inf)]
     return windows
 
 
@@ -201,7 +214,7 @@ def replay(part, model, site, seed=0):
                 if (order.index(street) - order.index(origin)) % len(order) < measure.hops(order, origin, destination):
                     passing[destination] += amount
         inside[street] = _draw(rng, passing, order, int(round(part["inside"][street][:3].mean())))
-    return Ring(model).run(seen_windows(part, order), arrivals, part["seconds"], seed, inside)
+    return Ring(model).run(seen_windows(part, order, model["edges"]), arrivals, part["seconds"], seed, inside)
 
 
 def comparison(part, runs, order, skip=15):

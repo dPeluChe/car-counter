@@ -86,7 +86,15 @@ def test_ring_flow_counts_only_the_inner_lines_a_route_passes():
     assert [measure.hops(ORDER, "1", d) for d in ORDER] == [3, 1, 2]
 
 
-def test_discharge_uses_the_best_sustained_stretch():
-    moments = [(float(t), 0) for t in np.arange(10, 40, .5)] + [(float(t), 0) for t in range(0, 10)]
-    assert measure.discharge(sorted(moments), [(0, 40, True)]) == pytest.approx(2, abs=.07)
-    assert measure.discharge(moments, [(0, 8, True)]) is None
+def test_discharge_is_measured_while_there_is_a_queue():
+    seen = np.arange(0, 60, .5)
+    waiting = np.where(seen < 32, 9, 0)
+    moments = [(float(t), 0) for t in np.arange(10, 32, .5)] + [(40.0, 0)]
+    assert measure.discharge(moments, [(10, 50, True)], seen, waiting, 2) == [2.0]
+    assert measure.discharge(moments, [(10, 18, True)], seen, waiting, 2) == []
+
+
+def test_ring_edges_find_when_the_ring_stops_and_starts():
+    ring = [(float(t), 0) for t in np.arange(0, 180, .5) if not (33 <= t % 90 < 58)]
+    assert measure.ring_edges(ring, [(30, 60, True), (120, 150, True)]) == (-2, 3)
+    assert measure.ring_edges(ring, []) == (0, 0)

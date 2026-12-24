@@ -1,20 +1,20 @@
 """Qué pasa si cambian los verdes: plan actual, cambios de una entrada, mejor reparto y su incertidumbre.
 
-Un plan es {"cycle": s, "entries": {calle: (inicio, verde)}}; el anillo recibe lo que queda de cada
-entrada menos el despeje medido. Método y límites en docs/GUIDES/SIGNAL_SIMULATION.md.
+Un plan es {"cycle": s, "entries": {calle: (inicio, verde)}, "edges": desfase medido del anillo}; el
+anillo recibe lo que cada entrada no usa. Método y límites en docs/GUIDES/SIGNAL_SIMULATION.md.
 """
 import numpy as np
 
 from carcounter import signal_measure as measure
 from carcounter.signal_model import Ring, cyclic
-from carcounter.signal_study import GAPS, _draw, seen_arrivals
+from carcounter.signal_study import _draw, seen_arrivals
 
 WARM_UP, HORIZON = 360, 2160
 SHORTEST, RING_SHORTEST = 12, 25
 JITTER = 3.0
 
 
-def current_plan(parts, order):
+def current_plan(parts, order, edges=None):
     """Ciclo y verde típico de cada entrada en los tramos medidos."""
     moments = [[moment for moment, _ in part["found"][f"O{street}"]] for part in parts for street in order]
     cycle, quality = measure.cycle_length(moments)
@@ -24,19 +24,21 @@ def current_plan(parts, order):
         entries[street] = measure.typical_green(windows, cycle)
         if entries[street] is None:
             raise ValueError(f"no se vio ningún verde en la entrada {street}")
-    return {"cycle": cycle, "entries": entries}, quality
+    return {"cycle": cycle, "entries": entries, "edges": edges}, quality
 
 
-def lines(plan, gaps=GAPS):
+def lines(plan):
+    """El anillo se detiene y arranca con el mismo desfase medido respecto a su entrada."""
     result = {}
     for street, (start, green) in plan["entries"].items():
+        opens, closes = plan["edges"][street]
         result[f"O{street}"] = (start, green)
-        result[f"R{street}"] = ((start + green + gaps[0]) % plan["cycle"], plan["cycle"] - green - sum(gaps))
+        result[f"R{street}"] = ((start + green + opens) % plan["cycle"], plan["cycle"] - green - opens + closes)
     return {"cycle": plan["cycle"], "lines": result}
 
 
-def valid(plan, gaps=GAPS):
-    return all(green >= SHORTEST and plan["cycle"] - green - sum(gaps) >= RING_SHORTEST for _, green in plan["entries"].values())
+def valid(plan):
+    return all(green >= (SHORTEST if line[0] == "O" else RING_SHORTEST) for line, (_, green) in lines(plan)["lines"].items())
 
 
 def demand(parts, site, cycle):

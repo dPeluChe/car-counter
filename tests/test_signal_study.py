@@ -54,7 +54,7 @@ def test_parked_vehicles_do_not_cross_or_fill_the_ring():
 
 def test_occupancy_puts_each_vehicle_in_its_section():
     inside = signal_study.occupancy(scene(circling(1, 10, 230, speed=.77)), site())
-    assert inside["1"][5] == 1 and inside["2"][5] == 0
+    assert inside["1"][0] == 1 and inside["1"][5] == 1 and inside["2"][5] == 0
     assert inside["2"][25] == 1 and inside["1"][25] == 0
 
 
@@ -97,7 +97,7 @@ def test_seen_arrivals_add_visible_and_crossed():
 
 
 def plan():
-    return {"cycle": 100, "entries": {s: (i * 30, 30) for i, s in enumerate(ORDER)}}
+    return {"cycle": 100, "entries": {s: (i * 30, 30) for i, s in enumerate(ORDER)}, "edges": dict.fromkeys(ORDER, (3, -1))}
 
 
 def model(**changes):

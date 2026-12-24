@@ -29,9 +29,9 @@ Coordenadas en píxeles del cuadro donde se marcaron las calles. Las claves de c
 |---|---|
 | Cruces | Primer paso de cada vehículo por las líneas O, D y R (interior), en su sentido |
 | Verdes de entrada | Igual que en el visor: [SPEED_AND_SIGNALS.md](SPEED_AND_SIGNALS.md#semáforos-estimados) |
-| Verdes del anillo | Lo que queda entre dos verdes de su entrada, menos 3 s antes y 1 s después |
+| Verdes del anillo | Lo que queda entre dos verdes de su entrada, con el desfase medido en cada calle: el corte que mejor separa los cruces del anillo de los segundos sin cruces |
 | Ciclo | El que mejor junta los cruces de todas las entradas al doblar el tiempo sobre sí mismo |
-| Ritmo por carril | Mejor racha de 15 s de cada verde de entrada; se usa la mediana de todas |
+| Ritmo por carril | Cruces por segundo de cada verde de entrada, mientras quede al menos un auto por carril esperando; cada entrada promedia los suyos con la mediana de todas, y el anillo usa esa mediana |
 | Tiempos entre líneas | Percentil 30 de quienes cruzaron ambas, para no incluir la fila |
 | Destinos | Rutas vistas, compensadas por los rastros perdidos y ajustadas para sumar lo que entró y salió por cada calle |
 | Cupo de cada tramo | Metros recorridos × carriles ÷ espacio por auto en el tramo más lleno que se vio |
