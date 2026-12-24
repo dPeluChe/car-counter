@@ -97,6 +97,16 @@ Decisión del responsable: primero ordenar carpetas, salidas y documentos; despu
 
 **Cierre:** un video completo se detecta en el equipo remoto y se cuenta en la máquina local sin pasos manuales intermedios, con las diferencias entre equipos medidas.
 
+## TODO-073 · Investigación legal, normativa y de mercado `added: 2026-12-24`
+
+**P2 · Para después; notas del usuario, sin empezar.** Cada tema se documenta con fuentes oficiales, fecha de consulta y enlace. Lo legal es para entender y preparar preguntas, no sustituye a un abogado.
+
+- [ ] **Legislación para grabar.** Tomas de video en vía pública y de elementos públicos, incluido el vuelo de drones.
+- [ ] **Legislación para contar vehículos en zonas públicas.** Permisos y manejo de datos, por ejemplo si se ven placas o personas.
+- [ ] **Normas de aforo y sistemas viales, mexicanas e internacionales.** Analizarlas y documentar qué piden (duración, intervalos, clases de vehículo, exactitud) y qué cumple hoy el sistema.
+- [ ] **Competencia en México y otros países.** Precios y funciones de cada una, comparadas con las nuestras.
+- [ ] Decidir dónde guardar los resultados: este repositorio es público, y la competencia y los precios no deberían quedar aquí.
+
 ## Ciclo de validación visual del aforo · 2026-12-21
 
 **Primera entrega para el operador.** Desde la interfaz, elegir una entrada y un intervalo, contar sobre el video limpio y comprobar cada diferencia con el sistema. Empezar con ligeros de Oeste. Conservar la [validación independiente](GUIDES/INDEPENDENT_VALIDATION.md) y el tramo reservado. Mantener estables detector, tracker y reglas de recuperación durante la medición.
