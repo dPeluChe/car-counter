@@ -4,6 +4,16 @@
 
 Las tareas sin `added:` son heredadas, de fecha desconocida.
 
+## Auditoría 25 dic 2026 `added: 2026-12-25`
+
+Salió de una auditoría de solo lectura: no se arregló nada, y las líneas son del estado de ese día.
+
+- [ ] **BUG-31 · Una corrida sin resultados deja los conteos de la anterior.** Si no hay datos, `export_tracks_csv` y `export_od_matrix_csv` regresan sin escribir (`carcounter/export.py:110-126`). `make run` y `make run-full` escriben siempre en la misma carpeta (`Makefile:90-98`), y las dos demos aéreas también para el CSV de tracks: `results.json` sale con 0 rutas y al lado queda `od_matrix.csv` con los números viejos. Reproducido llamando las dos funciones con un CSV previo. `make analyze` no lo sufre: usa carpeta nueva. Arreglo: escribir siempre el encabezado, como ya hace `export_od_by_group_csv`. Listo cuando: una prueba exporta datos vacíos sobre un CSV previo y solo queda el encabezado.
+- [ ] **K-2 · Con SAHI, un modelo con clases en mayúscula da 0 detecciones sin error.** `carcounter/detector.py:128` usa el nombre de la clase tal cual y `carcounter/detection.py:65` descarta lo que no esté en la lista en minúsculas; los otros detectores sí normalizan. Medido con objetos simulados: "car" da 1 detección y "Car" da 0. El modelo por defecto no se ve afectado; uno propio sí, y el barrido se marca como completo. Arreglo: `.strip().lower()` en esa línea. Listo cuando: una prueba con "Car" devuelve la misma detección que con "car".
+- [ ] **T-1 · Nada corre las pruebas antes de un push.** El repo no tiene CI ni una comprobación local, y `make test-fast` tarda unos 15 s (una corrida registrada). Arreglo: declararlo en `.repokit.yml` para que corra en cada push. Listo cuando: un push con una prueba en rojo se rechaza.
+- [ ] **T-2 · `make test-fast` puede pedir muchos más hilos que núcleos.** Abre 4 procesos (`scripts/run_tests.py:24`) y cada uno deja a OpenCV usar todos los núcleos; solo `scripts/count_cars.py` lo limita. Arreglo: 2 procesos por defecto y un `tests/conftest.py` con `cv2.setNumThreads(1)`. Listo cuando: la suite pasa igual y se anota el tiempo antes y después.
+- [ ] **Decidir antes de tocar: alcance de red de `--serve`** (`carcounter/runtime.py:237`, `carcounter/api.py:135`). Propuesta: que escuche solo en el equipo local por defecto y que abrirlo a la red sea una opción explícita. TODO-026 pide no cambiar su exposición, así que lo decide el responsable. Listo cuando: la decisión está escrita en TODO-026 y, si cambia, una prueba comprueba el valor por defecto.
+
 ## Antes del ciclo de validación visual: orden y limpieza · 2026-12-21
 
 Decisión del responsable: primero ordenar carpetas, salidas y documentos; después retomar la herramienta del operador (TODO-060 a TODO-063) sobre una base estable.
